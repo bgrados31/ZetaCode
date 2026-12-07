@@ -9,6 +9,7 @@ import {
 import {
   AsciiMatrixSurface,
   HoverGlideList,
+  ProviderBrandIcon,
 } from "../../components/ui";
 import type {
   HarnessCapabilities,
@@ -27,14 +28,6 @@ const TIER_RANK: Record<ModelTier, number> = {
   balanced: 2,
   fast: 3,
   free: 4,
-};
-
-const TIER_LABEL: Record<ModelTier, string> = {
-  flagship: "Flagship",
-  reasoning: "Reasoning",
-  balanced: "Balanced",
-  fast: "Fast",
-  free: "Free",
 };
 
 function formatCtx(tokens: number): string {
@@ -170,76 +163,76 @@ export function ModelReasoningPopover({
   return (
     <div
       ref={panelRef}
-      className="absolute right-0 bottom-full mb-2 z-40 w-[332px] sm:w-[368px] rounded-2xl border border-edge-strong bg-overlay backdrop-blur-2xl shadow-2xl overflow-hidden animate-[deckReveal_180ms_cubic-bezier(0.22,1,0.36,1)_both]"
+      className="absolute right-0 bottom-full mb-2 z-40 w-[316px] sm:w-[348px] rounded-2xl border border-edge-strong bg-overlay backdrop-blur-2xl shadow-2xl overflow-hidden animate-[deckReveal_180ms_cubic-bezier(0.22,1,0.36,1)_both]"
     >
-      {/* Living Matrix Top Header */}
-      <div className="relative overflow-hidden flex items-center justify-between gap-2 h-8 px-3 bg-terminal border-b border-edge">
-        <AsciiMatrixSurface mode="continuous" opacity={0.18} />
-        <span className="relative z-10 font-mono text-[10px] uppercase tracking-[0.14em] text-ink/90">
-          AGENT // MODEL &amp; ACCOUNT
-        </span>
-        <button
-          type="button"
-          onClick={() => {
-            openSettings("providers");
-            onClose();
-          }}
-          title="Manage providers & accounts in Settings"
-          className="relative z-10 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono text-faint hover:text-ink hover:bg-raised transition-colors cursor-pointer"
-        >
-          <Settings className="h-2.5 w-2.5" />
-          <span>Manage</span>
-        </button>
-      </div>
-
-      {/* Connected Providers Horizontal Strip */}
-      <div className="flex items-center gap-1 p-2 border-b border-edge overflow-x-auto no-scrollbar">
-        {providerList.map((h) => {
-          const isViewed = viewedHarness?.id === h.id;
-          const isCurrent = thread.activeProvider === h.id;
-          const accCount = (accountsByProvider[h.id] ?? []).length;
-          return (
-            <button
-              key={h.id}
-              type="button"
-              onClick={() => setSelectedProviderId(h.id)}
-              className={cn(
-                "inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-[11.5px] font-medium transition-colors cursor-pointer shrink-0 border",
-                isViewed
-                  ? "bg-raised-hover border-edge-strong text-ink"
-                  : "bg-transparent border-transparent text-muted hover:text-ink hover:bg-raised",
-              )}
-            >
-              <span
+      {/* Calm Provider Icon Rail + Active Name + Settings */}
+      <div className="flex items-center justify-between gap-2 px-2.5 py-2 border-b border-edge">
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+          {providerList.map((h) => {
+            const isViewed = viewedHarness?.id === h.id;
+            const isCurrent = thread.activeProvider === h.id;
+            const accCount = (accountsByProvider[h.id] ?? []).length;
+            return (
+              <button
+                key={h.id}
+                type="button"
+                title={h.shortName}
+                aria-label={h.shortName}
+                onClick={() => setSelectedProviderId(h.id)}
                 className={cn(
-                  "h-1.5 w-1.5 rounded-full shrink-0",
-                  isCurrent ? "bg-accent" : "bg-success/80",
+                  "relative overflow-hidden flex items-center justify-center h-8 w-8 rounded-lg transition-colors cursor-pointer shrink-0 border",
+                  isViewed
+                    ? "bg-accent-soft border-accent/45 text-ink"
+                    : "bg-transparent border-transparent text-muted hover:text-ink hover:bg-raised",
                 )}
-              />
-              <span>{h.shortName}</span>
-              {accCount > 1 && (
-                <span className="font-mono text-[9.5px] text-faint">
-                  ×{accCount}
+              >
+                {isViewed && <AsciiMatrixSurface mode="continuous" opacity={0.3} />}
+                <span className="relative z-10 flex items-center justify-center">
+                  <ProviderBrandIcon
+                    providerId={h.id}
+                    bare
+                    size={16}
+                    active={isViewed || isCurrent}
+                  />
                 </span>
-              )}
-            </button>
-          );
-        })}
+                {accCount > 1 && (
+                  <span className="absolute top-0.5 right-1 z-10 font-mono text-[8.5px] leading-none text-faint">
+                    {accCount}
+                  </span>
+                )}
+                {isCurrent && (
+                  <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 z-10 h-1 w-1 rounded-full bg-accent" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {viewedHarness && (
+            <span className="text-[11.5px] font-medium text-muted truncate max-w-[84px]">
+              {viewedHarness.shortName}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              openSettings("providers");
+              onClose();
+            }}
+            title="Manage providers & accounts"
+            className="flex items-center justify-center h-7 w-7 rounded-lg text-faint hover:text-ink hover:bg-raised transition-colors cursor-pointer"
+          >
+            <Settings className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
-      {/* Multi-Account Selector (shown whenever the provider has accounts) */}
+      {/* Compact Account Bar (only prominent when multiple accounts exist; quiet email otherwise) */}
       {accounts.length > 0 && (
-        <div className="px-3 py-2 border-b border-edge bg-shell/40 space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[9.5px] uppercase tracking-wider text-faint">
-              Account Profile
-            </span>
-            {activeAccount && (
-              <PopoverBlurredEmail email={activeAccount.email} />
-            )}
-          </div>
-          {accounts.length > 1 && (
-            <div className="flex flex-wrap gap-1">
+        <div className="px-3 py-1.5 border-b border-edge/70 bg-shell/35 flex flex-wrap items-center justify-between gap-1.5">
+          {accounts.length > 1 ? (
+            <div className="flex flex-wrap items-center gap-1">
               {accounts.map((acc) => {
                 const selected = activeAccount?.id === acc.id;
                 return (
@@ -254,34 +247,38 @@ export function ModelReasoningPopover({
                       showToast(`Thread using ${viewedHarness?.shortName} · ${acc.label}`);
                     }}
                     className={cn(
-                      "inline-flex items-center gap-1 h-6 px-2 rounded-md text-[11px] transition-colors cursor-pointer border",
+                      "relative overflow-hidden inline-flex items-center h-6 px-2 rounded-md text-[11px] transition-colors cursor-pointer border",
                       selected
-                        ? "bg-accent-soft border-accent/35 text-accent font-medium"
-                        : "bg-card/60 border-edge text-muted hover:text-ink hover:bg-raised",
+                        ? "bg-accent-soft border-accent/45 text-ink font-medium"
+                        : "bg-transparent border-transparent text-muted hover:text-ink hover:bg-raised",
                     )}
                   >
-                    <span>{acc.label}</span>
+                    {selected && <AsciiMatrixSurface mode="continuous" opacity={0.28} />}
+                    <span className="relative z-10">{acc.label}</span>
                   </button>
                 );
               })}
             </div>
+          ) : (
+            <span className="text-[11px] text-faint">Account</span>
           )}
+          {activeAccount && <PopoverBlurredEmail email={activeAccount.email} />}
         </div>
       )}
 
-      {/* Quick Model Search */}
-      <div className="flex items-center gap-2 px-3 h-8 border-b border-edge/70 bg-bg/40">
+      {/* Sleek Model Filter */}
+      <div className="flex items-center gap-2 px-3 h-8 border-b border-edge/60">
         <Search className="h-3 w-3 text-faint shrink-0" />
         <input
           spellCheck={false}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder={`Filter ${viewedHarness?.shortName ?? ""} models (best → fastest)…`}
+          placeholder={`Search ${viewedHarness?.shortName ?? ""} models…`}
           className="flex-1 bg-transparent text-[11.5px] text-ink placeholder:text-faint focus:outline-none"
         />
       </div>
 
-      {/* Ranked Models List (Best -> Fastest) */}
+      {/* Calm Ranked Models List */}
       <div className="max-h-52 overflow-y-auto p-1.5 border-b border-edge">
         <HoverGlideList>
           <div className="space-y-0.5">
@@ -298,42 +295,31 @@ export function ModelReasoningPopover({
                     viewedHarness && handleSelectModel(viewedHarness.id, m.id)
                   }
                   className={cn(
-                    "w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer",
-                    selected ? "bg-raised-hover text-ink" : "text-muted hover:text-ink",
+                    "relative overflow-hidden w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer border",
+                    selected
+                      ? "bg-accent-soft/80 border-accent/40 text-ink"
+                      : "border-transparent text-muted hover:text-ink",
                   )}
                 >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={cn(
-                          "text-[12.5px] truncate",
-                          selected ? "font-semibold text-ink" : "font-medium text-ink/90",
-                        )}
-                      >
-                        {m.label}
-                      </span>
-                      {m.tier && (
-                        <span
-                          className={cn(
-                            "px-1.5 py-[1px] rounded font-mono text-[9px] uppercase tracking-wider shrink-0",
-                            m.tier === "flagship"
-                              ? "bg-accent-soft text-accent"
-                              : "bg-raised text-faint",
-                          )}
-                        >
-                          {TIER_LABEL[m.tier]}
-                        </span>
+                  {selected && <AsciiMatrixSurface mode="continuous" opacity={0.24} />}
+                  <div className="relative z-10 min-w-0 flex-1">
+                    <div
+                      className={cn(
+                        "text-[12.5px] truncate",
+                        selected ? "font-semibold text-ink" : "font-medium text-ink/90",
                       )}
+                    >
+                      {m.label}
                     </div>
                     {m.note && (
-                      <div className="text-[10.5px] text-faint truncate mt-0.5">
+                      <div className="text-[11px] text-faint truncate mt-0.5">
                         {m.note}
                       </div>
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="font-mono text-[10px] text-faint tabular-nums">
+                  <div className="relative z-10 flex items-center gap-2 shrink-0">
+                    <span className="font-mono text-[10.5px] text-faint tabular-nums">
                       {formatCtx(m.contextWindow)}
                     </span>
                     {selected && <Check className="h-3.5 w-3.5 text-accent" />}
@@ -345,9 +331,9 @@ export function ModelReasoningPopover({
         </HoverGlideList>
 
         {willHandoff && (
-          <div className="flex items-center gap-1.5 px-2.5 pt-1.5 pb-0.5 font-mono text-[10px] text-accent/90">
-            <ArrowRightLeft className="h-3 w-3 shrink-0" />
-            <span>Selecting transfers compact delta state (~1.8k tok)</span>
+          <div className="flex items-center gap-1.5 px-2.5 pt-1.5 pb-0.5 text-[10.5px] text-faint">
+            <ArrowRightLeft className="h-3 w-3 text-accent shrink-0" />
+            <span>Compact delta handoff (~1.8k tokens)</span>
           </div>
         )}
       </div>
@@ -360,16 +346,16 @@ export function ModelReasoningPopover({
           setInspectorOpen(true);
           onClose();
         }}
-        className="w-full flex items-center justify-between gap-2 px-3.5 py-2 hover:bg-raised/60 transition-colors cursor-pointer text-[12.5px]"
+        className="w-full flex items-center justify-between gap-2 px-3 py-2 hover:bg-raised/60 transition-colors cursor-pointer text-[12px]"
       >
-        <span className="text-ink">Context window</span>
-        <span className="flex items-center gap-1.5 text-xs text-muted font-mono">
+        <span className="text-muted">Context window</span>
+        <span className="flex items-center gap-1 text-[11.5px] text-muted font-mono tabular-nums">
           <span>{contextPct}%</span>
           <ChevronRight className="h-3.5 w-3.5 text-faint" />
         </span>
       </button>
 
-      <div className="px-3.5 pt-0.5 pb-3">
+      <div className="px-3 pt-0.5 pb-3">
         <AsciiEffortSlider
           levels={activeHarness?.reasoningLevels ?? ["low", "medium", "high", "max"]}
           value={thread.reasoningLevel}

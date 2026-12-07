@@ -19,7 +19,7 @@ import {
   Terminal,
   X,
 } from "lucide-react";
-import { AsciiMatrixSurface, HoverGlideList } from "../../components/ui";
+import { AsciiMatrixSurface, HoverGlideList, ProviderBrandIcon } from "../../components/ui";
 import type { AccessMode } from "../../core/contracts/types";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
@@ -566,7 +566,12 @@ export function Composer() {
                   : "text-muted hover:text-ink hover:bg-raised",
               )}
             >
-              <Sparkles className="h-3 w-3 text-accent shrink-0" />
+              <ProviderBrandIcon
+                providerId={thread.activeProvider}
+                bare
+                size={13}
+                active
+              />
               <span className="font-medium text-ink/90 truncate max-w-[130px]">
                 {activeModelObj?.label ?? thread.activeModel}
               </span>
