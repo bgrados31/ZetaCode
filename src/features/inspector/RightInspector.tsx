@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import {
   AddIcon,
+  AltArrowDownIcon,
+  AltArrowUpIcon,
   BranchingPathsUpIcon,
   ChatRoundLineIcon,
+  CheckCircleIcon,
   CodeSquareIcon,
   FolderIcon as SolarFolderIcon,
   GlobalIcon,
@@ -208,6 +211,37 @@ function DiffViewer({
   );
 }
 
+/**
+ * Zeron-style curved SVG tree connector (`╰─` with smooth 6px quadratic bend).
+ * When `continues` is true, the vertical trunk continues downward to the next sibling.
+ */
+function TreeBranchSvg({ continues }: { continues: boolean }) {
+  return (
+    <svg
+      width="18"
+      height="28"
+      viewBox="0 0 18 28"
+      fill="none"
+      aria-hidden="true"
+      className="shrink-0 text-edge-strong pointer-events-none select-none"
+    >
+      {continues && (
+        <path
+          d="M 8.5 0 L 8.5 28"
+          stroke="currentColor"
+          strokeWidth="1.15"
+        />
+      )}
+      <path
+        d="M 8.5 0 L 8.5 8 Q 8.5 14 14.5 14 L 18 14"
+        stroke="currentColor"
+        strokeWidth="1.15"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 function PanelLauncher({
   sideChats,
   onOpenSideChat,
@@ -224,8 +258,11 @@ function PanelLauncher({
   const setInspectorTab = useZetaStore((s) => s.setInspectorTab);
   const forkThread = useZetaStore((s) => s.forkThread);
   const terminalFavorites = useSettingsStore((s) => s.terminalFavorites);
+  const [showAllSideChats, setShowAllSideChats] = useState(false);
 
   const project = projects.find((p) => p.id === thread?.projectId) ?? projects[0];
+  const visibleSideChats = showAllSideChats ? sideChats : sideChats.slice(0, 5);
+  const hiddenCount = Math.max(0, sideChats.length - 5);
 
   const openItems: {
     id: string;
@@ -374,52 +411,102 @@ function PanelLauncher({
         </HoverGlideList>
       </div>
 
-      {/* Side chats tree */}
-      <div className="space-y-1.5">
-        <div className="px-2 text-[11px] font-medium text-faint">Side chats</div>
-        <div className="px-2 space-y-1">
-          <div className="flex items-center gap-2 text-xs text-ink font-medium">
-            <ZetaLogo size={13} className="text-accent" />
-            <span>{project?.name ?? "ZetaCode"}</span>
+      {/* Zeron-style Side chats tree with curved SVG branches */}
+      <div className="space-y-1">
+        <div className="px-2 pb-0.5 text-[11px] font-medium text-faint">Side chats</div>
+        <div className="px-1.5">
+          {/* Project root node */}
+          <div className="flex items-center gap-2 h-7 px-1 text-xs text-ink font-medium">
+            <span className="flex items-center justify-center w-[18px] h-[18px] rounded-[5px] bg-accent/15 text-accent shrink-0">
+              <ZetaLogo size={12} />
+            </span>
+            <span className="truncate">{project?.name ?? "ZetaCode"}</span>
           </div>
-          <div className="ml-2 pl-3 border-l border-edge space-y-1 pt-0.5">
-            <div className="flex items-center gap-1.5 text-[11px] text-faint font-mono pb-0.5">
-              <MonitorIcon className="h-3 w-3" />
-              <span>LOCAL-PC</span>
+
+          {/* Device child node with curved connector from project */}
+          <div className="flex items-center h-7 pl-1">
+            <TreeBranchSvg continues={false} />
+            <div className="flex items-center gap-2 pl-1 min-w-0">
+              <span className="flex items-center justify-center w-[18px] h-[18px] rounded-[5px] bg-raised border border-edge text-muted shrink-0">
+                <MonitorIcon className="w-3 h-3" />
+              </span>
+              <span className="font-mono text-[11.5px] font-medium text-ink/90 truncate">
+                LOCAL-PC
+              </span>
             </div>
-            <HoverGlideList>
-              <div className="space-y-0.5">
-                {sideChats.length === 0 ? (
-                  <button
-                    type="button"
-                    data-glide-item
-                    onClick={onCreateSideChat}
-                    className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-faint hover:text-ink transition-colors cursor-pointer"
-                  >
-                    <AddIcon className="h-3.5 w-3.5 shrink-0" />
-                    <span>Start a side chat</span>
-                  </button>
-                ) : (
-                  sideChats.map((sc) => (
-                    <button
-                      key={sc.id}
-                      type="button"
-                      data-glide-item
-                      onClick={() => onOpenSideChat(sc.id)}
-                      className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-left transition-colors duration-150 cursor-pointer"
-                    >
-                      <span className="flex items-center gap-2 min-w-0">
-                        <ChatRoundLineIcon className="h-3.5 w-3.5 text-muted shrink-0" />
-                        <span className="text-xs text-ink/90 truncate">{sc.title}</span>
-                      </span>
-                      <span className="text-[10.5px] font-mono text-faint shrink-0">
-                        {sc.messages.length}m
-                      </span>
-                    </button>
-                  ))
-                )}
+          </div>
+
+          {/* Side chat rows with curved SVG branches descending from Device */}
+          <div className="pl-[23px]">
+            {visibleSideChats.length === 0 ? (
+              <div className="flex items-center h-7">
+                <TreeBranchSvg continues={false} />
+                <button
+                  type="button"
+                  onClick={onCreateSideChat}
+                  className="flex-1 flex items-center gap-2 h-7 px-2 rounded-lg text-xs text-faint hover:text-ink hover:bg-raised/60 transition-colors cursor-pointer"
+                >
+                  <AddIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>Start a side chat</span>
+                </button>
               </div>
-            </HoverGlideList>
+            ) : (
+              <>
+                {visibleSideChats.map((sc, idx) => {
+                  const hasNext =
+                    idx < visibleSideChats.length - 1 || hiddenCount > 0;
+                  return (
+                    <div key={sc.id} className="flex items-center h-7">
+                      <TreeBranchSvg continues={hasNext} />
+                      <button
+                        type="button"
+                        onClick={() => onOpenSideChat(sc.id)}
+                        className="group flex-1 min-w-0 flex items-center justify-between gap-2 h-7 px-2 rounded-lg text-left hover:bg-raised/65 transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <span className="flex items-center justify-center w-4 h-4 rounded-[4px] bg-raised/80 text-muted group-hover:text-ink shrink-0">
+                            <ChatRoundLineIcon className="w-3 h-3" />
+                          </span>
+                          <span className="text-[12.5px] text-ink/90 group-hover:text-ink truncate">
+                            {sc.title}
+                          </span>
+                        </span>
+                        {sc.messages.length > 0 ? (
+                          <CheckCircleIcon className="w-3.5 h-3.5 text-success shrink-0" />
+                        ) : (
+                          <span className="text-[10.5px] font-mono text-faint shrink-0">
+                            new
+                          </span>
+                        )}
+                      </button>
+                    </div>
+                  );
+                })}
+
+                {hiddenCount > 0 && (
+                  <div className="flex items-center h-7">
+                    <TreeBranchSvg continues={false} />
+                    <button
+                      type="button"
+                      onClick={() => setShowAllSideChats((v) => !v)}
+                      className="flex-1 flex items-center gap-1.5 h-7 px-2 rounded-lg text-[11.5px] text-faint hover:text-ink hover:bg-raised/50 transition-colors cursor-pointer"
+                    >
+                      {showAllSideChats ? (
+                        <>
+                          <AltArrowUpIcon className="w-3 h-3" />
+                          <span>Show less</span>
+                        </>
+                      ) : (
+                        <>
+                          <AltArrowDownIcon className="w-3 h-3" />
+                          <span>Show {hiddenCount} more</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -837,7 +924,9 @@ export function RightInspector() {
   const setInspectorOpen = useZetaStore((s) => s.setInspectorOpen);
   const setInspectorWidth = useZetaStore((s) => s.setInspectorWidth);
 
+  const asideRef = useRef<HTMLElement>(null);
   const draggingRef = useRef(false);
+  const liveWidthRef = useRef(inspectorWidth);
   const [isDragging, setIsDragging] = useState(false);
   const [expandBurstKey, setExpandBurstKey] = useState(0);
   const prevExpandedRef = useRef(inspectorExpanded);
@@ -851,16 +940,27 @@ export function RightInspector() {
 
   const onResizePointerDown = (e: PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
+    const target = e.currentTarget;
+    target.setPointerCapture(e.pointerId);
+
     draggingRef.current = true;
     setIsDragging(true);
     const startX = e.clientX;
     const startW = inspectorWidth;
+    liveWidthRef.current = startW;
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
 
+    const maxW = Math.max(420, window.innerWidth - 360);
+
     const onMove = (ev: globalThis.PointerEvent) => {
       if (!draggingRef.current) return;
-      setInspectorWidth(startW - (ev.clientX - startX));
+      const clamped = Math.max(
+        300,
+        Math.min(maxW, Math.round(startW - (ev.clientX - startX))),
+      );
+      liveWidthRef.current = clamped;
+      if (asideRef.current) asideRef.current.style.width = `${clamped}px`;
     };
 
     const onUp = () => {
@@ -868,18 +968,22 @@ export function RightInspector() {
       setIsDragging(false);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
+      setInspectorWidth(liveWidthRef.current);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
     };
 
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   };
 
   return (
     <>
-      {/* Desktop resizable inset card with silky open/close/expand glide, zero drag lag & Matrix shockwave */}
+      {/* Desktop resizable inset card — zero-rerender Zeron drag-resize + Matrix expand shockwave */}
       <aside
+        ref={asideRef}
         aria-hidden={!inspectorOpen}
         style={
           !inspectorOpen
@@ -889,9 +993,9 @@ export function RightInspector() {
               : { width: `${inspectorWidth}px` }
         }
         className={cn(
-          "hidden lg:flex relative shrink-0 h-full rounded-xl overflow-hidden",
+          "hidden lg:flex relative shrink-0 h-full rounded-xl overflow-hidden will-change-[width]",
           !isDragging &&
-            "transition-[width,flex,opacity,margin,border-color,box-shadow] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
+            "transition-[width,flex,opacity,margin,border-color,box-shadow] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)]",
           !inspectorOpen
             ? "opacity-0 pointer-events-none border-0 ml-0"
             : inspectorExpanded
@@ -899,6 +1003,9 @@ export function RightInspector() {
               : "opacity-100 ml-1 border border-edge",
         )}
       >
+        {/* Block iframe pointer-stealing during drag */}
+        {isDragging && <div className="fixed inset-0 z-50 cursor-col-resize" />}
+
         {/* One-shot Matrix radial shockwave when expanding to full workspace */}
         {expandBurstKey > 0 && inspectorOpen && inspectorExpanded && (
           <AsciiMatrixSurface
@@ -923,11 +1030,19 @@ export function RightInspector() {
           <div
             role="separator"
             aria-orientation="vertical"
-            aria-label="Resize inspector"
+            aria-label="Resize inspector (double-click to reset)"
             onPointerDown={onResizePointerDown}
-            className="absolute top-0 left-0 -ml-1 w-2 h-full cursor-col-resize z-20 group flex justify-center"
+            onDoubleClick={() => setInspectorWidth(440)}
+            className="absolute top-0 left-0 -ml-2 w-4 h-full cursor-col-resize z-20 group flex justify-center touch-none"
           >
-            <span className="w-0.5 h-full bg-transparent group-hover:bg-accent/70 transition-colors" />
+            <span
+              className={cn(
+                "w-px h-full transition-opacity duration-150",
+                isDragging
+                  ? "bg-accent opacity-100"
+                  : "bg-edge-strong opacity-0 group-hover:opacity-100",
+              )}
+            />
           </div>
         )}
         {inspectorOpen && <InspectorBody />}

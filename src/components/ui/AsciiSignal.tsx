@@ -33,6 +33,44 @@ function smoothNoise(x: number, y: number): number {
   return top + (bot - top) * uy;
 }
 
+function readCssVar(name: string, fallback: string): string {
+  return (
+    getComputedStyle(document.documentElement).getPropertyValue(name).trim() ||
+    fallback
+  );
+}
+
+/**
+ * Builds a tiny offscreen sprite atlas for all 9 micro-glyphs so each cell is a single
+ * GPU-accelerated `drawImage` instead of ~15 `fillRect` calls.
+ */
+function buildGlyphAtlas(ink: string, px: number): HTMLCanvasElement {
+  const glyphW = 5 * px;
+  const glyphH = 7 * px;
+  const atlas = document.createElement("canvas");
+  atlas.width = glyphW * MICRO_GLYPHS.length;
+  atlas.height = glyphH;
+  const actx = atlas.getContext("2d");
+  if (!actx) return atlas;
+  actx.fillStyle = ink;
+
+  for (let i = 0; i < MICRO_GLYPHS.length; i++) {
+    const glyph = MICRO_GLYPHS[i];
+    if (!glyph) continue;
+    const ox = i * glyphW;
+    for (let py = 0; py < 7; py++) {
+      const mask = glyph[py];
+      if (!mask) continue;
+      for (let gx = 0; gx < 5; gx++) {
+        if ((mask >> (4 - gx)) & 1) {
+          actx.fillRect(ox + gx * px, py * px, px, px);
+        }
+      }
+    }
+  }
+  return atlas;
+}
+
 export type SignalTone = "accent" | "success" | "warning";
 
 interface AsciiSignalBarProps {
@@ -43,7 +81,7 @@ interface AsciiSignalBarProps {
 }
 
 /**
- * Silky 60fps physical-pixel Matrix/ASCII signal strip for working states & headers.
+ * Lightweight physical-pixel Matrix/ASCII signal strip for working states & headers.
  */
 export function AsciiSignalBar({
   width = 36,
@@ -59,9 +97,6 @@ export function AsciiSignalBar({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    let rafId = 0;
-    const startTime = performance.now();
-
     const varName =
       tone === "success"
         ? "--zc-success"
@@ -69,80 +104,104 @@ export function AsciiSignalBar({
           ? "--zc-warning"
           : "--zc-accent";
 
+    const dpr = window.devicePixelRatio || 1;
+    const bw = Math.max(1, Math.round(width * dpr));
+    const bh = Math.max(1, Math.round(height * dpr));
+    canvas.width = bw;
+    canvas.height = bh;
+
+    const px = Math.max(1, Math.round(dpr));
+    const cellW = 7 * px;
+    const cellH = 9 * px;
+    const cols = Math.max(1, Math.floor(bw / cellW));
+    const rows = Math.max(1, Math.floor(bh / cellH));
+    const ox = Math.floor((bw - cols * cellW) / 2);
+    const oy = Math.floor((bh - rows * cellH) / 2);
+
+    let ink = readCssVar(varName, "#2dd4bf");
+    let atlas = buildGlyphAtlas(ink, px);
+
+    const mo = new MutationObserver(() => {
+      const next = readCssVar(varName, "#2dd4bf");
+      if (next !== ink) {
+        ink = next;
+        atlas = buildGlyphAtlas(ink, px);
+      }
+    });
+    mo.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["style", "data-theme", "data-accent", "class"],
+    });
+
+    const glyphW = 5 * px;
+    const glyphH = 7 * px;
+    let rafId = 0;
+    let lastDraw = 0;
+    const startTime = performance.now();
+
     const frame = (now: number) => {
       rafId = window.requestAnimationFrame(frame);
+      if (document.hidden || now - lastDraw < 33) return; // ~30fps
+      lastDraw = now;
 
-      const dpr = window.devicePixelRatio || 1;
-      const bw = Math.round(width * dpr);
-      const bh = Math.round(height * dpr);
-      if (canvas.width !== bw || canvas.height !== bh) {
-        canvas.width = bw;
-        canvas.height = bh;
-      }
-
-      const ink =
-        getComputedStyle(document.documentElement).getPropertyValue(varName).trim() ||
-        "#2dd4bf";
-
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, bw, bh);
-      ctx.fillStyle = ink;
-
-      const px = dpr >= 1.75 ? Math.round(dpr * 0.75) : 1;
-      const cellW = 6 * px;
-      const cellH = 8 * px;
-      const cols = Math.max(1, Math.floor(bw / cellW));
-      const topPad = Math.max(0, Math.floor((bh - cellH) / 2));
       const t = (now - startTime) * 0.001;
+      ctx.clearRect(0, 0, bw, bh);
 
-      for (let cx = 0; cx < cols; cx++) {
-        const wave = (Math.sin(cx * 0.65 - t * 2.4) + 1) * 0.5;
-        const n = smoothNoise(cx * 0.45 - t * 1.4, 2.5);
-        const d = Math.min(1, Math.max(0, wave * 0.55 + n * 0.45));
-        const glyph = MICRO_GLYPHS[Math.floor(d * (MICRO_GLYPHS.length - 0.01))];
-        if (!glyph) continue;
-
-        ctx.globalAlpha = 0.25 + 0.75 * d;
-        const bx = cx * cellW;
-        for (let py = 0; py < 7; py++) {
-          const mask = glyph[py];
-          if (!mask) continue;
-          for (let gx = 0; gx < 5; gx++) {
-            if ((mask >> (4 - gx)) & 1) {
-              ctx.fillRect(bx + gx * px, topPad + py * px, px, px);
-            }
-          }
+      for (let cy = 0; cy < rows; cy++) {
+        for (let cx = 0; cx < cols; cx++) {
+          const n = smoothNoise(cx * 0.45 - t * 2.2, cy * 0.5 + t * 0.4);
+          const idx = Math.floor(n * (MICRO_GLYPHS.length - 0.01));
+          if (idx <= 0) continue;
+          ctx.globalAlpha = 0.25 + 0.75 * n;
+          ctx.drawImage(
+            atlas,
+            idx * glyphW,
+            0,
+            glyphW,
+            glyphH,
+            ox + cx * cellW,
+            oy + cy * cellH,
+            glyphW,
+            glyphH,
+          );
         }
       }
       ctx.globalAlpha = 1;
     };
 
     rafId = window.requestAnimationFrame(frame);
-    return () => window.cancelAnimationFrame(rafId);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      mo.disconnect();
+    };
   }, [width, height, tone]);
 
   return (
     <canvas
       ref={canvasRef}
-      style={{ width: `${width}px`, height: `${height}px` }}
-      className={cn("block shrink-0", className)}
+      style={{ width, height }}
       aria-hidden="true"
+      className={cn("inline-block shrink-0", className)}
     />
   );
 }
 
-const DECODE_CHARS = ".:-+xXS8#@";
-
 interface DecodeTextProps {
   text: string;
-  className?: string;
   durationMs?: number;
+  className?: string;
 }
 
+const DECODE_CHARS = ".:-+xX#";
+
 /**
- * Crisp 60fps ASCII decode reveal for headings and telemetry labels.
+ * Brief Matrix character decode reveal for headings and status banners.
  */
-export function DecodeText({ text, className, durationMs = 360 }: DecodeTextProps) {
+export function DecodeText({
+  text,
+  durationMs = 340,
+  className,
+}: DecodeTextProps) {
   const [rendered, setRendered] = useState(text);
 
   useEffect(() => {
@@ -150,21 +209,20 @@ export function DecodeText({ text, className, durationMs = 360 }: DecodeTextProp
     const start = performance.now();
 
     const tick = (now: number) => {
-      const progress = Math.min(1, (now - start) / durationMs);
-      if (progress >= 1) {
+      const p = Math.min(1, (now - start) / durationMs);
+      if (p >= 1) {
         setRendered(text);
         return;
       }
-
-      const settledCount = Math.floor(progress * text.length);
-      let out = "";
-      for (let i = 0; i < text.length; i++) {
+      const locked = Math.floor(p * text.length);
+      let out = text.slice(0, locked);
+      for (let i = locked; i < text.length; i++) {
         const ch = text[i];
-        if (ch === " " || i < settledCount) {
+        if (ch === " " || ch === "/" || ch === "-") {
           out += ch;
         } else {
-          const idx = Math.floor(hash(i + Math.floor(now / 36), settledCount) * DECODE_CHARS.length);
-          out += DECODE_CHARS[idx];
+          const idx = Math.floor(hash(i + now * 0.02, p * 17) * DECODE_CHARS.length);
+          out += DECODE_CHARS[idx] ?? ".";
         }
       }
       setRendered(out);
@@ -180,9 +238,9 @@ export function DecodeText({ text, className, durationMs = 360 }: DecodeTextProp
 
 interface AsciiMatrixSurfaceProps {
   /**
-   * - "continuous": calm 60fps flowing Matrix texture (e.g. card header strip)
-   * - "reveal": sweeps across a card on mount and dissolves cleanly
-   * - "radial-reveal": silky 60fps radial shockwave + phosphor aura expanding outward on New Chat
+   * - "continuous": calm low-CPU flowing Matrix texture (24fps sprite atlas)
+   * - "reveal": sweeps across a surface on mount and dissolves cleanly
+   * - "radial-reveal": 60fps radial shockwave + phosphor aura expanding outward
    */
   mode?: "continuous" | "reveal" | "radial-reveal";
   revealDurationMs?: number;
@@ -191,7 +249,8 @@ interface AsciiMatrixSurfaceProps {
 }
 
 /**
- * Full-bleed 60fps physical-pixel Matrix/ASCII background surface driven by the active accent.
+ * High-performance sprite-atlas Matrix/ASCII background surface driven by the active accent.
+ * Uses ResizeObserver + MutationObserver + offscreen glyph atlas for zero per-frame reflows.
  */
 export function AsciiMatrixSurface({
   mode = "continuous",
@@ -209,41 +268,73 @@ export function AsciiMatrixSurface({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    let rafId = 0;
-    const startTime = performance.now();
     const isOneShot = mode === "reveal" || mode === "radial-reveal";
+    const minFrameMs = isOneShot ? 16 : 42; // 60fps for one-shot reveal, calm 24fps for ambient
+
+    let dpr = window.devicePixelRatio || 1;
+    let px = dpr >= 1.75 ? Math.round(dpr * 0.75) : 1;
+    let bw = Math.max(1, Math.round(canvas.clientWidth * dpr));
+    let bh = Math.max(1, Math.round(canvas.clientHeight * dpr));
+    canvas.width = bw;
+    canvas.height = bh;
+
+    let ink = readCssVar("--zc-accent", "#2dd4bf");
+    let atlas = buildGlyphAtlas(ink, px);
+
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      dpr = window.devicePixelRatio || 1;
+      const nextPx = dpr >= 1.75 ? Math.round(dpr * 0.75) : 1;
+      const nextW = Math.max(1, Math.round(entry.contentRect.width * dpr));
+      const nextH = Math.max(1, Math.round(entry.contentRect.height * dpr));
+      if (nextPx !== px) {
+        px = nextPx;
+        atlas = buildGlyphAtlas(ink, px);
+      }
+      if (nextW !== bw || nextH !== bh) {
+        bw = nextW;
+        bh = nextH;
+        canvas.width = bw;
+        canvas.height = bh;
+      }
+    });
+    ro.observe(canvas);
+
+    const mo = new MutationObserver(() => {
+      const nextInk = readCssVar("--zc-accent", "#2dd4bf");
+      if (nextInk !== ink) {
+        ink = nextInk;
+        atlas = buildGlyphAtlas(ink, px);
+      }
+    });
+    mo.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["style", "data-theme", "data-accent", "class"],
+    });
+
+    let rafId = 0;
+    let lastDraw = 0;
+    const startTime = performance.now();
 
     const frame = (now: number) => {
       const elapsed = now - startTime;
       if (isOneShot && elapsed >= revealDurationMs) {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.clearRect(0, 0, bw, bh);
         setDone(true);
         return;
       }
 
       rafId = window.requestAnimationFrame(frame);
+      if (document.hidden || now - lastDraw < minFrameMs) return;
+      lastDraw = now;
 
-      const cssW = Math.max(1, canvas.clientWidth);
-      const cssH = Math.max(1, canvas.clientHeight);
-      const dpr = window.devicePixelRatio || 1;
-      const bw = Math.round(cssW * dpr);
-      const bh = Math.round(cssH * dpr);
-      if (canvas.width !== bw || canvas.height !== bh) {
-        canvas.width = bw;
-        canvas.height = bh;
-      }
-
-      const ink =
-        getComputedStyle(document.documentElement)
-          .getPropertyValue("--zc-accent")
-          .trim() || "#2dd4bf";
-
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, bw, bh);
 
-      const px = dpr >= 1.75 ? Math.round(dpr * 0.75) : 1;
-      const cellW = 7 * px;
-      const cellH = 9 * px;
+      const glyphW = 5 * px;
+      const glyphH = 7 * px;
+      const cellW = 8 * px;
+      const cellH = 10 * px;
       const cols = Math.ceil(bw / cellW);
       const rows = Math.ceil(bh / cellH);
       const t = elapsed * 0.001;
@@ -251,7 +342,6 @@ export function AsciiMatrixSurface({
       const progress = isOneShot ? Math.min(1, elapsed / revealDurationMs) : 0.5;
       const easeOut = 1 - Math.pow(1 - progress, 3);
 
-      // Soft phosphor radial halo along the expanding shockwave crest
       if (mode === "radial-reveal") {
         const cxPx = bw * 0.5;
         const cyPx = bh * 0.34;
@@ -271,8 +361,6 @@ export function AsciiMatrixSurface({
         ctx.restore();
       }
 
-      ctx.fillStyle = ink;
-
       const envelope =
         mode === "reveal"
           ? progress < 0.18
@@ -290,46 +378,49 @@ export function AsciiMatrixSurface({
           let densityBoost = 0;
 
           if (mode === "radial-reveal") {
-            // Subtle organic raggedness on the wave front using smoothNoise
             const jitter = (smoothNoise(cx * 0.22, cy * 0.22) - 0.5) * 0.08;
-            const dist = Math.hypot(cx - centerCol, (cy - centerRow) * 1.18) / maxDist + jitter;
+            const dist =
+              Math.hypot(cx - centerCol, (cy - centerRow) * 1.18) / maxDist + jitter;
             const front = easeOut * 1.28;
             const band = 0.26;
             const behind = front - dist;
             if (behind < 0 || behind > band) continue;
 
-            const norm = behind / band; // 0 at leading edge -> 1 at trailing edge
+            const norm = behind / band;
             const bell = Math.sin(norm * Math.PI);
             cellAlpha = bell * bell * (1 - progress * 0.55);
             densityBoost = bell * 0.45;
           }
 
-          // Smooth, slow 60fps value-noise wave (zero choppy flicker)
           const n1 = smoothNoise(cx * 0.22 - t * 0.75, cy * 0.32 + t * 0.18);
           const n2 = smoothNoise(cx * 0.12 + t * 0.35, cy * 0.18 - t * 0.55);
           const d = Math.min(1, Math.max(0, n1 * 0.6 + n2 * 0.4 + densityBoost - 0.12));
-          const glyph = MICRO_GLYPHS[Math.floor(d * (MICRO_GLYPHS.length - 0.01))];
-          if (!glyph) continue;
+          const idx = Math.floor(d * (MICRO_GLYPHS.length - 0.01));
+          if (idx <= 0) continue;
 
           ctx.globalAlpha = opacity * envelope * cellAlpha * (0.25 + 0.75 * d);
-          const bx = cx * cellW;
-          const by = cy * cellH;
-          for (let py = 0; py < 7; py++) {
-            const mask = glyph[py];
-            if (!mask) continue;
-            for (let gx = 0; gx < 5; gx++) {
-              if ((mask >> (4 - gx)) & 1) {
-                ctx.fillRect(bx + gx * px, by + py * px, px, px);
-              }
-            }
-          }
+          ctx.drawImage(
+            atlas,
+            idx * glyphW,
+            0,
+            glyphW,
+            glyphH,
+            cx * cellW,
+            cy * cellH,
+            glyphW,
+            glyphH,
+          );
         }
       }
       ctx.globalAlpha = 1;
     };
 
     rafId = window.requestAnimationFrame(frame);
-    return () => window.cancelAnimationFrame(rafId);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      ro.disconnect();
+      mo.disconnect();
+    };
   }, [mode, revealDurationMs, opacity, done]);
 
   if (done) return null;

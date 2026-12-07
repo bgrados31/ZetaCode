@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  BranchingPathsUpIcon as GitBranch,
+  CheckCircleIcon as CheckCircle2,
+  RefreshIcon as RefreshCw,
+  UploadMinimalisticIcon as Upload,
+} from "@solar-icons/react/Linear";
+import {
   AlertCircle,
   ArrowDown,
   ArrowUp,
-  CheckCircle2,
   FileDiff,
-  GitBranch,
   GitCommitHorizontal,
   GitPullRequest,
-  RefreshCw,
   Send,
-  Upload,
 } from "lucide-react";
 import { Badge } from "../../components/ui/Badge";
 import type { FileChange } from "../../core/contracts/types";

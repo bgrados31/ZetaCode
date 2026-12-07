@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Bookmark,
+  AddIcon as Plus,
+  BookmarkIcon as Bookmark,
+  CopyIcon as Copy,
+  FolderIcon as Folder,
+  ProgrammingIcon as TerminalIcon,
+  TrashBinMinimalisticIcon as Trash2,
+  Tuning2Icon as SlidersHorizontal,
+} from "@solar-icons/react/Linear";
+import {
   Check,
   ClipboardPaste,
-  Copy,
   CornerDownLeft,
   FileCode2,
-  Folder,
   Play,
-  Plus,
-  SlidersHorizontal,
   Sparkles,
   Square,
-  Terminal as TerminalIcon,
-  Trash2,
   X,
 } from "lucide-react";
 import {

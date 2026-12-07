@@ -1,22 +1,24 @@
 import { useState, type MouseEvent } from "react";
 import {
-  Archive,
+  AddFolderIcon as FolderPlus,
+  AddIcon as Plus,
+  AltArrowDownIcon as ChevronDown,
+  AltArrowRightIcon as ChevronRight,
+  ArchiveIcon as Archive,
+  CopyIcon as Copy,
+  FolderWithFilesIcon as FolderGit2,
+  PenNewSquareIcon as Pencil,
+  PinIcon as Pin,
+  SettingsMinimalisticIcon as Settings,
+  TrashBinMinimalisticIcon as Trash2,
+} from "@solar-icons/react/Linear";
+import {
   ArchiveRestore,
-  ChevronDown,
-  ChevronRight,
-  Copy,
   ExternalLink,
-  FolderGit2,
-  FolderPlus,
   GitFork,
   Layers,
   List,
-  Pencil,
-  Pin,
-  Plus,
   Search,
-  Settings,
-  Trash2,
   X,
 } from "lucide-react";
 import {
