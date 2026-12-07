@@ -60,14 +60,20 @@ export function ChatWorkspace() {
     setVisibleCount(INITIAL_VISIBLE_MESSAGES);
   }, [activeThreadId]);
 
-  const contextRatio =
-    contextUsage && contextUsage.maxTokens > 0
-      ? contextUsage.usedTokens / contextUsage.maxTokens
+  const hasContextMetrics = Boolean(contextUsage && contextUsage.maxTokens > 0);
+  const contextRatio = hasContextMetrics
+    ? contextUsage!.usedTokens / contextUsage!.maxTokens
+    : 0;
+  const cachedRatio =
+    hasContextMetrics && contextUsage!.usedTokens > 0
+      ? Math.min(1, contextUsage!.cachedTokens / contextUsage!.usedTokens)
       : 0;
+  // Cache-friendly trigger: only suggest compacting when real context is >= 80%,
+  // or fall back to >= 80 messages only when the provider doesn't report contextUsage.
   const shouldSuggestCompact =
     Boolean(activeThreadId) &&
     dismissedCompactThreadId !== activeThreadId &&
-    (contextRatio >= 0.75 || messages.length >= 40);
+    (hasContextMetrics ? contextRatio >= 0.8 : messages.length >= 80);
 
   const windowedTranscript = useMemo(() => {
     const startIdx = Math.max(0, messages.length - visibleCount);
@@ -437,21 +443,23 @@ export function ChatWorkspace() {
         </div>
       </div>
 
-      {/* Proactive Compact Context Pill when thread grows heavy */}
+      {/* Proactive Cache-Friendly Compact Context Pill (only when context >= 80%) */}
       {shouldSuggestCompact && activeThreadId && (
         <div className="relative z-20 mx-auto w-full max-w-[680px] px-4 sm:px-0 pb-1.5">
           <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-warning/35 bg-overlay/95 text-xs shadow-md">
             <div className="flex items-center gap-2 min-w-0 text-muted">
               <Minimize2 className="w-3.5 h-3.5 text-warning shrink-0" />
               <span className="truncate">
-                Long thread ({messages.length} messages
-                {contextRatio > 0 ? ` · ${Math.round(contextRatio * 100)}% context` : ""}) — compact to keep agent responses fast.
+                {hasContextMetrics
+                  ? `Context ${Math.round(contextRatio * 100)}% full${cachedRatio >= 0.15 ? ` (${Math.round(cachedRatio * 100)}% cached)` : ""} — local summary frees context without spending extra tokens.`
+                  : `Long thread (${messages.length} messages) — local summary frees context without spending extra tokens.`}
               </span>
             </div>
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
                 disabled={compacting}
+                title="Builds a local ~2k-token handoff summary (0 LLM tokens) and resets the heavy provider session."
                 onClick={async () => {
                   setCompacting(true);
                   try {
@@ -461,9 +469,9 @@ export function ChatWorkspace() {
                     setCompacting(false);
                   }
                 }}
-                className="px-2.5 py-1 rounded-lg bg-accent text-accent-ink text-[11px] font-medium hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
+                className="px-2.5 py-1 rounded-lg bg-accent text-accent-ink text-[11px] font-medium hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer whitespace-nowrap"
               >
-                {compacting ? "Compacting…" : "Compact"}
+                {compacting ? "Compacting…" : "Compact (0 tokens)"}
               </button>
               <button
                 type="button"

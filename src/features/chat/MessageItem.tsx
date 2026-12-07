@@ -177,7 +177,13 @@ function HighlightedCode({ code }: { code: string }) {
   return <>{nodes}</>;
 }
 
-function CodeFence({ lang, code }: { lang: string; code: string }) {
+const CodeFence = memo(function CodeFence({
+  lang,
+  code,
+}: {
+  lang: string;
+  code: string;
+}) {
   const [copied, setCopied] = useState(false);
   const openSnippetInInspector = useZetaStore((s) => s.openSnippetInInspector);
 
@@ -218,9 +224,17 @@ function CodeFence({ lang, code }: { lang: string; code: string }) {
       </pre>
     </div>
   );
-}
+});
 
-function useElapsedSeconds(active: boolean): string {
+/**
+ * Isolated elapsed timer so the 100ms tick only re-renders a tiny <span>
+ * instead of re-parsing and re-rendering the entire streaming MessageItem.
+ */
+const StreamingElapsedText = memo(function StreamingElapsedText({
+  active,
+}: {
+  active: boolean;
+}) {
   const [elapsedMs, setElapsedMs] = useState(0);
 
   useEffect(() => {
@@ -235,8 +249,8 @@ function useElapsedSeconds(active: boolean): string {
     return () => window.clearInterval(id);
   }, [active]);
 
-  return `${(elapsedMs / 1000).toFixed(1)}s`;
-}
+  return <span className="tabular-nums">{(elapsedMs / 1000).toFixed(1)}s</span>;
+});
 
 function EditorialProse({
   text,
@@ -358,14 +372,12 @@ function ActivityRail({
   fileBlocks,
   isWorking,
   hasAnswer,
-  elapsed,
 }: {
   reasoningBlocks: Extract<MessageBlock, { type: "reasoning" }>[];
   toolBlocks: Extract<MessageBlock, { type: "tool" }>[];
   fileBlocks: Extract<MessageBlock, { type: "file_change" }>[];
   isWorking: boolean;
   hasAnswer: boolean;
-  elapsed: string;
 }) {
   const [expanded, setExpanded] = useState(!hasAnswer);
   const [openToolId, setOpenToolId] = useState<string | null>(null);
@@ -429,7 +441,7 @@ function ActivityRail({
             )}
           </div>
           <div className="relative z-10 flex items-center gap-2 shrink-0 text-[11px] font-mono text-faint">
-            <span className="tabular-nums">{elapsed}</span>
+            <StreamingElapsedText active={isWorking} />
             {expanded ? (
               <ChevronDown className="h-3 w-3 opacity-70" />
             ) : (
@@ -619,15 +631,17 @@ export const MessageItem = memo(function MessageItem({
   const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState("");
-  const threadStatus = useZetaStore((s) => s.threads[message.threadId]?.status);
+  const isStreaming = useZetaStore((s) =>
+    Boolean(
+      message.role === "assistant" &&
+        isLatest &&
+        s.threads[message.threadId]?.status === "working",
+    ),
+  );
   const rollbackAndEditMessage = useZetaStore((s) => s.rollbackAndEditMessage);
   const restoreGitCheckpoint = useZetaStore((s) => s.restoreGitCheckpoint);
   const forkThreadFromMessage = useZetaStore((s) => s.forkThreadFromMessage);
   const regenerateMessage = useZetaStore((s) => s.regenerateMessage);
-  const isStreaming = Boolean(
-    message.role === "assistant" && isLatest && threadStatus === "working",
-  );
-  const elapsed = useElapsedSeconds(isStreaming);
 
   if (message.role === "system") {
     return (
@@ -859,7 +873,6 @@ export const MessageItem = memo(function MessageItem({
         fileBlocks={fileBlocks}
         isWorking={isThinking}
         hasAnswer={textBlocks.length > 0}
-        elapsed={elapsed}
       />
 
       {textBlocks.map((b, idx) => (
@@ -875,7 +888,7 @@ export const MessageItem = memo(function MessageItem({
           <AsciiSignalBar width={28} height={8} tone="accent" />
           <span className="text-accent/90">Streaming</span>
           <span className="opacity-45">·</span>
-          <span className="tabular-nums">{elapsed}</span>
+          <StreamingElapsedText active={isStreamingText} />
         </div>
       )}
 
