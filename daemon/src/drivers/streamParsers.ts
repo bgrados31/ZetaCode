@@ -21,6 +21,7 @@ export interface ParsedStreamCallbacks {
   onToolResult: (toolId: string, output: string, isError: boolean) => void;
   onFileChanged: (path: string, kind: "created" | "modified" | "deleted") => void;
   onContextUsage: (usedTokens: number, maxTokens: number, cachedTokens?: number) => void;
+  onCommandsDiscovered?: (commands: string[], skills: string[]) => void;
   onQuestionRequested: (req: {
     requestId: string;
     title: string;
@@ -61,7 +62,28 @@ export function parseStructuredCliLine(
   const type = typeof obj.type === "string" ? obj.type : "";
 
   // 2. Claude Code `stream-json` (--verbose --include-partial-messages)
-  if (provider === "claude-code" || type === "stream_event" || type === "assistant" || type === "result") {
+  if (
+    provider === "claude-code" ||
+    type === "system" ||
+    type === "stream_event" ||
+    type === "assistant" ||
+    type === "result"
+  ) {
+    if (type === "system") {
+      if (obj.subtype === "init") {
+        const slashCommands = Array.isArray(obj.slash_commands)
+          ? obj.slash_commands.filter((v): v is string => typeof v === "string")
+          : [];
+        const skills = Array.isArray(obj.skills)
+          ? obj.skills.filter((v): v is string => typeof v === "string")
+          : [];
+        if (slashCommands.length > 0 || skills.length > 0) {
+          cb.onCommandsDiscovered?.(slashCommands, skills);
+        }
+      }
+      return true;
+    }
+
     if (type === "stream_event" && obj.event && typeof obj.event === "object") {
       const ev = obj.event as Record<string, unknown>;
       if (ev.type === "content_block_delta" && ev.delta && typeof ev.delta === "object") {

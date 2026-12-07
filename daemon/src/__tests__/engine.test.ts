@@ -1,6 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import { resolve } from "node:path";
 import {
+  discoverCommandsForProvider,
+  expandCommandTemplate,
+  parseGeminiTomlCommand,
+  parseMarkdownCommand,
+  resolveSlashCommandExecution,
+} from "../commands/discovery";
+import {
   MAX_TOOL_OUTPUT_CHARS,
   parseStructuredCliLine,
   truncateToolOutput,
@@ -112,6 +119,82 @@ describe("streamParsers", () => {
     const { cb } = makeCallbacks();
     expect(parseStructuredCliLine("codex", "plain terminal line", cb)).toBe(false);
     expect(parseStructuredCliLine("opencode", "{invalid json", cb)).toBe(false);
+  });
+
+  it("captures Claude Code system/init slash_commands & skills without leaking JSON text", () => {
+    const discovered: Array<{ commands: string[]; skills: string[] }> = [];
+    const { events, cb } = makeCallbacks();
+    cb.onCommandsDiscovered = (commands, skills) =>
+      discovered.push({ commands, skills });
+
+    const handled = parseStructuredCliLine(
+      "claude-code",
+      JSON.stringify({
+        type: "system",
+        subtype: "init",
+        session_id: "ses_init_1",
+        slash_commands: ["compact", "review", "custom:audit"],
+        skills: ["frontend-design"],
+      }),
+      cb,
+    );
+
+    expect(handled).toBe(true);
+    expect(events.some((e) => e.kind === "text")).toBe(false);
+    expect(discovered.length).toBe(1);
+    expect(discovered[0].commands).toContain("custom:audit");
+    expect(discovered[0].skills).toContain("frontend-design");
+  });
+});
+
+describe("commands/discovery (auto-discovery & template expansion)", () => {
+  it("parses markdown frontmatter and Gemini TOML commands accurately", () => {
+    const md = parseMarkdownCommand(
+      "---\ndescription: Review staged diff\nargument-hint: <scope>\n---\nPlease review $ARGUMENTS carefully.",
+      "review",
+    );
+    expect(md.description).toBe("Review staged diff");
+    expect(md.argumentHint).toBe("<scope>");
+    expect(md.body).toBe("Please review $ARGUMENTS carefully.");
+
+    const toml = parseGeminiTomlCommand(
+      'description = "Commit helper"\nprompt = """\nDraft a commit for {{args}}\n"""',
+      "git:commit",
+    );
+    expect(toml.description).toBe("Commit helper");
+    expect(toml.prompt).toBe("Draft a commit for {{args}}");
+  });
+
+  it("expands {{args}}, $ARGUMENTS, and positional $1/$2 placeholders", () => {
+    expect(expandCommandTemplate("Fix {{args}} now", "sidebar bug")).toBe(
+      "Fix sidebar bug now",
+    );
+    expect(expandCommandTemplate("Audit $ARGUMENTS", "src/App.tsx")).toBe(
+      "Audit src/App.tsx",
+    );
+    expect(expandCommandTemplate("Compare $1 with $2", "main feat")).toBe(
+      "Compare main with feat",
+    );
+  });
+
+  it("merges live session commands and resolves OpenCode --command flag execution", () => {
+    const merged = discoverCommandsForProvider(
+      "claude-code",
+      undefined,
+      ["my-live-cmd"],
+      ["my-live-skill"],
+    );
+    expect(merged.some((c) => c.name === "my-live-cmd" && c.source === "session")).toBe(
+      true,
+    );
+    expect(merged.some((c) => c.name === "my-live-skill" && c.source === "skill")).toBe(
+      true,
+    );
+
+    const oc = resolveSlashCommandExecution("/init src/", "opencode");
+    expect(oc.matched?.name).toBe("init");
+    expect(oc.commandFlag).toBe("init");
+    expect(oc.effectivePrompt).toBe("src/");
   });
 });
 

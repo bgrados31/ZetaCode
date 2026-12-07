@@ -22,6 +22,7 @@ import type {
   Message,
   Project,
   ProviderId,
+  SlashCommandDef,
   Thread,
 } from "../contracts/types";
 
@@ -58,6 +59,7 @@ interface ZetaState {
   initialized: boolean;
 
   harnesses: HarnessCapabilities[];
+  providerCommands: Record<string, SlashCommandDef[]>;
   projects: Project[];
   threads: Record<string, Thread>;
   threadOrder: string[];
@@ -136,6 +138,7 @@ interface ZetaState {
   rollbackAndEditMessage: (threadId: string, messageId: string, newContent: string) => Promise<void>;
   restoreGitCheckpoint: (threadId: string, hash: string) => Promise<void>;
   compactThreadContext: (threadId: string) => Promise<void>;
+  fetchProviderCommands: (providerId: ProviderId, projectPath?: string) => Promise<void>;
   resumeWithProviderAfterLimit: (threadId: string, blockId: string, toProvider: ProviderId) => Promise<void>;
   interruptActiveThread: () => Promise<void>;
   respondToApproval: (threadId: string, requestId: string, optionId: string) => Promise<void>;
@@ -222,6 +225,7 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
   initialized: false,
 
   harnesses: [],
+  providerCommands: {},
   projects: [],
   threads: {},
   threadOrder: [],
@@ -902,6 +906,22 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
     );
   },
 
+  fetchProviderCommands: async (providerId, projectPath) => {
+    const adapter = get().adapter;
+    if (!adapter.listCommands) return;
+    try {
+      const commands = await adapter.listCommands(providerId, projectPath);
+      set((s) => ({
+        providerCommands: {
+          ...s.providerCommands,
+          [providerId]: commands,
+        },
+      }));
+    } catch {
+      // keep previous cached commands if daemon is temporarily unreachable
+    }
+  },
+
   interruptActiveThread: async () => {
     const { activeThreadId, adapter } = get();
     if (!activeThreadId) return;
@@ -1529,6 +1549,15 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
             threads: {
               ...s.threads,
               [event.threadId]: { ...thread, status: "rate_limited", updatedAt: "Just now" },
+            },
+          };
+        }
+
+        case "commands_discovered": {
+          return {
+            providerCommands: {
+              ...s.providerCommands,
+              [event.provider]: event.commands,
             },
           };
         }

@@ -9,6 +9,7 @@ import type {
   Project,
   ProviderId,
   SendMessageInput,
+  SlashCommandDef,
   Thread,
 } from "../contracts/types";
 
@@ -558,6 +559,79 @@ export class MockAdapter implements AgentBackendAdapter {
 
   async listHarnesses(): Promise<HarnessCapabilities[]> {
     return structuredClone(MOCK_HARNESSES);
+  }
+
+  async listCommands(providerId: ProviderId): Promise<SlashCommandDef[]> {
+    const map: Record<string, SlashCommandDef[]> = {
+      "claude-code": [
+        {
+          id: "claude-code:builtin:compact",
+          providerId: "claude-code",
+          name: "compact",
+          description: "Compact Claude Code conversation context",
+          argumentHint: "[focus]",
+          source: "builtin",
+          executionMode: "cli-native",
+        },
+        {
+          id: "claude-code:builtin:review",
+          providerId: "claude-code",
+          name: "review",
+          description: "Review recent code changes or pull request",
+          argumentHint: "[target]",
+          source: "builtin",
+          executionMode: "cli-native",
+        },
+        {
+          id: "claude-code:builtin:security-review",
+          providerId: "claude-code",
+          name: "security-review",
+          description: "Audit current diff for security vulnerabilities",
+          source: "builtin",
+          executionMode: "cli-native",
+        },
+        {
+          id: "claude-code:builtin:init",
+          providerId: "claude-code",
+          name: "init",
+          description: "Initialize or update CLAUDE.md project instructions",
+          source: "builtin",
+          executionMode: "cli-native",
+        },
+        {
+          id: "claude-code:builtin:cost",
+          providerId: "claude-code",
+          name: "cost",
+          description: "Show token usage and estimated session cost",
+          source: "builtin",
+          executionMode: "cli-native",
+        },
+      ],
+      gemini: [
+        {
+          id: "gemini:project:git:commit",
+          providerId: "gemini",
+          name: "git:commit",
+          description: "Custom Gemini .toml command to draft & verify a commit",
+          argumentHint: "<scope>",
+          source: "project",
+          executionMode: "expand-prompt",
+        },
+      ],
+      opencode: [
+        {
+          id: "opencode:builtin:init",
+          providerId: "opencode",
+          name: "init",
+          description: "Generate or update AGENTS.md via opencode --command",
+          source: "builtin",
+          executionMode: "cli-command-flag",
+        },
+      ],
+      codex: [],
+      antigravity: [],
+    };
+    return structuredClone(map[providerId] ?? []);
   }
 
   async listProjects(): Promise<Project[]> {

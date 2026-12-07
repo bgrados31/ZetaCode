@@ -1,4 +1,10 @@
 import type { ServerWebSocket } from "bun";
+import {
+  discoverCommandsForProvider,
+  invalidateCommandCache,
+  normalizeProviderKey,
+  resolveSlashCommandExecution,
+} from "./commands/discovery";
 import { ZetaDatabase, type DaemonThread } from "./db";
 import { CliRunnerManager, type DaemonMcpServer } from "./drivers/cliRunner";
 
@@ -218,6 +224,26 @@ const server = Bun.serve<{ afterSeq: number }>({
       });
     }
 
+    // Auto-discovered slash commands for the active provider & workspace
+    if (url.pathname === "/api/zeta/commands" && req.method === "GET") {
+      const provider = url.searchParams.get("provider") || "claude-code";
+      const cwd = url.searchParams.get("cwd") || undefined;
+      const providerKey = normalizeProviderKey(provider);
+      const live = db.getProviderCommands(providerKey);
+      const commands = discoverCommandsForProvider(
+        providerKey,
+        cwd,
+        live.commands,
+        live.skills,
+      ).map(({ template: _template, ...pub }) => pub);
+      return json({ provider: providerKey, commands });
+    }
+
+    if (url.pathname === "/api/zeta/commands/reload" && req.method === "POST") {
+      invalidateCommandCache();
+      return json({ ok: true });
+    }
+
     // Projects CRUD
     if (url.pathname === "/api/zeta/projects" && req.method === "GET") {
       return json({ projects: db.listProjects() });
@@ -359,6 +385,15 @@ const server = Bun.serve<{ afterSeq: number }>({
 
         const resumeSessionId = db.getProviderSession(threadId, provider);
         const pendingHandoffPacket = db.consumePendingHandoffPacket(threadId);
+        const providerKey = normalizeProviderKey(provider);
+        const liveCmds = db.getProviderCommands(providerKey);
+        const resolvedSlash = resolveSlashCommandExecution(
+          content,
+          providerKey,
+          cwd,
+          liveCmds.commands,
+          liveCmds.skills,
+        );
 
         const textBlockId = `blk_${Date.now()}_txt`;
         const reasoningBlockId = `blk_${Date.now()}_rsn`;
@@ -370,7 +405,8 @@ const server = Bun.serve<{ afterSeq: number }>({
           messageId: assistantMessage.id,
           provider,
           model,
-          prompt: content,
+          prompt: resolvedSlash.effectivePrompt,
+          commandFlag: resolvedSlash.commandFlag,
           cwd,
           daemonPort: PORT,
           profileDir,
@@ -381,6 +417,21 @@ const server = Bun.serve<{ afterSeq: number }>({
           onlyZetaMcp,
           onSessionId: (sid) => {
             db.saveProviderSession(threadId, provider, sid);
+          },
+          onCommandsDiscovered: (commands, skills) => {
+            db.saveProviderCommands(providerKey, commands, skills);
+            const merged = discoverCommandsForProvider(
+              providerKey,
+              cwd,
+              commands,
+              skills,
+            ).map(({ template: _template, ...pub }) => pub);
+            broadcastEvent(threadId, {
+              type: "commands_discovered",
+              threadId,
+              provider: providerKey,
+              commands: merged,
+            });
           },
           onReasoningDelta: (delta) => {
             accumulatedReasoning += delta;

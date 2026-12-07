@@ -116,6 +116,13 @@ export class ZetaDatabase {
         PRIMARY KEY (thread_id, provider)
       );
 
+      CREATE TABLE IF NOT EXISTS provider_commands (
+        provider TEXT PRIMARY KEY,
+        commands_json TEXT NOT NULL,
+        skills_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
       CREATE INDEX IF NOT EXISTS idx_journal_thread_seq
         ON event_journal(thread_id, seq);
       CREATE INDEX IF NOT EXISTS idx_messages_thread
@@ -362,6 +369,38 @@ export class ZetaDatabase {
       `DELETE FROM provider_sessions WHERE thread_id = ? AND provider = ?`,
       [threadId, provider],
     );
+  }
+
+  saveProviderCommands(provider: string, commands: string[], skills: string[]): void {
+    this.db.run(
+      `INSERT INTO provider_commands (provider, commands_json, skills_json, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(provider) DO UPDATE SET
+         commands_json = excluded.commands_json,
+         skills_json = excluded.skills_json,
+         updated_at = excluded.updated_at`,
+      [
+        provider,
+        JSON.stringify(commands),
+        JSON.stringify(skills),
+        new Date().toISOString(),
+      ],
+    );
+  }
+
+  getProviderCommands(provider: string): { commands: string[]; skills: string[] } {
+    const row = this.db
+      .query(`SELECT commands_json, skills_json FROM provider_commands WHERE provider = ?`)
+      .get(provider) as { commands_json?: string; skills_json?: string } | null;
+    if (!row) return { commands: [], skills: [] };
+    try {
+      return {
+        commands: JSON.parse(row.commands_json ?? "[]") as string[],
+        skills: JSON.parse(row.skills_json ?? "[]") as string[],
+      };
+    } catch {
+      return { commands: [], skills: [] };
+    }
   }
 
   saveCompactHandoff(threadId: string, state: unknown, pendingPacket: string): void {

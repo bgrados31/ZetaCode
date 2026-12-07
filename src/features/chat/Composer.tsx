@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import {
   Archive,
   ArrowUp,
@@ -11,6 +11,7 @@ import {
   Hand,
   Layers,
   Lock,
+  Minimize2,
   Paperclip,
   Plus,
   Settings,
@@ -20,10 +21,11 @@ import {
   X,
 } from "lucide-react";
 import { AsciiMatrixSurface, HoverGlideList, ProviderBrandIcon } from "../../components/ui";
-import type { AccessMode } from "../../core/contracts/types";
+import type { AccessMode, SlashCommandDef, SlashCommandSource } from "../../core/contracts/types";
 import { useProvidersStore } from "../../core/store/useProvidersStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
+import { isTauriRuntime, listProjectFilesNative } from "../../lib/tauri";
 import { AccessModePopover } from "./AccessModePopover";
 import { ModelReasoningPopover } from "./ModelReasoningPopover";
 import { WorkInPopover } from "./WorkInPopover";
@@ -54,6 +56,16 @@ const WORKSPACE_FILES = [
 ];
 
 const EMPTY_QUEUE: never[] = [];
+const EMPTY_COMMANDS: SlashCommandDef[] = [];
+
+const SOURCE_BADGE_LABELS: Record<SlashCommandSource, string> = {
+  zeta: "Zeta",
+  session: "Live",
+  project: "Project",
+  user: "User",
+  skill: "Skill",
+  builtin: "CLI",
+};
 
 function estimateAccountUsage(accountId: string, isDefault?: boolean): {
   sessionPct: number;
@@ -75,6 +87,10 @@ export function Composer() {
   const [accessPopoverOpen, setAccessPopoverOpen] = useState(false);
   const [workInPopoverOpen, setWorkInPopoverOpen] = useState(false);
   const [hoveredMetric, setHoveredMetric] = useState<"usage" | "context" | null>(null);
+  const [slashIndex, setSlashIndex] = useState(0);
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const [menuDismissed, setMenuDismissed] = useState(false);
+  const [projectFiles, setProjectFiles] = useState<string[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const activeThreadId = useZetaStore((s) => s.activeThreadId);
@@ -83,9 +99,12 @@ export function Composer() {
   );
   const projects = useZetaStore((s) => s.projects);
   const harnesses = useZetaStore((s) => s.harnesses);
+  const providerCommands = useZetaStore((s) => s.providerCommands);
   const accountsByProvider = useProvidersStore((s) => s.accountsByProvider);
 
   const sendMessage = useZetaStore((s) => s.sendMessage);
+  const compactThreadContext = useZetaStore((s) => s.compactThreadContext);
+  const fetchProviderCommands = useZetaStore((s) => s.fetchProviderCommands);
   const enqueuePrompt = useZetaStore((s) => s.enqueuePrompt);
   const removeQueuedPrompt = useZetaStore((s) => s.removeQueuedPrompt);
   const sendQueuedPromptNow = useZetaStore((s) => s.sendQueuedPromptNow);
@@ -102,6 +121,65 @@ export function Composer() {
   const setInspectorTab = useZetaStore((s) => s.setInspectorTab);
   const setInspectorOpen = useZetaStore((s) => s.setInspectorOpen);
 
+  const currentProjectPath = useMemo(() => {
+    if (!thread) return undefined;
+    return projects.find((p) => p.id === thread.projectId)?.path;
+  }, [projects, thread]);
+
+  // Auto-discover slash commands whenever the active provider or project changes
+  useEffect(() => {
+    if (!thread?.activeProvider) return;
+    void fetchProviderCommands(thread.activeProvider, currentProjectPath);
+  }, [thread?.activeProvider, currentProjectPath, fetchProviderCommands]);
+
+  // Load real workspace files for `@` mentions when running in Tauri desktop
+  useEffect(() => {
+    if (!currentProjectPath || !isTauriRuntime()) {
+      setProjectFiles([]);
+      return;
+    }
+    let cancelled = false;
+    void listProjectFilesNative(currentProjectPath)
+      .then(async (rootEntries) => {
+        if (cancelled) return;
+        const collected: string[] = [];
+        const subDirs: string[] = [];
+        for (const e of rootEntries) {
+          if (e.name.startsWith(".") || e.name === "node_modules" || e.name === "target" || e.name === "dist") {
+            continue;
+          }
+          if (e.isDir) {
+            if (subDirs.length < 6) subDirs.push(e.relativePath);
+          } else {
+            collected.push(e.relativePath);
+          }
+        }
+        const nestedLists = await Promise.all(
+          subDirs.map((dir) => listProjectFilesNative(currentProjectPath, dir).catch(() => [])),
+        );
+        if (cancelled) return;
+        for (const list of nestedLists) {
+          for (const e of list) {
+            if (!e.isDir) collected.push(e.relativePath);
+          }
+        }
+        setProjectFiles(collected);
+      })
+      .catch(() => {
+        if (!cancelled) setProjectFiles([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentProjectPath]);
+
+  // Reset autocomplete selection whenever draft changes
+  useEffect(() => {
+    setSlashIndex(0);
+    setMentionIndex(0);
+    setMenuDismissed(false);
+  }, [draft]);
+
   if (!thread || !activeThreadId) return null;
 
   const activeHarness =
@@ -113,78 +191,189 @@ export function Composer() {
     draft.includes("\n") || draft.length > 72 || attachments.length > 0;
 
   // Detect `@query` at the end of the draft for instant file autocomplete
-  const mentionMatch = draft.match(/(?:^|\s)@([\w./-]*)$/);
+  const mentionPool =
+    projectFiles.length > 0
+      ? projectFiles
+      : thread.changedFiles.length > 0
+        ? thread.changedFiles.map((f) => f.path)
+        : WORKSPACE_FILES;
+  const mentionMatch = !menuDismissed ? draft.match(/(?:^|\s)@([\w./-]*)$/) : null;
   const mentionQuery = mentionMatch ? mentionMatch[1].toLowerCase() : null;
   const mentionSuggestions =
     mentionQuery !== null
-      ? WORKSPACE_FILES.filter((f) => f.toLowerCase().includes(mentionQuery)).slice(0, 6)
+      ? Array.from(new Set(mentionPool))
+          .filter((f) => f.toLowerCase().includes(mentionQuery))
+          .slice(0, 8)
       : [];
 
-  // Detect leading `/command` for instant slash commands
-  const slashMatch = draft.match(/^\/([a-z-]*)$/i);
+  // Detect leading `/command` (including namespaces like `/git:commit` or `/team/review`)
+  const slashMatch = !menuDismissed ? draft.match(/^\/([^\s]*)$/) : null;
   const slashQuery = slashMatch ? slashMatch[1].toLowerCase() : null;
-  const slashCommands =
-    slashQuery !== null
-      ? [
-          {
-            cmd: "/new",
-            desc: "Start a new chat thread",
-            icon: Plus,
-            run: () => void createThread(thread.projectId),
-          },
-          {
-            cmd: "/plan",
-            desc: thread.planMode ? "Disable Plan Mode" : "Enable Plan Mode before editing",
-            icon: Sparkles,
-            run: () => toggleThreadPlanMode(activeThreadId),
-          },
-          {
-            cmd: "/fork",
-            desc: "Fork current thread into a new branch",
-            icon: GitFork,
-            run: () => void forkThread(activeThreadId),
-          },
-          {
-            cmd: "/diff",
-            desc: "Open Diff & Changes inspector",
-            icon: FileCode2,
-            run: () => {
-              setInspectorOpen(true);
-              setInspectorTab("diff");
-            },
-          },
-          {
-            cmd: "/context",
-            desc: "Inspect Compact Context & Handoff state",
-            icon: Layers,
-            run: () => {
-              setInspectorOpen(true);
-              setInspectorTab("context");
-            },
-          },
-          {
-            cmd: "/archive",
-            desc: "Archive this thread",
-            icon: Archive,
-            run: () => toggleArchiveThread(activeThreadId),
-          },
-          {
-            cmd: "/settings",
-            desc: "Open ZetaCode Settings & Themes",
-            icon: Settings,
-            run: () => setActiveView("settings"),
-          },
-        ].filter((c) => c.cmd.slice(1).includes(slashQuery))
-      : [];
 
-  const runSlashCommand = (cmd: (typeof slashCommands)[number]) => {
+  interface ComposerSlashOption {
+    id: string;
+    cmd: string;
+    name: string;
+    desc: string;
+    argumentHint?: string;
+    source: SlashCommandSource;
+    icon: typeof Terminal;
+    kind: "zeta" | "provider";
+    run?: () => void;
+  }
+
+  const activeProviderCmds =
+    providerCommands[thread.activeProvider] ?? EMPTY_COMMANDS;
+
+  const slashCommands: ComposerSlashOption[] = (() => {
+    if (slashQuery === null) return [];
+
+    const zetaNative: ComposerSlashOption[] = [
+      {
+        id: "zeta:new",
+        cmd: "/new",
+        name: "new",
+        desc: "Start a new chat thread",
+        source: "zeta",
+        icon: Plus,
+        kind: "zeta",
+        run: () => void createThread(thread.projectId),
+      },
+      {
+        id: "zeta:compact",
+        cmd: "/compact",
+        name: "compact",
+        desc: "Compact context locally (0 extra LLM tokens)",
+        source: "zeta",
+        icon: Minimize2,
+        kind: "zeta",
+        run: () => void compactThreadContext(activeThreadId),
+      },
+      {
+        id: "zeta:plan",
+        cmd: "/plan",
+        name: "plan",
+        desc: thread.planMode ? "Disable Plan Mode" : "Enable Plan Mode before editing",
+        source: "zeta",
+        icon: Sparkles,
+        kind: "zeta",
+        run: () => toggleThreadPlanMode(activeThreadId),
+      },
+      {
+        id: "zeta:fork",
+        cmd: "/fork",
+        name: "fork",
+        desc: "Fork current thread into a new branch",
+        source: "zeta",
+        icon: GitFork,
+        kind: "zeta",
+        run: () => void forkThread(activeThreadId),
+      },
+      {
+        id: "zeta:diff",
+        cmd: "/diff",
+        name: "diff",
+        desc: "Open Diff & Changes inspector",
+        source: "zeta",
+        icon: FileCode2,
+        kind: "zeta",
+        run: () => {
+          setInspectorOpen(true);
+          setInspectorTab("diff");
+        },
+      },
+      {
+        id: "zeta:context",
+        cmd: "/context",
+        name: "context",
+        desc: "Inspect Compact Context & Handoff state",
+        source: "zeta",
+        icon: Layers,
+        kind: "zeta",
+        run: () => {
+          setInspectorOpen(true);
+          setInspectorTab("context");
+        },
+      },
+      {
+        id: "zeta:archive",
+        cmd: "/archive",
+        name: "archive",
+        desc: "Archive this thread",
+        source: "zeta",
+        icon: Archive,
+        kind: "zeta",
+        run: () => toggleArchiveThread(activeThreadId),
+      },
+      {
+        id: "zeta:settings",
+        cmd: "/settings",
+        name: "settings",
+        desc: "Open ZetaCode Settings & Themes",
+        source: "zeta",
+        icon: Settings,
+        kind: "zeta",
+        run: () => setActiveView("settings"),
+      },
+    ];
+
+    const providerItems: ComposerSlashOption[] = activeProviderCmds.map((c) => ({
+      id: c.id,
+      cmd: `/${c.name}`,
+      name: c.name,
+      desc: c.description,
+      argumentHint: c.argumentHint,
+      source: c.source,
+      icon: Terminal,
+      kind: "provider",
+    }));
+
+    // Merge provider commands first (preserving provider-native overrides like Claude's /compact),
+    // then ZetaCode-native commands that don't collide.
+    const seen = new Set<string>();
+    const merged: ComposerSlashOption[] = [];
+    for (const item of [...providerItems, ...zetaNative]) {
+      const key = item.name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(item);
+    }
+
+    return merged
+      .filter(
+        (c) =>
+          c.name.toLowerCase().includes(slashQuery) ||
+          c.desc.toLowerCase().includes(slashQuery),
+      )
+      .slice(0, 12);
+  })();
+
+  const runSlashCommand = (item: ComposerSlashOption, mode: "tab" | "enter") => {
+    if (item.kind === "zeta" && item.run) {
+      setDraft("");
+      item.run();
+      textareaRef.current?.focus();
+      return;
+    }
+
+    // Provider CLI command: Tab or commands with arguments fill `/name ` so the user can add args
+    if (mode === "tab" || item.argumentHint) {
+      setDraft(`/${item.name} `);
+      textareaRef.current?.focus();
+      return;
+    }
+
     setDraft("");
-    cmd.run();
+    if (isWorking) {
+      enqueuePrompt(activeThreadId, `/${item.name}`);
+    } else {
+      void sendMessage(`/${item.name}`);
+    }
     textareaRef.current?.focus();
   };
 
   const insertMention = (filePath: string) => {
-    setDraft((prev) => prev.replace(/@[\w./-]*$/, `${filePath} `));
+    setDraft((prev) => prev.replace(/@[\w./-]*$/, `@${filePath} `));
     textareaRef.current?.focus();
   };
 
@@ -221,15 +410,51 @@ export function Composer() {
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (slashCommands.length > 0 && (e.key === "Tab" || e.key === "Enter")) {
-      e.preventDefault();
-      runSlashCommand(slashCommands[0]);
-      return;
+    if (slashCommands.length > 0) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setSlashIndex((i) => (i + 1) % slashCommands.length);
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setSlashIndex((i) => (i - 1 + slashCommands.length) % slashCommands.length);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setMenuDismissed(true);
+        return;
+      }
+      if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) {
+        e.preventDefault();
+        const picked = slashCommands[Math.min(slashIndex, slashCommands.length - 1)];
+        if (picked) runSlashCommand(picked, e.key === "Tab" ? "tab" : "enter");
+        return;
+      }
     }
-    if (mentionSuggestions.length > 0 && (e.key === "Tab" || e.key === "Enter")) {
-      e.preventDefault();
-      insertMention(mentionSuggestions[0]);
-      return;
+    if (mentionSuggestions.length > 0) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setMentionIndex((i) => (i + 1) % mentionSuggestions.length);
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setMentionIndex((i) => (i - 1 + mentionSuggestions.length) % mentionSuggestions.length);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setMenuDismissed(true);
+        return;
+      }
+      if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) {
+        e.preventDefault();
+        const picked = mentionSuggestions[Math.min(mentionIndex, mentionSuggestions.length - 1)];
+        if (picked) insertMention(picked);
+        return;
+      }
     }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
@@ -251,29 +476,51 @@ export function Composer() {
       <div className="pointer-events-auto relative mx-auto w-full max-w-[660px]">
         {/* `/` Slash Command Autocomplete Popover */}
         {slashCommands.length > 0 && (
-          <div className="absolute bottom-full left-0 mb-2 w-full max-w-sm rounded-xl border border-edge-strong bg-overlay backdrop-blur-2xl shadow-2xl p-1.5 z-30">
+          <div className="absolute bottom-full left-0 mb-2 w-full max-w-md rounded-xl border border-edge-strong bg-overlay backdrop-blur-2xl shadow-2xl p-1.5 z-30 max-h-72 overflow-y-auto">
             <div className="flex items-center justify-between px-2 py-1 text-[10px] font-mono uppercase tracking-wider text-faint">
               <span className="inline-flex items-center gap-1.5">
                 <Terminal className="h-3 w-3 text-accent" />
-                Slash commands
+                {activeHarness?.displayName ?? thread.activeProvider} commands
               </span>
-              <span>Tab / Enter</span>
+              <span>↑↓ · Tab · Enter</span>
             </div>
             <HoverGlideList>
-              {slashCommands.map((item) => {
+              {slashCommands.map((item, idx) => {
                 const Icon = item.icon;
+                const active = idx === Math.min(slashIndex, slashCommands.length - 1);
                 return (
                   <button
-                    key={item.cmd}
+                    key={item.id}
                     type="button"
                     data-glide-item
-                    onClick={() => runSlashCommand(item)}
-                    className="w-full flex items-center justify-between gap-2 px-2 h-8 rounded-lg text-left text-xs text-ink cursor-pointer"
+                    onMouseEnter={() => setSlashIndex(idx)}
+                    onClick={() => runSlashCommand(item, "enter")}
+                    className={cn(
+                      "w-full flex items-center justify-between gap-2 px-2 h-8 rounded-lg text-left text-xs text-ink cursor-pointer transition-colors",
+                      active && "bg-raised-hover",
+                    )}
                   >
-                    <span className="inline-flex items-center gap-2 min-w-0">
+                    <span className="inline-flex items-center gap-2 min-w-0 flex-1">
                       <Icon className="h-3.5 w-3.5 text-accent shrink-0" />
-                      <span className="font-mono font-medium text-ink">{item.cmd}</span>
+                      <span className="font-mono font-medium text-ink shrink-0">
+                        {item.cmd}
+                      </span>
+                      {item.argumentHint && (
+                        <span className="font-mono text-[10.5px] text-accent/80 shrink-0 hidden sm:inline">
+                          {item.argumentHint}
+                        </span>
+                      )}
                       <span className="text-[11px] text-faint truncate">{item.desc}</span>
+                    </span>
+                    <span
+                      className={cn(
+                        "px-1.5 py-0.5 rounded text-[9.5px] font-mono shrink-0",
+                        item.source === "zeta"
+                          ? "bg-raised text-muted"
+                          : "bg-accent/15 text-accent",
+                      )}
+                    >
+                      {SOURCE_BADGE_LABELS[item.source]}
                     </span>
                   </button>
                 );
@@ -284,24 +531,33 @@ export function Composer() {
 
         {/* `@` File Mention Autocomplete Popover */}
         {mentionSuggestions.length > 0 && (
-          <div className="absolute left-0 bottom-full mb-2 z-40 w-full max-w-[360px] rounded-xl border border-edge-strong bg-overlay backdrop-blur-2xl shadow-2xl p-1.5">
-            <div className="px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-faint">
-              Mention file · Tab / Enter
+          <div className="absolute left-0 bottom-full mb-2 z-40 w-full max-w-[380px] rounded-xl border border-edge-strong bg-overlay backdrop-blur-2xl shadow-2xl p-1.5 max-h-64 overflow-y-auto">
+            <div className="flex items-center justify-between px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-faint">
+              <span>Mention file</span>
+              <span>↑↓ · Tab · Enter</span>
             </div>
             <HoverGlideList>
               <div className="space-y-0.5">
-                {mentionSuggestions.map((filePath) => (
-                  <button
-                    key={filePath}
-                    type="button"
-                    data-glide-item
-                    onClick={() => insertMention(filePath)}
-                    className="w-full flex items-center gap-2 px-2 h-7 rounded-lg text-xs text-ink/90 hover:text-ink transition-colors cursor-pointer"
-                  >
-                    <FileCode2 className="h-3.5 w-3.5 text-accent shrink-0" />
-                    <span className="font-mono truncate">{filePath}</span>
-                  </button>
-                ))}
+                {mentionSuggestions.map((filePath, idx) => {
+                  const active =
+                    idx === Math.min(mentionIndex, mentionSuggestions.length - 1);
+                  return (
+                    <button
+                      key={filePath}
+                      type="button"
+                      data-glide-item
+                      onMouseEnter={() => setMentionIndex(idx)}
+                      onClick={() => insertMention(filePath)}
+                      className={cn(
+                        "w-full flex items-center gap-2 px-2 h-7 rounded-lg text-xs text-ink/90 hover:text-ink transition-colors cursor-pointer",
+                        active && "bg-raised-hover text-ink",
+                      )}
+                    >
+                      <FileCode2 className="h-3.5 w-3.5 text-accent shrink-0" />
+                      <span className="font-mono truncate">{filePath}</span>
+                    </button>
+                  );
+                })}
               </div>
             </HoverGlideList>
           </div>

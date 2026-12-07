@@ -292,12 +292,48 @@ export type AgentEvent =
       seq: number;
     }
   | {
+      type: "commands_discovered";
+      threadId: string;
+      provider: ProviderId;
+      commands: SlashCommandDef[];
+      seq: number;
+    }
+  | {
       type: "turn_completed";
       threadId: string;
       status: "completed" | "interrupted" | "error";
       error?: string;
       seq: number;
     };
+
+export type SlashCommandSource =
+  | "zeta"
+  | "session"
+  | "project"
+  | "user"
+  | "skill"
+  | "builtin";
+
+export type SlashCommandExecutionMode =
+  | "zeta-native"
+  | "cli-native"
+  | "cli-command-flag"
+  | "expand-prompt";
+
+/**
+ * Provider-scoped slash command discovered automatically from CLI init metadata,
+ * project/user command folders (.claude, .gemini, .opencode, .agents), or ZetaCode built-ins.
+ */
+export interface SlashCommandDef {
+  id: string;
+  providerId: ProviderId;
+  /** Command name without leading slash, e.g. "compact", "git:commit", "review". */
+  name: string;
+  description: string;
+  argumentHint?: string;
+  source: SlashCommandSource;
+  executionMode: SlashCommandExecutionMode;
+}
 
 export interface SendMessageInput {
   threadId: string;
@@ -332,6 +368,7 @@ export interface AgentBackendAdapter {
   readonly id: string;
   readonly name: string;
   listHarnesses(): Promise<HarnessCapabilities[]>;
+  listCommands?(providerId: ProviderId, projectPath?: string): Promise<SlashCommandDef[]>;
   listProjects(): Promise<Project[]>;
   addProject(input: AddProjectInput): Promise<Project>;
   listThreads(): Promise<Thread[]>;

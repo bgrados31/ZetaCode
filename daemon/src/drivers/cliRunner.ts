@@ -23,6 +23,7 @@ export interface CliRunOptions {
   profileDir?: string;
   resumeSessionId?: string | null;
   planMode?: boolean;
+  commandFlag?: string;
   pendingHandoffPacket?: string | null;
   mcpServers?: DaemonMcpServer[];
   onlyZetaMcp?: boolean;
@@ -33,6 +34,7 @@ export interface CliRunOptions {
   onToolResult: (toolId: string, output: string, isError: boolean) => void;
   onFileChanged: (path: string, kind: "created" | "modified" | "deleted") => void;
   onContextUsage: (usedTokens: number, maxTokens: number, cachedTokens?: number) => void;
+  onCommandsDiscovered?: (commands: string[], skills: string[]) => void;
   onQuestionRequested: (req: {
     requestId: string;
     title: string;
@@ -106,6 +108,7 @@ function buildCliCommand(opts: {
   resumeSessionId?: string | null;
   mcpConfigPath?: string | null;
   onlyZetaMcp?: boolean;
+  commandFlag?: string;
 }): string[] {
   switch (opts.provider) {
     case "claude-code": {
@@ -143,7 +146,12 @@ function buildCliCommand(opts: {
       if (opts.resumeSessionId) {
         args.push("-s", opts.resumeSessionId);
       }
-      args.push(opts.userPrompt);
+      if (opts.commandFlag) {
+        args.push("--command", opts.commandFlag);
+      }
+      if (opts.userPrompt.trim()) {
+        args.push(opts.userPrompt);
+      }
       return args;
     }
     case "antigravity":
@@ -190,6 +198,7 @@ export class CliRunnerManager {
       resumeSessionId: opts.resumeSessionId,
       mcpConfigPath,
       onlyZetaMcp: opts.onlyZetaMcp,
+      commandFlag: opts.commandFlag,
     });
 
     const env: Record<string, string | undefined> = { ...process.env };
@@ -243,6 +252,7 @@ export class CliRunnerManager {
               onToolResult: opts.onToolResult,
               onFileChanged: opts.onFileChanged,
               onContextUsage: opts.onContextUsage,
+              onCommandsDiscovered: opts.onCommandsDiscovered,
               onQuestionRequested: opts.onQuestionRequested,
             });
             if (!handled) {
@@ -259,6 +269,7 @@ export class CliRunnerManager {
             onToolResult: opts.onToolResult,
             onFileChanged: opts.onFileChanged,
             onContextUsage: opts.onContextUsage,
+            onCommandsDiscovered: opts.onCommandsDiscovered,
             onQuestionRequested: opts.onQuestionRequested,
           });
           if (!handled) opts.onTextDelta(buf);

@@ -8,6 +8,7 @@ import type {
   Project,
   ProviderId,
   SendMessageInput,
+  SlashCommandDef,
   Thread,
   ThreadStatus,
 } from "../contracts/types";
@@ -81,6 +82,18 @@ export class ZetaDaemonAdapter implements AgentBackendAdapter {
     await this.http("/api/zeta/health");
     this.ensureSocket();
     return defaultAdapter.listHarnesses();
+  }
+
+  async listCommands(
+    providerId: ProviderId,
+    projectPath?: string,
+  ): Promise<SlashCommandDef[]> {
+    const params = new URLSearchParams({ provider: providerId });
+    if (projectPath) params.set("cwd", projectPath);
+    const res = await this.http<{ commands?: SlashCommandDef[] }>(
+      `/api/zeta/commands?${params.toString()}`,
+    );
+    return res.commands ?? [];
   }
 
   async listProjects(): Promise<Project[]> {
