@@ -1437,6 +1437,88 @@ async fn terminal_kill(session_id: String) -> Result<bool, String> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct TerminalCompletion {
+    value: String,
+    label: String,
+    is_dir: bool,
+}
+
+/// Lists real filesystem entries matching a partial path prefix in `cwd` for terminal Tab completion.
+#[tauri::command]
+async fn terminal_complete(
+    cwd: String,
+    prefix: String,
+    dirs_only: bool,
+) -> Result<Vec<TerminalCompletion>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let base_dir = if cwd.trim().is_empty() {
+            std::env::current_dir().map_err(|e| format!("Cannot resolve cwd: {e}"))?
+        } else {
+            PathBuf::from(&cwd)
+        };
+        if !base_dir.is_dir() {
+            return Ok(Vec::new());
+        }
+
+        let normalized = prefix.replace('\\', "/");
+        let (dir_part, name_prefix) = match normalized.rfind('/') {
+            Some(idx) => (&normalized[..=idx], &normalized[idx + 1..]),
+            None => ("", normalized.as_str()),
+        };
+
+        let search_dir = if dir_part.is_empty() {
+            base_dir
+        } else {
+            base_dir.join(dir_part)
+        };
+
+        if !search_dir.is_dir() {
+            return Ok(Vec::new());
+        }
+
+        let needle = name_prefix.to_lowercase();
+        let mut results = Vec::new();
+        let Ok(read_dir) = std::fs::read_dir(&search_dir) else {
+            return Ok(Vec::new());
+        };
+
+        for entry in read_dir.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if !needle.is_empty() && !name.to_lowercase().starts_with(&needle) {
+                continue;
+            }
+            let is_dir = entry.metadata().map(|m| m.is_dir()).unwrap_or(false);
+            if dirs_only && !is_dir {
+                continue;
+            }
+            let suffix = if is_dir { "/" } else { "" };
+            let raw_val = format!("{dir_part}{name}{suffix}");
+            let value = if raw_val.contains(' ') {
+                format!("\"{raw_val}\"")
+            } else {
+                raw_val
+            };
+            results.push(TerminalCompletion {
+                value,
+                label: format!("{name}{suffix}"),
+                is_dir,
+            });
+        }
+
+        results.sort_by(|a, b| {
+            b.is_dir
+                .cmp(&a.is_dir)
+                .then_with(|| a.label.to_lowercase().cmp(&b.label.to_lowercase()))
+        });
+        results.truncate(24);
+        Ok(results)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ProjectFileEntry {
     name: String,
     relative_path: String,
@@ -2159,6 +2241,7 @@ pub fn run() {
             set_keep_awake,
             terminal_exec,
             terminal_kill,
+            terminal_complete,
             list_project_files,
             read_project_file,
             list_github_prs,

@@ -74,7 +74,15 @@ export function App() {
         <main className="flex flex-1 min-w-0 h-full overflow-hidden gap-1">
           {activeView === "chat" && (
             <>
-              {!(inspectorOpen && inspectorExpanded) && <ChatWorkspace />}
+              <div
+                className={`flex min-w-0 h-full overflow-hidden transition-[flex-grow,width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  inspectorOpen && inspectorExpanded
+                    ? "flex-[0_0_0%] w-0 opacity-0 pointer-events-none"
+                    : "flex-1 opacity-100"
+                }`}
+              >
+                <ChatWorkspace />
+              </div>
               <RightInspector />
             </>
           )}

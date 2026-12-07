@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import {
   BrainCircuit,
   Check,
@@ -14,6 +14,7 @@ import {
   Monitor,
   Plus,
   Terminal,
+  WrapText,
   X,
 } from "lucide-react";
 import {
@@ -30,6 +31,7 @@ import type { FileChange } from "../../core/contracts/types";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore, type InspectorTab } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
+import { detectLanguageLabel, highlightCodeLine } from "../../lib/syntaxHighlight";
 import { openInExternalEditor } from "../../lib/tauri";
 import { GitHubPanel } from "./GitHubPanel";
 import { GitPanel } from "./GitPanel";
@@ -44,9 +46,11 @@ function DiffViewer({
   projectPath?: string;
 }) {
   const [copied, setCopied] = useState(false);
+  const [wrapLines, setWrapLines] = useState(false);
   const showToast = useZetaStore((s) => s.showToast);
   const defaultEditor = useSettingsStore((s) => s.defaultEditor);
   const lines = file.diff.split("\n");
+  const langLabel = detectLanguageLabel(file.path);
 
   const handleCopy = () => {
     void navigator.clipboard?.writeText(file.diff);
@@ -73,23 +77,44 @@ function DiffViewer({
   let lineNo = 1;
 
   return (
-    <div className="rounded-xl border border-edge bg-terminal overflow-hidden">
-      {/* Pro file toolbar */}
-      <div className="flex items-center justify-between gap-2 h-9 px-3 border-b border-edge bg-shell/70">
-        <div className="flex items-center gap-2 min-w-0">
-          <FileCode2 className="h-3.5 w-3.5 text-muted shrink-0" />
-          <span className="font-mono text-[12px] text-ink/95 truncate">
+    <div className="flex flex-col h-full min-h-0 rounded-xl border border-edge bg-terminal overflow-hidden">
+      {/* Matrix-tinted pro code toolbar */}
+      <div className="relative overflow-hidden flex items-center justify-between gap-2 h-10 px-3 border-b border-edge bg-shell/85 shrink-0">
+        <AsciiMatrixSurface
+          mode="continuous"
+          opacity={0.1}
+          className="pointer-events-none"
+        />
+        <div className="relative z-10 flex items-center gap-2 min-w-0">
+          <FileCode2 className="h-3.5 w-3.5 text-accent shrink-0" />
+          <span className="font-mono text-[12px] text-ink font-medium truncate">
             <DecodeText text={file.path} durationMs={260} />
           </span>
+          <Badge variant="muted" className="font-mono text-[10px] shrink-0">
+            {langLabel}
+          </Badge>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="relative z-10 flex items-center gap-2 shrink-0">
           <div className="flex items-center gap-1.5 font-mono text-[11px] tabular-nums">
             {file.additions > 0 && <span className="text-success">+{file.additions}</span>}
             {file.deletions > 0 && <span className="text-danger">-{file.deletions}</span>}
           </div>
 
           <div className="flex items-center gap-0.5 pl-1.5 border-l border-edge">
+            <button
+              type="button"
+              onClick={() => setWrapLines((w) => !w)}
+              title="Toggle word wrap"
+              className={cn(
+                "flex items-center justify-center h-6 w-6 rounded-md transition-colors cursor-pointer",
+                wrapLines
+                  ? "bg-accent/15 text-accent"
+                  : "text-faint hover:text-ink hover:bg-raised",
+              )}
+            >
+              <WrapText className="h-3 w-3" />
+            </button>
             <button
               type="button"
               onClick={handleCopy}
@@ -110,8 +135,8 @@ function DiffViewer({
         </div>
       </div>
 
-      {/* Numbered diff lines */}
-      <div className="overflow-x-auto font-mono text-[12px] leading-[21px] py-1">
+      {/* Full-height syntax-highlighted diff lines */}
+      <div className="flex-1 min-h-0 overflow-auto font-mono text-[12px] leading-[22px] py-1.5">
         {lines.map((line, idx) => {
           const isAdd = line.startsWith("+") && !line.startsWith("+++");
           const isDel = line.startsWith("-") && !line.startsWith("---");
@@ -122,23 +147,52 @@ function DiffViewer({
             if (m) lineNo = Number(m[1]);
           }
 
-          const displayNo = isHunk ? "" : isDel ? "−" : String(lineNo++);
+          const displayNo = isHunk ? "···" : isDel ? "−" : String(lineNo++);
+          const prefix = isAdd ? "+" : isDel ? "-" : "";
+          const codeBody = isAdd || isDel ? line.slice(1) : line;
+          const spans = isHunk ? null : highlightCodeLine(codeBody, file.path);
 
           return (
             <div
               key={idx}
               className={cn(
-                "flex items-stretch min-w-max",
-                isAdd && "bg-success-soft/75 text-success",
-                isDel && "bg-danger-soft/75 text-danger",
-                isHunk && "bg-raised/45 text-faint my-0.5",
-                !isAdd && !isDel && !isHunk && "text-muted hover:bg-raised/30",
+                "flex items-stretch",
+                !wrapLines && "min-w-max",
+                isAdd && "bg-success-soft/55 border-l-2 border-success/70",
+                isDel && "bg-danger-soft/55 border-l-2 border-danger/70",
+                isHunk && "bg-accent/8 text-accent/85 my-1 border-y border-edge/50",
+                !isAdd && !isDel && !isHunk && "hover:bg-raised/30 border-l-2 border-transparent",
               )}
             >
-              <span className="w-10 px-2 text-right text-[10.5px] text-faint/60 select-none shrink-0 border-r border-edge/50">
+              <span className="w-11 px-2 text-right text-[10.5px] text-faint/60 select-none shrink-0 border-r border-edge/40">
                 {displayNo}
               </span>
-              <span className="px-3 whitespace-pre flex-1">{line || " "}</span>
+              {isHunk ? (
+                <span className="px-3 whitespace-pre flex-1 text-[11px]">{line}</span>
+              ) : (
+                <span
+                  className={cn(
+                    "px-3 flex-1 text-ink/95",
+                    wrapLines ? "whitespace-pre-wrap break-all" : "whitespace-pre",
+                  )}
+                >
+                  {prefix && (
+                    <span
+                      className={cn(
+                        "inline-block w-3.5 select-none font-bold",
+                        isAdd ? "text-success" : "text-danger",
+                      )}
+                    >
+                      {prefix}
+                    </span>
+                  )}
+                  {spans?.map((sp, sIdx) => (
+                    <span key={sIdx} className={sp.className}>
+                      {sp.text}
+                    </span>
+                  ))}
+                </span>
+              )}
             </div>
           );
         })}
@@ -390,128 +444,122 @@ function InspectorBody() {
     inspectorTab === "terminal" ||
     inspectorTab === "github" ||
     inspectorTab === "git" ||
-    inspectorTab === "files";
+    inspectorTab === "files" ||
+    inspectorTab === "diff";
 
   return (
     <div className="relative flex flex-col h-full w-full min-w-0 bg-shell text-ink overflow-hidden">
-      {/* Matrix-tinted 40px tab strip with closeable file tabs + static tabs + Launcher (+) */}
-      <div className="relative z-10 flex items-center justify-between gap-1 h-10 px-1.5 border-b border-edge/60 shrink-0">
-        <HoverGlideList className="min-w-0 overflow-x-auto">
-          <div className="flex items-center gap-0.5">
-            {openInspectorFiles.map((filePath) => {
-              const name = filePath.split("/").pop() ?? filePath;
-              const isActive = inspectorTab === "diff" && activeFile?.path === filePath;
-              return (
-                <div
-                  key={filePath}
-                  role="tab"
-                  aria-selected={isActive}
-                  data-glide-item
-                  onClick={() => openFileInInspector(filePath)}
-                  onMouseDown={(e) => {
-                    if (e.button === 1) {
-                      e.preventDefault();
-                      closeInspectorFile(filePath);
-                    }
-                  }}
-                  title={filePath}
-                  className={cn(
-                    "group relative overflow-hidden inline-flex items-center gap-1.5 pl-2 pr-1 h-7 rounded-lg text-xs font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer shrink-0 border",
-                    isActive
-                      ? "bg-accent/12 text-accent border-accent/35"
-                      : "text-muted hover:text-ink border-transparent",
-                  )}
-                >
-                  {isActive && (
-                    <AsciiMatrixSurface
-                      mode="continuous"
-                      opacity={0.14}
-                      className="pointer-events-none"
-                    />
-                  )}
-                  <FileCode2 className="relative z-10 h-3.5 w-3.5 shrink-0 opacity-85" />
-                  <span className="relative z-10 max-w-[120px] truncate">{name}</span>
-                  <button
-                    type="button"
-                    aria-label={`Close ${name}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      closeInspectorFile(filePath);
-                    }}
-                    className={cn(
-                      "relative z-10 flex items-center justify-center h-5 w-5 rounded hover:bg-raised-hover text-faint hover:text-ink transition-opacity shrink-0 cursor-pointer",
-                      isActive
-                        ? "opacity-80 hover:opacity-100"
-                        : "opacity-0 group-hover:opacity-85 hover:!opacity-100",
-                    )}
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </div>
-              );
-            })}
+      {/* Row 1: Clean zero-scrollbar Matrix Tool Navigation Bar */}
+      <div className="relative z-10 flex items-center justify-between gap-1.5 h-10 px-2 border-b border-edge/70 bg-shell/95 shrink-0">
+        <div className="flex items-center gap-0.5 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {staticTabs.map((tab) => {
+            const Icon = tab.icon;
+            const active = inspectorTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setInspectorTab(tab.id)}
+                title={tab.label}
+                className={cn(
+                  "relative overflow-hidden inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg text-[11.5px] font-medium whitespace-nowrap transition-all duration-150 cursor-pointer shrink-0 border",
+                  active
+                    ? "bg-accent/14 text-accent border-accent/35 shadow-[0_0_12px_-4px_var(--zc-accent)]"
+                    : "text-muted hover:text-ink hover:bg-raised/60 border-transparent",
+                )}
+              >
+                {active && (
+                  <AsciiMatrixSurface
+                    mode="continuous"
+                    opacity={0.14}
+                    className="pointer-events-none"
+                  />
+                )}
+                <Icon className="relative z-10 h-3.5 w-3.5 shrink-0" />
+                <span className="relative z-10">{tab.label}</span>
+                {tab.badge !== undefined && (
+                  <span className="relative z-10 px-1 py-0 rounded bg-accent/20 text-accent font-mono text-[10px] leading-4">
+                    {tab.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
 
-            {staticTabs.map((tab) => {
-              const Icon = tab.icon;
-              const active = inspectorTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  data-glide-item
-                  onClick={() => setInspectorTab(tab.id)}
-                  className={cn(
-                    "relative overflow-hidden inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg text-xs font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer shrink-0 border",
-                    active
-                      ? "bg-accent/12 text-accent border-accent/35"
-                      : "text-muted hover:text-ink border-transparent",
-                  )}
-                >
-                  {active && (
-                    <AsciiMatrixSurface
-                      mode="continuous"
-                      opacity={0.14}
-                      className="pointer-events-none"
-                    />
-                  )}
-                  <Icon className="relative z-10 h-3.5 w-3.5 shrink-0 opacity-85" />
-                  <span className="relative z-10">{tab.label}</span>
-                  {tab.badge !== undefined && (
-                    <span className="relative z-10 px-1 py-0 rounded bg-accent/20 text-accent font-mono text-[10px] leading-4">
-                      {tab.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-
-            <button
-              type="button"
-              data-glide-item
-              onClick={() => setInspectorTab("launcher")}
-              title="New panel tab / Launcher"
-              className={cn(
-                "flex items-center justify-center h-7 w-7 rounded-lg transition-colors duration-150 cursor-pointer shrink-0 border",
-                inspectorTab === "launcher"
-                  ? "bg-accent/12 text-accent border-accent/35"
-                  : "text-muted hover:text-ink border-transparent",
-              )}
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </HoverGlideList>
-
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7 shrink-0"
-          title="Close panel (Ctrl+J)"
-          onClick={() => setInspectorOpen(false)}
-        >
-          <X className="h-3.5 w-3.5" />
-        </Button>
+        <div className="flex items-center gap-0.5 shrink-0 pl-1 border-l border-edge/50">
+          <button
+            type="button"
+            onClick={() => setInspectorTab("launcher")}
+            title="Panel Launcher"
+            className={cn(
+              "flex items-center justify-center h-7 w-7 rounded-lg transition-colors duration-150 cursor-pointer border",
+              inspectorTab === "launcher"
+                ? "bg-accent/14 text-accent border-accent/35"
+                : "text-muted hover:text-ink hover:bg-raised/60 border-transparent",
+            )}
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7 shrink-0"
+            title="Close panel (Ctrl+J)"
+            onClick={() => setInspectorOpen(false)}
+          >
+            <X className="h-3.5 w-3.5" />
+          </Button>
+        </div>
       </div>
+
+      {/* Row 2: Dedicated Open Code / Diff File Tabs Strip (only shown when files are open) */}
+      {openInspectorFiles.length > 0 && (
+        <div className="relative z-10 flex items-center gap-1 px-2 py-1 border-b border-edge/50 bg-bg/35 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden shrink-0">
+          <span className="text-[10px] font-mono uppercase tracking-wider text-faint px-1 shrink-0">
+            Open
+          </span>
+          {openInspectorFiles.map((filePath) => {
+            const name = filePath.split("/").pop() ?? filePath;
+            const isActive = inspectorTab === "diff" && activeFile?.path === filePath;
+            return (
+              <div
+                key={filePath}
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => openFileInInspector(filePath)}
+                onMouseDown={(e) => {
+                  if (e.button === 1) {
+                    e.preventDefault();
+                    closeInspectorFile(filePath);
+                  }
+                }}
+                title={filePath}
+                className={cn(
+                  "group relative overflow-hidden inline-flex items-center gap-1.5 pl-2 pr-1 h-6 rounded-md text-[11px] font-mono whitespace-nowrap transition-colors duration-150 cursor-pointer shrink-0 border",
+                  isActive
+                    ? "bg-accent/14 text-accent border-accent/35"
+                    : "bg-raised/40 text-muted hover:text-ink border-edge/50",
+                )}
+              >
+                <FileCode2 className="h-3 w-3 shrink-0 opacity-85" />
+                <span className="max-w-[140px] truncate">{name}</span>
+                <button
+                  type="button"
+                  aria-label={`Close ${name}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    closeInspectorFile(filePath);
+                  }}
+                  className="flex items-center justify-center h-4 w-4 rounded hover:bg-raised-hover text-faint hover:text-ink transition-opacity shrink-0 cursor-pointer"
+                >
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Animated Tab Content */}
       <div
@@ -640,6 +688,15 @@ export function RightInspector() {
   const setInspectorWidth = useZetaStore((s) => s.setInspectorWidth);
 
   const draggingRef = useRef(false);
+  const [expandBurstKey, setExpandBurstKey] = useState(0);
+  const prevExpandedRef = useRef(inspectorExpanded);
+
+  useEffect(() => {
+    if (inspectorExpanded && !prevExpandedRef.current) {
+      setExpandBurstKey((k) => k + 1);
+    }
+    prevExpandedRef.current = inspectorExpanded;
+  }, [inspectorExpanded]);
 
   if (!inspectorOpen) return null;
 
@@ -670,14 +727,27 @@ export function RightInspector() {
 
   return (
     <>
-      {/* Desktop resizable inset card with accent focus pulse when opening files from chat */}
+      {/* Desktop resizable inset card with smooth expand transition & Matrix shockwave */}
       <aside
         style={inspectorExpanded ? undefined : { width: `${inspectorWidth}px` }}
         className={cn(
-          "hidden lg:flex relative shrink-0 border border-edge h-full rounded-xl overflow-hidden",
-          inspectorExpanded && "flex-1 w-full min-w-0",
+          "hidden lg:flex relative shrink-0 border h-full rounded-xl overflow-hidden transition-[width,flex,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+          inspectorExpanded
+            ? "flex-1 w-full min-w-0 border-accent/35 shadow-[0_0_28px_-14px_var(--zc-accent)]"
+            : "border-edge",
         )}
       >
+        {/* One-shot Matrix radial shockwave when expanding to full workspace */}
+        {expandBurstKey > 0 && inspectorExpanded && (
+          <AsciiMatrixSurface
+            key={`expand-burst-${expandBurstKey}`}
+            mode="radial-reveal"
+            revealDurationMs={950}
+            opacity={0.28}
+            className="pointer-events-none z-40"
+          />
+        )}
+
         {/* Accent border pulse overlay whenever a file or tab is focused */}
         {inspectorPulseSeq > 0 && (
           <div

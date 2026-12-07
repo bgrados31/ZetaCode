@@ -2,15 +2,21 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   AtSign,
+  Check,
   ChevronRight,
+  Copy,
   ExternalLink,
   FileCode2,
   Folder,
   RefreshCw,
   Search,
+  WrapText,
 } from "lucide-react";
+import { AsciiMatrixSurface } from "../../components/ui/AsciiSignal";
+import { Badge } from "../../components/ui/Badge";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { cn } from "../../lib/cn";
+import { detectLanguageLabel, highlightCodeLine } from "../../lib/syntaxHighlight";
 import {
   isTauriRuntime,
   listProjectFilesNative,
@@ -43,6 +49,8 @@ export function ProjectFilesPanel({
   const [filter, setFilter] = useState("");
   const [openFile, setOpenFile] = useState<ProjectFileContent | null>(null);
   const [loadingFile, setLoadingFile] = useState(false);
+  const [wrapLines, setWrapLines] = useState(false);
+  const [copiedFile, setCopiedFile] = useState(false);
 
   const loadDir = useCallback(
     async (subPath: string) => {
@@ -118,15 +126,21 @@ export function ProjectFilesPanel({
     );
   }
 
-  // Inline File Preview Mode
+  // Inline File Preview Mode (Syntax-Highlighted Pro Viewer)
   if (openFile) {
     const lines = openFile.content.split("\n");
     const fullAbsolutePath = `${projectPath.replace(/[\\/]$/, "")}/${openFile.relativePath}`;
+    const langLabel = detectLanguageLabel(openFile.relativePath);
 
     return (
-      <div className="flex flex-col h-full min-h-0 rounded-xl border border-edge bg-card overflow-hidden">
-        <div className="flex items-center justify-between gap-2 px-2.5 py-2 border-b border-edge bg-shell/80 shrink-0">
-          <div className="flex items-center gap-1.5 min-w-0">
+      <div className="flex flex-col h-full min-h-0 rounded-xl border border-edge bg-terminal overflow-hidden">
+        <div className="relative overflow-hidden flex items-center justify-between gap-2 px-2.5 py-2 border-b border-edge bg-shell/85 shrink-0">
+          <AsciiMatrixSurface
+            mode="continuous"
+            opacity={0.1}
+            className="pointer-events-none"
+          />
+          <div className="relative z-10 flex items-center gap-1.5 min-w-0">
             <button
               type="button"
               onClick={() => setOpenFile(null)}
@@ -135,20 +149,52 @@ export function ProjectFilesPanel({
             >
               <ArrowLeft className="w-3.5 h-3.5" />
             </button>
-            <span className="text-[11px] font-mono text-ink truncate">
+            <span className="text-[11.5px] font-mono text-ink font-medium truncate">
               {openFile.relativePath}
             </span>
+            <Badge variant="muted" className="font-mono text-[10px] shrink-0">
+              {langLabel}
+            </Badge>
           </div>
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="relative z-10 flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setWrapLines((w) => !w)}
+              title="Toggle word wrap"
+              className={cn(
+                "p-1 rounded-md transition-colors cursor-pointer",
+                wrapLines
+                  ? "bg-accent/15 text-accent"
+                  : "text-muted hover:text-ink hover:bg-raised",
+              )}
+            >
+              <WrapText className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(openFile.content);
+                setCopiedFile(true);
+                setTimeout(() => setCopiedFile(false), 1500);
+              }}
+              title="Copy file contents"
+              className="p-1 rounded-md text-muted hover:text-ink hover:bg-raised transition-colors cursor-pointer"
+            >
+              {copiedFile ? (
+                <Check className="w-3.5 h-3.5 text-success" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
+            </button>
             {onReferenceInChat && (
               <button
                 type="button"
                 onClick={() => onReferenceInChat(openFile.relativePath)}
-                title="Reference file in chat"
+                title="Copy @path reference for chat"
                 className="flex items-center gap-1 px-2 py-1 rounded-md bg-accent/15 text-accent hover:bg-accent/25 text-[10.5px] font-medium transition-colors cursor-pointer"
               >
                 <AtSign className="w-3 h-3" />
-                <span>Chat</span>
+                <span>Ref</span>
               </button>
             )}
             <button
@@ -164,23 +210,37 @@ export function ProjectFilesPanel({
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-auto bg-terminal/70 font-mono text-[11px] leading-relaxed p-2">
+        <div className="flex-1 min-h-0 overflow-auto bg-terminal font-mono text-[12px] leading-[22px] py-1.5">
           {openFile.isBinary ? (
             <div className="py-10 text-center text-faint">
               Binary file ({formatBytes(openFile.size)}) — cannot preview inline.
             </div>
           ) : (
-            <div className="min-w-max">
-              {lines.map((line, i) => (
-                <div key={i} className="flex gap-3 hover:bg-raised/30 px-1">
-                  <span className="w-8 text-right text-faint/60 select-none shrink-0">
-                    {i + 1}
-                  </span>
-                  <span className="text-ink/90 whitespace-pre">{line}</span>
-                </div>
-              ))}
+            <div className={cn(!wrapLines && "min-w-max")}>
+              {lines.map((line, i) => {
+                const spans = highlightCodeLine(line, openFile.relativePath);
+                return (
+                  <div key={i} className="flex gap-3 hover:bg-raised/30 px-2">
+                    <span className="w-9 text-right text-[10.5px] text-faint/55 select-none shrink-0 border-r border-edge/40 pr-2">
+                      {i + 1}
+                    </span>
+                    <span
+                      className={cn(
+                        "text-ink/95 flex-1",
+                        wrapLines ? "whitespace-pre-wrap break-all" : "whitespace-pre",
+                      )}
+                    >
+                      {spans.map((sp, sIdx) => (
+                        <span key={sIdx} className={sp.className}>
+                          {sp.text}
+                        </span>
+                      ))}
+                    </span>
+                  </div>
+                );
+              })}
               {openFile.truncated && (
-                <div className="mt-2 px-2 py-1 text-[10.5px] text-warning border-t border-edge/60">
+                <div className="mt-2 px-3 py-1.5 text-[10.5px] text-warning border-t border-edge/60">
                   File truncated at 256 KB ({formatBytes(openFile.size)} total).
                 </div>
               )}

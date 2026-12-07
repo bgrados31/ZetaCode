@@ -223,6 +223,25 @@ export async function terminalKillNative(sessionId: string): Promise<boolean> {
   return invoke<boolean>("terminal_kill", { sessionId });
 }
 
+export interface TerminalCompletion {
+  value: string;
+  label: string;
+  isDir: boolean;
+}
+
+export async function terminalCompleteNative(
+  cwd: string,
+  prefix: string,
+  dirsOnly = false,
+): Promise<TerminalCompletion[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<TerminalCompletion[]>("terminal_complete", {
+    cwd,
+    prefix,
+    dirsOnly,
+  });
+}
+
 export async function onTerminalOutput(
   handler: (payload: TerminalOutputPayload) => void,
 ): Promise<UnlistenFn | null> {
