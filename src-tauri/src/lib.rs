@@ -1,12 +1,14 @@
 use serde::Serialize;
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{Manager, WindowEvent};
+use tauri::{Emitter, Manager, WindowEvent};
 
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
@@ -1211,6 +1213,856 @@ async fn import_local_mcp_configs() -> Result<Vec<ImportedMcpServer>, String> {
     .map_err(|e| format!("Task join error: {e}"))?
 }
 
+// ============================================================================
+// Integrated Terminal, Project File Explorer, GitHub CLI & Git Source Control
+// ============================================================================
+
+static TERMINAL_PIDS: OnceLock<Mutex<HashMap<String, u32>>> = OnceLock::new();
+
+fn terminal_pids() -> &'static Mutex<HashMap<String, u32>> {
+    TERMINAL_PIDS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct TerminalOutputEvent {
+    session_id: String,
+    stream: String,
+    text: String,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct TerminalExitEvent {
+    session_id: String,
+    exit_code: i32,
+    cwd: String,
+    duration_ms: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TerminalExecResult {
+    exit_code: i32,
+    cwd: String,
+    duration_ms: u64,
+}
+
+/// Executes a shell command in the given working directory, streaming stdout/stderr
+/// via Tauri events (`terminal-output` and `terminal-exit`) and tracking `cwd` changes.
+#[tauri::command]
+async fn terminal_exec(
+    app: tauri::AppHandle,
+    session_id: String,
+    command: String,
+    cwd: String,
+) -> Result<TerminalExecResult, String> {
+    let trimmed_cmd = command.trim().to_string();
+    if trimmed_cmd.is_empty() {
+        return Ok(TerminalExecResult {
+            exit_code: 0,
+            cwd,
+            duration_ms: 0,
+        });
+    }
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let start = Instant::now();
+        let initial_dir = if cwd.trim().is_empty() {
+            std::env::current_dir().map_err(|e| format!("Cannot resolve cwd: {e}"))?
+        } else {
+            let candidate = PathBuf::from(&cwd);
+            if candidate.is_dir() {
+                candidate
+            } else {
+                std::env::current_dir().map_err(|e| format!("Invalid cwd '{cwd}': {e}"))?
+            }
+        };
+        let initial_cwd_str = initial_dir.to_string_lossy().to_string();
+        let cwd_sentinel = "__ZETA_TERM_CWD__:";
+
+        let mut proc_cmd = {
+            #[cfg(target_os = "windows")]
+            {
+                let wrapped = format!(
+                    "$ErrorActionPreference = 'Continue'; \
+                     try {{ {trimmed_cmd} }} catch {{ [Console]::Error.WriteLine($_.Exception.Message); $global:LASTEXITCODE = 1 }}; \
+                     $__zeta_rc = if ($null -ne $LASTEXITCODE) {{ [int]$LASTEXITCODE }} elseif ($?) {{ 0 }} else {{ 1 }}; \
+                     Write-Output ('{cwd_sentinel}' + (Get-Location).Path); \
+                     exit $__zeta_rc"
+                );
+                let mut c = Command::new("powershell");
+                c.args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", &wrapped]);
+                c.creation_flags(CREATE_NO_WINDOW);
+                c
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                let wrapped = format!(
+                    "{trimmed_cmd}\n__zeta_rc=$?\nprintf '\\n{cwd_sentinel}%s\\n' \"$(pwd)\"\nexit $__zeta_rc"
+                );
+                let mut c = Command::new("sh");
+                c.args(["-c", &wrapped]);
+                c
+            }
+        };
+
+        proc_cmd
+            .current_dir(&initial_dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+
+        let mut child = proc_cmd
+            .spawn()
+            .map_err(|e| format!("Failed to spawn shell: {e}"))?;
+
+        let pid = child.id();
+        if let Ok(mut map) = terminal_pids().lock() {
+            map.insert(session_id.clone(), pid);
+        }
+
+        let stdout = child.stdout.take();
+        let stderr = child.stderr.take();
+
+        let app_out = app.clone();
+        let sid_out = session_id.clone();
+        let sentinel_owned = cwd_sentinel.to_string();
+        let out_handle = std::thread::spawn(move || -> Option<String> {
+            let mut captured_cwd: Option<String> = None;
+            if let Some(stream) = stdout {
+                let reader = BufReader::new(stream);
+                for line in reader.lines().map_while(Result::ok) {
+                    if let Some(rest) = line.strip_prefix(&sentinel_owned) {
+                        let next = rest.trim().to_string();
+                        if !next.is_empty() {
+                            captured_cwd = Some(next);
+                        }
+                        continue;
+                    }
+                    let _ = app_out.emit(
+                        "terminal-output",
+                        TerminalOutputEvent {
+                            session_id: sid_out.clone(),
+                            stream: "stdout".to_string(),
+                            text: line,
+                        },
+                    );
+                }
+            }
+            captured_cwd
+        });
+
+        let app_err = app.clone();
+        let sid_err = session_id.clone();
+        let err_handle = std::thread::spawn(move || {
+            if let Some(stream) = stderr {
+                let reader = BufReader::new(stream);
+                for line in reader.lines().map_while(Result::ok) {
+                    let _ = app_err.emit(
+                        "terminal-output",
+                        TerminalOutputEvent {
+                            session_id: sid_err.clone(),
+                            stream: "stderr".to_string(),
+                            text: line,
+                        },
+                    );
+                }
+            }
+        });
+
+        let status = child.wait();
+        let next_cwd = out_handle.join().ok().flatten().unwrap_or(initial_cwd_str);
+        let _ = err_handle.join();
+
+        if let Ok(mut map) = terminal_pids().lock() {
+            map.remove(&session_id);
+        }
+
+        let exit_code = status.ok().and_then(|s| s.code()).unwrap_or(-1);
+        let duration_ms = start.elapsed().as_millis() as u64;
+
+        let _ = app.emit(
+            "terminal-exit",
+            TerminalExitEvent {
+                session_id,
+                exit_code,
+                cwd: next_cwd.clone(),
+                duration_ms,
+            },
+        );
+
+        Ok(TerminalExecResult {
+            exit_code,
+            cwd: next_cwd,
+            duration_ms,
+        })
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// Terminates a running integrated terminal command and its child process tree.
+#[tauri::command]
+async fn terminal_kill(session_id: String) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let pid_opt = terminal_pids()
+            .lock()
+            .ok()
+            .and_then(|mut map| map.remove(&session_id));
+
+        let Some(pid) = pid_opt else {
+            return Ok(false);
+        };
+
+        #[cfg(target_os = "windows")]
+        {
+            let mut cmd = Command::new("taskkill");
+            cmd.args(["/PID", &pid.to_string(), "/T", "/F"])
+                .creation_flags(CREATE_NO_WINDOW);
+            let _ = cmd.output();
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = Command::new("kill")
+                .args(["-TERM", &pid.to_string()])
+                .output();
+        }
+
+        Ok(true)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProjectFileEntry {
+    name: String,
+    relative_path: String,
+    is_dir: bool,
+    size: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProjectFileContent {
+    relative_path: String,
+    content: String,
+    truncated: bool,
+    is_binary: bool,
+    size: u64,
+    line_count: usize,
+}
+
+fn should_skip_dir(name: &str) -> bool {
+    matches!(
+        name,
+        ".git" | "node_modules" | "target" | "dist" | ".next" | ".turbo" | "__pycache__" | ".venv"
+    )
+}
+
+/// Lists files and subdirectories inside a canonicalized project folder (safe against traversal).
+#[tauri::command]
+async fn list_project_files(
+    repo_path: String,
+    sub_path: Option<String>,
+) -> Result<Vec<ProjectFileEntry>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = Path::new(&repo_path)
+            .canonicalize()
+            .map_err(|e| format!("Invalid project path: {e}"))?;
+
+        let target = match sub_path {
+            Some(ref rel) if !rel.trim().is_empty() => root
+                .join(rel.trim())
+                .canonicalize()
+                .map_err(|e| format!("Invalid sub-path: {e}"))?,
+            _ => root.clone(),
+        };
+
+        if !target.starts_with(&root) {
+            return Err("Access denied: path outside project root".to_string());
+        }
+        if !target.is_dir() {
+            return Err("Target path is not a directory".to_string());
+        }
+
+        let mut entries = Vec::new();
+        let read_dir = std::fs::read_dir(&target)
+            .map_err(|e| format!("Failed to read directory: {e}"))?;
+
+        for entry in read_dir.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            let path = entry.path();
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            let is_dir = meta.is_dir();
+            if is_dir && should_skip_dir(&name) {
+                continue;
+            }
+            let rel = path
+                .strip_prefix(&root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+
+            entries.push(ProjectFileEntry {
+                name,
+                relative_path: rel,
+                is_dir,
+                size: if is_dir { 0 } else { meta.len() },
+            });
+        }
+
+        entries.sort_by(|a, b| {
+            b.is_dir
+                .cmp(&a.is_dir)
+                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+        });
+
+        Ok(entries)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// Reads a UTF-8 project file (capped at 256 KiB) with strict project-root traversal protection.
+#[tauri::command]
+async fn read_project_file(
+    repo_path: String,
+    relative_path: String,
+) -> Result<ProjectFileContent, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = Path::new(&repo_path)
+            .canonicalize()
+            .map_err(|e| format!("Invalid project path: {e}"))?;
+        let target = root
+            .join(&relative_path)
+            .canonicalize()
+            .map_err(|e| format!("Invalid file path: {e}"))?;
+
+        if !target.starts_with(&root) {
+            return Err("Access denied: file outside project root".to_string());
+        }
+        if !target.is_file() {
+            return Err("Target is not a regular file".to_string());
+        }
+
+        let meta = std::fs::metadata(&target).map_err(|e| format!("Cannot stat file: {e}"))?;
+        let size = meta.len();
+        const MAX_BYTES: usize = 256 * 1024;
+
+        let file = std::fs::File::open(&target).map_err(|e| format!("Cannot open file: {e}"))?;
+        let mut buf = Vec::with_capacity((size as usize).min(MAX_BYTES));
+        file.take(MAX_BYTES as u64)
+            .read_to_end(&mut buf)
+            .map_err(|e| format!("Cannot read file: {e}"))?;
+
+        let sample_len = buf.len().min(8192);
+        let is_binary = buf[..sample_len].contains(&0);
+        if is_binary {
+            return Ok(ProjectFileContent {
+                relative_path,
+                content: String::new(),
+                truncated: false,
+                is_binary: true,
+                size,
+                line_count: 0,
+            });
+        }
+
+        let content = String::from_utf8_lossy(&buf).to_string();
+        let line_count = content.lines().count();
+
+        Ok(ProjectFileContent {
+            relative_path,
+            content,
+            truncated: size > MAX_BYTES as u64,
+            is_binary: false,
+            size,
+            line_count,
+        })
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GitHubPullRequest {
+    number: u64,
+    title: String,
+    state: String,
+    author: String,
+    head_ref_name: String,
+    base_ref_name: String,
+    url: String,
+    updated_at: String,
+    is_draft: bool,
+    review_decision: String,
+    additions: u64,
+    deletions: u64,
+    labels: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GitHubIssue {
+    number: u64,
+    title: String,
+    state: String,
+    author: String,
+    url: String,
+    updated_at: String,
+    labels: Vec<String>,
+    comments_count: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GitHubListResponse<T> {
+    ok: bool,
+    error_kind: Option<String>,
+    message: Option<String>,
+    items: Vec<T>,
+}
+
+fn classify_gh_error(stderr: &str) -> (&'static str, String) {
+    let lower = stderr.to_lowercase();
+    if lower.contains("gh auth login") || lower.contains("not logged into") || lower.contains("authentication") {
+        (
+            "not_authenticated",
+            "GitHub CLI is not authenticated. Run `gh auth login` in the integrated terminal.".to_string(),
+        )
+    } else if lower.contains("not a git repository")
+        || lower.contains("none of the git remotes")
+        || lower.contains("no git remotes")
+        || lower.contains("could not resolve to a repository")
+    {
+        (
+            "no_remote",
+            "No GitHub remote found for this project folder.".to_string(),
+        )
+    } else {
+        let msg = stderr.trim();
+        (
+            "gh_error",
+            if msg.is_empty() {
+                "GitHub CLI command failed.".to_string()
+            } else {
+                msg.to_string()
+            },
+        )
+    }
+}
+
+fn run_gh_command(repo_path: &str, args: &[&str]) -> Result<std::process::Output, String> {
+    let mut cmd = Command::new("gh");
+    cmd.args(args).current_dir(repo_path);
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd.output().map_err(|e| e.to_string())
+}
+
+/// Lists Pull Requests for the active repository via the local `gh` CLI.
+#[tauri::command]
+async fn list_github_prs(
+    repo_path: String,
+    state: Option<String>,
+) -> Result<GitHubListResponse<GitHubPullRequest>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !check_executable_on_path("gh") {
+            return Ok(GitHubListResponse {
+                ok: false,
+                error_kind: Some("gh_missing".to_string()),
+                message: Some(
+                    "GitHub CLI (`gh`) is not installed. Install it via `winget install GitHub.cli`."
+                        .to_string(),
+                ),
+                items: Vec::new(),
+            });
+        }
+
+        let pr_state = match state.as_deref() {
+            Some("all") => "all",
+            Some("closed") => "closed",
+            Some("merged") => "merged",
+            _ => "open",
+        };
+
+        let output = match run_gh_command(
+            &repo_path,
+            &[
+                "pr",
+                "list",
+                "--state",
+                pr_state,
+                "--limit",
+                "30",
+                "--json",
+                "number,title,state,author,headRefName,baseRefName,url,updatedAt,isDraft,reviewDecision,additions,deletions,labels",
+            ],
+        ) {
+            Ok(out) => out,
+            Err(e) => {
+                return Ok(GitHubListResponse {
+                    ok: false,
+                    error_kind: Some("gh_error".to_string()),
+                    message: Some(format!("Failed to invoke gh: {e}")),
+                    items: Vec::new(),
+                });
+            }
+        };
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+            let (kind, msg) = classify_gh_error(&stderr);
+            return Ok(GitHubListResponse {
+                ok: false,
+                error_kind: Some(kind.to_string()),
+                message: Some(msg),
+                items: Vec::new(),
+            });
+        }
+
+        let raw: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap_or_default();
+        let items = raw
+            .into_iter()
+            .map(|v| {
+                let labels = v
+                    .get("labels")
+                    .and_then(|l| l.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|item| item.get("name").and_then(|n| n.as_str()).map(|s| s.to_string()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+
+                GitHubPullRequest {
+                    number: v.get("number").and_then(|n| n.as_u64()).unwrap_or(0),
+                    title: v.get("title").and_then(|s| s.as_str()).unwrap_or("").to_string(),
+                    state: v.get("state").and_then(|s| s.as_str()).unwrap_or("OPEN").to_string(),
+                    author: v
+                        .get("author")
+                        .and_then(|a| a.get("login"))
+                        .and_then(|s| s.as_str())
+                        .unwrap_or("unknown")
+                        .to_string(),
+                    head_ref_name: v.get("headRefName").and_then(|s| s.as_str()).unwrap_or("").to_string(),
+                    base_ref_name: v.get("baseRefName").and_then(|s| s.as_str()).unwrap_or("").to_string(),
+                    url: v.get("url").and_then(|s| s.as_str()).unwrap_or("").to_string(),
+                    updated_at: v.get("updatedAt").and_then(|s| s.as_str()).unwrap_or("").to_string(),
+                    is_draft: v.get("isDraft").and_then(|b| b.as_bool()).unwrap_or(false),
+                    review_decision: v
+                        .get("reviewDecision")
+                        .and_then(|s| s.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    additions: v.get("additions").and_then(|n| n.as_u64()).unwrap_or(0),
+                    deletions: v.get("deletions").and_then(|n| n.as_u64()).unwrap_or(0),
+                    labels,
+                }
+            })
+            .collect();
+
+        Ok(GitHubListResponse {
+            ok: true,
+            error_kind: None,
+            message: None,
+            items,
+        })
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// Lists Issues for the active repository via the local `gh` CLI.
+#[tauri::command]
+async fn list_github_issues(
+    repo_path: String,
+    state: Option<String>,
+) -> Result<GitHubListResponse<GitHubIssue>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !check_executable_on_path("gh") {
+            return Ok(GitHubListResponse {
+                ok: false,
+                error_kind: Some("gh_missing".to_string()),
+                message: Some(
+                    "GitHub CLI (`gh`) is not installed. Install it via `winget install GitHub.cli`."
+                        .to_string(),
+                ),
+                items: Vec::new(),
+            });
+        }
+
+        let issue_state = match state.as_deref() {
+            Some("all") => "all",
+            Some("closed") => "closed",
+            _ => "open",
+        };
+
+        let output = match run_gh_command(
+            &repo_path,
+            &[
+                "issue",
+                "list",
+                "--state",
+                issue_state,
+                "--limit",
+                "30",
+                "--json",
+                "number,title,state,author,url,updatedAt,labels,comments",
+            ],
+        ) {
+            Ok(out) => out,
+            Err(e) => {
+                return Ok(GitHubListResponse {
+                    ok: false,
+                    error_kind: Some("gh_error".to_string()),
+                    message: Some(format!("Failed to invoke gh: {e}")),
+                    items: Vec::new(),
+                });
+            }
+        };
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+            let (kind, msg) = classify_gh_error(&stderr);
+            return Ok(GitHubListResponse {
+                ok: false,
+                error_kind: Some(kind.to_string()),
+                message: Some(msg),
+                items: Vec::new(),
+            });
+        }
+
+        let raw: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap_or_default();
+        let items = raw
+            .into_iter()
+            .map(|v| {
+                let labels = v
+                    .get("labels")
+                    .and_then(|l| l.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|item| item.get("name").and_then(|n| n.as_str()).map(|s| s.to_string()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let comments_count = v
+                    .get("comments")
+                    .and_then(|c| c.as_array())
+                    .map(|a| a.len() as u64)
+                    .unwrap_or(0);
+
+                GitHubIssue {
+                    number: v.get("number").and_then(|n| n.as_u64()).unwrap_or(0),
+                    title: v.get("title").and_then(|s| s.as_str()).unwrap_or("").to_string(),
+                    state: v.get("state").and_then(|s| s.as_str()).unwrap_or("OPEN").to_string(),
+                    author: v
+                        .get("author")
+                        .and_then(|a| a.get("login"))
+                        .and_then(|s| s.as_str())
+                        .unwrap_or("unknown")
+                        .to_string(),
+                    url: v.get("url").and_then(|s| s.as_str()).unwrap_or("").to_string(),
+                    updated_at: v.get("updatedAt").and_then(|s| s.as_str()).unwrap_or("").to_string(),
+                    labels,
+                    comments_count,
+                }
+            })
+            .collect();
+
+        Ok(GitHubListResponse {
+            ok: true,
+            error_kind: None,
+            message: None,
+            items,
+        })
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// Checks out a GitHub Pull Request branch locally via `gh pr checkout`.
+#[tauri::command]
+async fn checkout_github_pr(repo_path: String, pr_number: u64) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let num_str = pr_number.to_string();
+        let output = run_gh_command(&repo_path, &["pr", "checkout", &num_str])
+            .map_err(|e| format!("Failed to invoke gh: {e}"))?;
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(if stderr.is_empty() {
+                format!("gh pr checkout #{pr_number} failed")
+            } else {
+                stderr
+            });
+        }
+
+        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        Ok(if stdout.is_empty() {
+            format!("Checked out PR #{pr_number}")
+        } else {
+            stdout
+        })
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GitCommitInfo {
+    hash: String,
+    message: String,
+    author: String,
+    relative_date: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GitStatusSummary {
+    branch: String,
+    ahead: u32,
+    behind: u32,
+    changed_count: usize,
+    recent_commits: Vec<GitCommitInfo>,
+}
+
+fn run_git_cmd(repo_path: &str, args: &[&str]) -> Result<std::process::Output, String> {
+    let mut cmd = Command::new("git");
+    cmd.args(args).current_dir(repo_path);
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd.output().map_err(|e| format!("Failed to run git: {e}"))
+}
+
+/// Returns branch, ahead/behind counts, dirty file count, and the 12 most recent commits.
+#[tauri::command]
+async fn get_git_status_summary(repo_path: String) -> Result<GitStatusSummary, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let branch = run_git_cmd(&repo_path, &["rev-parse", "--abbrev-ref", "HEAD"])
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "detached".to_string());
+
+        let (ahead, behind) = run_git_cmd(
+            &repo_path,
+            &["rev-list", "--left-right", "--count", "HEAD...@{u}"],
+        )
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| {
+            let text = String::from_utf8_lossy(&o.stdout);
+            let parts: Vec<&str> = text.split_whitespace().collect();
+            let a = parts.first().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+            let b = parts.get(1).and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+            (a, b)
+        })
+        .unwrap_or((0, 0));
+
+        let changed_count = run_git_cmd(&repo_path, &["status", "--porcelain"])
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .lines()
+                    .filter(|l| !l.trim().is_empty())
+                    .count()
+            })
+            .unwrap_or(0);
+
+        let recent_commits = run_git_cmd(
+            &repo_path,
+            &["log", "-n", "12", "--pretty=format:%h%x1f%s%x1f%an%x1f%ar"],
+        )
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .filter_map(|line| {
+                    let mut parts = line.split('\x1f');
+                    let hash = parts.next()?.trim().to_string();
+                    let message = parts.next()?.trim().to_string();
+                    let author = parts.next()?.trim().to_string();
+                    let relative_date = parts.next().unwrap_or("").trim().to_string();
+                    if hash.is_empty() {
+                        return None;
+                    }
+                    Some(GitCommitInfo {
+                        hash,
+                        message,
+                        author,
+                        relative_date,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+        Ok(GitStatusSummary {
+            branch,
+            ahead,
+            behind,
+            changed_count,
+            recent_commits,
+        })
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// Stages all changes (`git add -A`), creates a commit, and optionally pushes to remote.
+#[tauri::command]
+async fn git_commit_all(repo_path: String, message: String, push: bool) -> Result<String, String> {
+    let trimmed = message.trim().to_string();
+    if trimmed.is_empty() {
+        return Err("Commit message cannot be empty.".to_string());
+    }
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let add_out = run_git_cmd(&repo_path, &["add", "-A"])?;
+        if !add_out.status.success() {
+            return Err(String::from_utf8_lossy(&add_out.stderr).trim().to_string());
+        }
+
+        let commit_out = run_git_cmd(&repo_path, &["commit", "-m", &trimmed])?;
+        if !commit_out.status.success() {
+            let err = String::from_utf8_lossy(&commit_out.stderr).trim().to_string();
+            let out = String::from_utf8_lossy(&commit_out.stdout).trim().to_string();
+            return Err(if !err.is_empty() { err } else { out });
+        }
+
+        let mut summary = String::from_utf8_lossy(&commit_out.stdout)
+            .lines()
+            .next()
+            .unwrap_or("Committed changes")
+            .trim()
+            .to_string();
+
+        if push {
+            let push_out = run_git_cmd(&repo_path, &["push"])?;
+            if !push_out.status.success() {
+                let err = String::from_utf8_lossy(&push_out.stderr).trim().to_string();
+                return Err(format!("Committed locally, but push failed: {err}"));
+            }
+            summary.push_str(" • Pushed to remote");
+        }
+
+        Ok(summary)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1304,7 +2156,16 @@ pub fn run() {
             open_data_folder,
             test_mcp_server,
             import_local_mcp_configs,
-            set_keep_awake
+            set_keep_awake,
+            terminal_exec,
+            terminal_kill,
+            list_project_files,
+            read_project_file,
+            list_github_prs,
+            list_github_issues,
+            checkout_github_pr,
+            get_git_status_summary,
+            git_commit_all
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

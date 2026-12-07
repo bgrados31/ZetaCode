@@ -19,7 +19,14 @@ import type {
 } from "../contracts/types";
 
 export type AppView = "chat" | "settings" | "gallery";
-export type InspectorTab = "launcher" | "diff" | "files" | "terminal" | "context";
+export type InspectorTab =
+  | "launcher"
+  | "diff"
+  | "files"
+  | "git"
+  | "github"
+  | "terminal"
+  | "context";
 export type SettingsSectionId =
   | "general"
   | "appearance"

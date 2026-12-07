@@ -9,15 +9,15 @@ import {
   FolderOpen,
   GitBranch,
   GitFork,
+  GitPullRequest,
   History,
   Monitor,
   Plus,
-  Sparkles,
   Terminal,
   X,
 } from "lucide-react";
 import {
-  AsciiSignalBar,
+  AsciiMatrixSurface,
   Badge,
   Button,
   DecodeText,
@@ -31,6 +31,10 @@ import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore, type InspectorTab } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
 import { openInExternalEditor } from "../../lib/tauri";
+import { GitHubPanel } from "./GitHubPanel";
+import { GitPanel } from "./GitPanel";
+import { IntegratedTerminal } from "./IntegratedTerminal";
+import { ProjectFilesPanel } from "./ProjectFilesPanel";
 
 function DiffViewer({
   file,
@@ -143,34 +147,6 @@ function DiffViewer({
   );
 }
 
-function MockTerminalView({ projectPath }: { projectPath: string }) {
-  return (
-    <div className="h-full rounded-xl border border-edge bg-terminal p-3.5 font-mono text-[12px] leading-relaxed text-muted overflow-auto space-y-1.5">
-      <div className="text-ink/90">
-        PS {projectPath}&gt; <span className="text-accent">bun run tauri dev</span>
-      </div>
-      <div className="text-faint">$ tauri dev</div>
-      <div className="text-faint">Running BeforeDevCommand (bun run dev)</div>
-      <div className="text-success pt-1">VITE v8.4.1 ready in 225 ms</div>
-      <div>
-        <span className="text-success">➜</span> Local:{" "}
-        <span className="text-accent underline">http://localhost:1420/</span>
-      </div>
-      <div className="text-faint pt-1">
-        Running DevCommand (cargo run --no-default-features --color always --)
-      </div>
-      <div className="text-success">
-        Finished dev profile [unoptimized + debuginfo] target(s) in 0.64s
-      </div>
-      <div className="text-ink/80">Running target\debug\zetacode.exe</div>
-      <div className="flex items-center gap-2 pt-2 text-accent">
-        <AsciiSignalBar width={32} height={8} tone="accent" />
-        <span className="text-[11px] text-faint">watching workspace changes…</span>
-      </div>
-    </div>
-  );
-}
-
 function PanelLauncher() {
   const thread = useZetaStore((s) =>
     s.activeThreadId ? s.threads[s.activeThreadId] : undefined,
@@ -189,6 +165,34 @@ function PanelLauncher() {
     action: () => void;
   }[] = [
     {
+      id: "terminal",
+      label: "Integrated Terminal",
+      shortcut: "Ctrl+`",
+      icon: Terminal,
+      action: () => setInspectorTab("terminal"),
+    },
+    {
+      id: "github",
+      label: "GitHub PRs & Issues",
+      shortcut: "P",
+      icon: GitPullRequest,
+      action: () => setInspectorTab("github"),
+    },
+    {
+      id: "git",
+      label: "Git Source Control",
+      shortcut: "G",
+      icon: GitBranch,
+      action: () => setInspectorTab("git"),
+    },
+    {
+      id: "files",
+      label: "Project File Explorer",
+      shortcut: "F",
+      icon: FolderOpen,
+      action: () => setInspectorTab("files"),
+    },
+    {
       id: "changes",
       label: "Changes & Diffs",
       shortcut: "C",
@@ -196,35 +200,11 @@ function PanelLauncher() {
       action: () => setInspectorTab("diff"),
     },
     {
-      id: "files",
-      label: "File viewer",
-      shortcut: "F",
-      icon: FolderOpen,
-      action: () => setInspectorTab("files"),
-    },
-    {
-      id: "terminal",
-      label: "Terminal",
-      shortcut: "T",
-      icon: Terminal,
-      action: () => setInspectorTab("terminal"),
-    },
-    {
       id: "context",
       label: "Context & Handoff",
       shortcut: "H",
       icon: History,
       action: () => setInspectorTab("context"),
-    },
-    {
-      id: "subq",
-      label: "SubQ Audit",
-      shortcut: "S",
-      icon: Sparkles,
-      action: () => {
-        setInspectorTab("context");
-        showToast("SubQ Savant context & delegation panel ready");
-      },
     },
     {
       id: "worktree",
@@ -356,6 +336,7 @@ function InspectorBody() {
   );
   const projects = useZetaStore((s) => s.projects);
   const inspectorTab = useZetaStore((s) => s.inspectorTab);
+  const inspectorPulseSeq = useZetaStore((s) => s.inspectorPulseSeq);
   const selectedFilePath = useZetaStore((s) => s.selectedFilePath);
   const openInspectorFiles = useZetaStore((s) => s.openInspectorFiles);
   const setInspectorTab = useZetaStore((s) => s.setInspectorTab);
@@ -363,24 +344,57 @@ function InspectorBody() {
   const closeInspectorFile = useZetaStore((s) => s.closeInspectorFile);
   const syncThreadGitDiffs = useZetaStore((s) => s.syncThreadGitDiffs);
   const setInspectorOpen = useZetaStore((s) => s.setInspectorOpen);
+  const sendMessage = useZetaStore((s) => s.sendMessage);
+  const setActiveView = useZetaStore((s) => s.setActiveView);
+  const showToast = useZetaStore((s) => s.showToast);
 
   const project = projects.find((p) => p.id === thread?.projectId) ?? projects[0];
+  const projectPath = project?.path ?? "C:/Users/Bryan/Desktop/ZetaCode";
   const files: FileChange[] = thread?.changedFiles ?? [];
   const activeFile =
     files.find((f) => f.path === selectedFilePath) ??
     files.find((f) => openInspectorFiles.includes(f.path)) ??
     null;
 
-  const staticTabs: { id: InspectorTab; label: string; icon: typeof FileCode2 }[] = [
-    { id: "terminal", label: "bun run tauri dev", icon: Terminal },
+  const handleDispatchPromptToChat = (prompt: string) => {
+    setActiveView("chat");
+    void sendMessage(prompt);
+    showToast("Sent task to active chat thread");
+  };
+
+  const handleReferenceFileInChat = (relativePath: string) => {
+    void navigator.clipboard?.writeText(`@${relativePath}`);
+    showToast(`Copied @${relativePath} to clipboard`);
+  };
+
+  const staticTabs: {
+    id: InspectorTab;
+    label: string;
+    icon: typeof FileCode2;
+    badge?: number;
+  }[] = [
+    { id: "terminal", label: "Terminal", icon: Terminal },
+    { id: "github", label: "GitHub", icon: GitPullRequest },
+    {
+      id: "git",
+      label: "Git",
+      icon: GitBranch,
+      badge: files.length > 0 ? files.length : undefined,
+    },
+    { id: "files", label: "Files", icon: FolderOpen },
     { id: "context", label: "Context", icon: BrainCircuit },
   ];
 
   const swapKey = `${inspectorTab}-${activeFile?.path ?? ""}`;
+  const isFullHeightTab =
+    inspectorTab === "terminal" ||
+    inspectorTab === "github" ||
+    inspectorTab === "git" ||
+    inspectorTab === "files";
 
   return (
     <div className="relative flex flex-col h-full w-full min-w-0 bg-shell text-ink overflow-hidden">
-      {/* Flat 40px tab strip with closeable file tabs + static tabs + Launcher (+) */}
+      {/* Matrix-tinted 40px tab strip with closeable file tabs + static tabs + Launcher (+) */}
       <div className="relative z-10 flex items-center justify-between gap-1 h-10 px-1.5 border-b border-edge/60 shrink-0">
         <HoverGlideList className="min-w-0 overflow-x-auto">
           <div className="flex items-center gap-0.5">
@@ -402,14 +416,21 @@ function InspectorBody() {
                   }}
                   title={filePath}
                   className={cn(
-                    "group inline-flex items-center gap-1.5 pl-2 pr-1 h-7 rounded-lg text-xs font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer shrink-0",
+                    "group relative overflow-hidden inline-flex items-center gap-1.5 pl-2 pr-1 h-7 rounded-lg text-xs font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer shrink-0 border",
                     isActive
-                      ? "bg-raised-hover text-ink"
-                      : "text-muted hover:text-ink",
+                      ? "bg-accent/12 text-accent border-accent/35"
+                      : "text-muted hover:text-ink border-transparent",
                   )}
                 >
-                  <FileCode2 className="h-3.5 w-3.5 shrink-0 opacity-80" />
-                  <span className="max-w-[130px] truncate">{name}</span>
+                  {isActive && (
+                    <AsciiMatrixSurface
+                      mode="continuous"
+                      opacity={0.14}
+                      className="pointer-events-none"
+                    />
+                  )}
+                  <FileCode2 className="relative z-10 h-3.5 w-3.5 shrink-0 opacity-85" />
+                  <span className="relative z-10 max-w-[120px] truncate">{name}</span>
                   <button
                     type="button"
                     aria-label={`Close ${name}`}
@@ -418,7 +439,7 @@ function InspectorBody() {
                       closeInspectorFile(filePath);
                     }}
                     className={cn(
-                      "flex items-center justify-center h-5 w-5 rounded hover:bg-raised-hover text-faint hover:text-ink transition-opacity shrink-0 cursor-pointer",
+                      "relative z-10 flex items-center justify-center h-5 w-5 rounded hover:bg-raised-hover text-faint hover:text-ink transition-opacity shrink-0 cursor-pointer",
                       isActive
                         ? "opacity-80 hover:opacity-100"
                         : "opacity-0 group-hover:opacity-85 hover:!opacity-100",
@@ -440,14 +461,26 @@ function InspectorBody() {
                   data-glide-item
                   onClick={() => setInspectorTab(tab.id)}
                   className={cn(
-                    "inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg text-xs font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer shrink-0",
+                    "relative overflow-hidden inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg text-xs font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer shrink-0 border",
                     active
-                      ? "bg-raised-hover text-ink"
-                      : "text-muted hover:text-ink",
+                      ? "bg-accent/12 text-accent border-accent/35"
+                      : "text-muted hover:text-ink border-transparent",
                   )}
                 >
-                  <Icon className="h-3.5 w-3.5 shrink-0 opacity-80" />
-                  <span className="max-w-[140px] truncate">{tab.label}</span>
+                  {active && (
+                    <AsciiMatrixSurface
+                      mode="continuous"
+                      opacity={0.14}
+                      className="pointer-events-none"
+                    />
+                  )}
+                  <Icon className="relative z-10 h-3.5 w-3.5 shrink-0 opacity-85" />
+                  <span className="relative z-10">{tab.label}</span>
+                  {tab.badge !== undefined && (
+                    <span className="relative z-10 px-1 py-0 rounded bg-accent/20 text-accent font-mono text-[10px] leading-4">
+                      {tab.badge}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -458,10 +491,10 @@ function InspectorBody() {
               onClick={() => setInspectorTab("launcher")}
               title="New panel tab / Launcher"
               className={cn(
-                "flex items-center justify-center h-7 w-7 rounded-lg transition-colors duration-150 cursor-pointer shrink-0",
+                "flex items-center justify-center h-7 w-7 rounded-lg transition-colors duration-150 cursor-pointer shrink-0 border",
                 inspectorTab === "launcher"
-                  ? "bg-raised-hover text-ink"
-                  : "text-muted hover:text-ink",
+                  ? "bg-accent/12 text-accent border-accent/35"
+                  : "text-muted hover:text-ink border-transparent",
               )}
             >
               <Plus className="h-3.5 w-3.5" />
@@ -483,13 +516,37 @@ function InspectorBody() {
       {/* Animated Tab Content */}
       <div
         key={swapKey}
-        className="relative z-10 flex-1 overflow-y-auto p-3 space-y-3.5 animate-[panelSwap_200ms_cubic-bezier(0.22,1,0.36,1)_both]"
+        className={cn(
+          "relative z-10 flex-1 min-h-0 p-3 animate-[panelSwap_200ms_cubic-bezier(0.22,1,0.36,1)_both]",
+          isFullHeightTab ? "flex flex-col overflow-hidden" : "overflow-y-auto space-y-3.5",
+        )}
       >
         {inspectorTab === "launcher" && <PanelLauncher />}
 
         {inspectorTab === "terminal" && (
-          <MockTerminalView
-            projectPath={project?.path ?? "C:/Users/Bryan/Desktop/ZetaCode"}
+          <IntegratedTerminal
+            projectPath={projectPath}
+            onSendToChat={handleDispatchPromptToChat}
+            autoFocusTrigger={inspectorPulseSeq}
+          />
+        )}
+
+        {inspectorTab === "github" && (
+          <GitHubPanel
+            projectPath={projectPath}
+            onSendToChat={handleDispatchPromptToChat}
+            onOpenTerminal={() => setInspectorTab("terminal")}
+          />
+        )}
+
+        {inspectorTab === "git" && (
+          <GitPanel
+            projectPath={projectPath}
+            changes={files}
+            onRefreshDiffs={
+              thread ? () => void syncThreadGitDiffs(thread.id) : undefined
+            }
+            onSelectChange={(change) => openFileInInspector(change.path)}
           />
         )}
 
@@ -501,9 +558,9 @@ function InspectorBody() {
                 <Button
                   variant="secondary"
                   size="xs"
-                  onClick={() => setInspectorTab("files")}
+                  onClick={() => setInspectorTab("git")}
                 >
-                  Browse thread files
+                  Browse Git changes
                 </Button>
               </div>
             ) : (
@@ -513,51 +570,10 @@ function InspectorBody() {
         )}
 
         {inspectorTab === "files" && (
-          <div className="space-y-2">
-            {thread && (
-              <div className="flex items-center justify-between gap-2 px-1">
-                <span className="font-mono text-[10.5px] uppercase tracking-wider text-faint">
-                  Working tree ({files.length})
-                </span>
-                <Button
-                  variant="secondary"
-                  size="xs"
-                  onClick={() => void syncThreadGitDiffs(thread.id)}
-                >
-                  <GitBranch className="h-3 w-3 text-accent" />
-                  <span>Sync Git</span>
-                </Button>
-              </div>
-            )}
-            <HoverGlideList pillClassName="rounded-xl">
-              <div className="space-y-1">
-                {files.length === 0 ? (
-                  <p className="text-xs text-faint py-8 text-center">
-                    No modified files tracked yet.
-                  </p>
-                ) : (
-                  files.map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      data-glide-item
-                      onClick={() => openFileInInspector(f.path)}
-                      className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-edge bg-card/50 text-left transition-colors duration-150 cursor-pointer"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-mono text-xs text-ink truncate">{f.path}</div>
-                        <div className="text-[11px] text-faint capitalize mt-0.5">{f.kind}</div>
-                      </div>
-                      <div className="flex items-center gap-1.5 font-mono text-xs shrink-0">
-                        <span className="text-success">+{f.additions}</span>
-                        <span className="text-danger">-{f.deletions}</span>
-                      </div>
-                    </button>
-                  ))
-                )}
-              </div>
-            </HoverGlideList>
-          </div>
+          <ProjectFilesPanel
+            projectPath={projectPath}
+            onReferenceInChat={handleReferenceFileInChat}
+          />
         )}
 
         {inspectorTab === "context" && thread && (

@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { FileChange } from "../core/contracts/types";
 import type { ExternalEditor } from "../core/store/useSettingsStore";
 
@@ -183,4 +184,198 @@ export async function importLocalMcpConfigs(): Promise<ImportedMcpServer[] | nul
 export async function setKeepAwakeNative(enabled: boolean): Promise<boolean> {
   if (!isTauriRuntime()) return enabled;
   return invoke<boolean>("set_keep_awake", { enabled });
+}
+
+// ============================================================================
+// Integrated Terminal, Project File Explorer, GitHub CLI & Git Source Control
+// ============================================================================
+
+export interface TerminalOutputPayload {
+  sessionId: string;
+  stream: "stdout" | "stderr";
+  text: string;
+}
+
+export interface TerminalExitPayload {
+  sessionId: string;
+  exitCode: number;
+  cwd: string;
+  durationMs: number;
+}
+
+export interface TerminalExecResult {
+  exitCode: number;
+  cwd: string;
+  durationMs: number;
+}
+
+export async function terminalExecNative(
+  sessionId: string,
+  command: string,
+  cwd: string,
+): Promise<TerminalExecResult | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<TerminalExecResult>("terminal_exec", { sessionId, command, cwd });
+}
+
+export async function terminalKillNative(sessionId: string): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  return invoke<boolean>("terminal_kill", { sessionId });
+}
+
+export async function onTerminalOutput(
+  handler: (payload: TerminalOutputPayload) => void,
+): Promise<UnlistenFn | null> {
+  if (!isTauriRuntime()) return null;
+  return listen<TerminalOutputPayload>("terminal-output", (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function onTerminalExit(
+  handler: (payload: TerminalExitPayload) => void,
+): Promise<UnlistenFn | null> {
+  if (!isTauriRuntime()) return null;
+  return listen<TerminalExitPayload>("terminal-exit", (event) => {
+    handler(event.payload);
+  });
+}
+
+export interface ProjectFileEntry {
+  name: string;
+  relativePath: string;
+  isDir: boolean;
+  size: number;
+}
+
+export interface ProjectFileContent {
+  relativePath: string;
+  content: string;
+  truncated: boolean;
+  isBinary: boolean;
+  size: number;
+  lineCount: number;
+}
+
+export async function listProjectFilesNative(
+  repoPath: string,
+  subPath?: string,
+): Promise<ProjectFileEntry[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<ProjectFileEntry[]>("list_project_files", {
+    repoPath,
+    subPath: subPath ?? null,
+  });
+}
+
+export async function readProjectFileNative(
+  repoPath: string,
+  relativePath: string,
+): Promise<ProjectFileContent | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<ProjectFileContent>("read_project_file", {
+    repoPath,
+    relativePath,
+  });
+}
+
+export type GitHubErrorKind =
+  | "gh_missing"
+  | "not_authenticated"
+  | "no_remote"
+  | "gh_error";
+
+export interface GitHubPullRequest {
+  number: number;
+  title: string;
+  state: string;
+  author: string;
+  headRefName: string;
+  baseRefName: string;
+  url: string;
+  updatedAt: string;
+  isDraft: boolean;
+  reviewDecision: string;
+  additions: number;
+  deletions: number;
+  labels: string[];
+}
+
+export interface GitHubIssue {
+  number: number;
+  title: string;
+  state: string;
+  author: string;
+  url: string;
+  updatedAt: string;
+  labels: string[];
+  commentsCount: number;
+}
+
+export interface GitHubListResponse<T> {
+  ok: boolean;
+  errorKind: GitHubErrorKind | null;
+  message: string | null;
+  items: T[];
+}
+
+export async function listGitHubPrsNative(
+  repoPath: string,
+  state: "open" | "all" | "closed" | "merged" = "open",
+): Promise<GitHubListResponse<GitHubPullRequest> | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<GitHubListResponse<GitHubPullRequest>>("list_github_prs", {
+    repoPath,
+    state,
+  });
+}
+
+export async function listGitHubIssuesNative(
+  repoPath: string,
+  state: "open" | "all" | "closed" = "open",
+): Promise<GitHubListResponse<GitHubIssue> | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<GitHubListResponse<GitHubIssue>>("list_github_issues", {
+    repoPath,
+    state,
+  });
+}
+
+export async function checkoutGitHubPrNative(
+  repoPath: string,
+  prNumber: number,
+): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<string>("checkout_github_pr", { repoPath, prNumber });
+}
+
+export interface GitCommitInfo {
+  hash: string;
+  message: string;
+  author: string;
+  relativeDate: string;
+}
+
+export interface GitStatusSummary {
+  branch: string;
+  ahead: number;
+  behind: number;
+  changedCount: number;
+  recentCommits: GitCommitInfo[];
+}
+
+export async function getGitStatusSummaryNative(
+  repoPath: string,
+): Promise<GitStatusSummary | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<GitStatusSummary>("get_git_status_summary", { repoPath });
+}
+
+export async function gitCommitAllNative(
+  repoPath: string,
+  message: string,
+  push: boolean,
+): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<string>("git_commit_all", { repoPath, message, push });
 }

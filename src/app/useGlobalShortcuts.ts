@@ -6,6 +6,7 @@ import { useZetaStore } from "../core/store/useZetaStore";
  * - Ctrl/Cmd + K: Command Palette
  * - Ctrl/Cmd + B: Toggle Sidebar
  * - Ctrl/Cmd + J: Toggle Right Inspector
+ * - Ctrl/Cmd + `: Toggle / Focus Integrated Terminal
  * - Ctrl/Cmd + N: New Thread
  */
 export function useGlobalShortcuts() {
@@ -30,6 +31,14 @@ export function useGlobalShortcuts() {
       } else if (key === "j") {
         e.preventDefault();
         state.toggleInspector();
+      } else if (key === "`" || e.code === "Backquote") {
+        e.preventDefault();
+        if (state.inspectorOpen && state.inspectorTab === "terminal") {
+          state.setInspectorOpen(false);
+        } else {
+          state.setInspectorTab("terminal");
+          state.setInspectorOpen(true);
+        }
       } else if (key === "n" && !e.shiftKey) {
         e.preventDefault();
         void state.createThread();
