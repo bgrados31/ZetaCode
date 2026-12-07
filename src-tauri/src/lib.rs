@@ -502,12 +502,17 @@ async fn detect_installed_providers() -> Result<Vec<DetectedProviderCli>, String
             .unwrap_or_else(|_| ".".to_string());
         let managed_root = PathBuf::from(home).join(".zetacode").join("runtimes");
 
-        let specs: [(&str, &[&str]); 5] = [
+        let specs: [(&str, &[&str]); 10] = [
             ("claude", &["claude"]),
             ("codex", &["codex"]),
             ("opencode", &["opencode"]),
             ("antigravity", &["agy", "antigravity"]),
             ("gemini", &["gemini"]),
+            ("devin", &["devin"]),
+            ("cursor", &["agent", "cursor-agent"]),
+            ("grok", &["grok"]),
+            ("aider", &["aider"]),
+            ("ollama", &["ollama"]),
         ];
 
         let mut results = Vec::with_capacity(specs.len());

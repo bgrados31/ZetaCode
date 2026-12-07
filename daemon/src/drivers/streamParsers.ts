@@ -1,3 +1,5 @@
+import { normalizeProviderKey, resolveProviderSpec } from "./providerSpecs";
+
 export const MAX_TOOL_OUTPUT_CHARS = 8000;
 
 export function truncateToolOutput(raw: string): { text: string; omitted: boolean } {
@@ -60,30 +62,34 @@ export function parseStructuredCliLine(
   }
 
   const type = typeof obj.type === "string" ? obj.type : "";
+  const providerKey = normalizeProviderKey(provider);
+  const parserKind = resolveProviderSpec(providerKey)?.parser ?? "plain";
 
-  // 2. Claude Code `stream-json` (--verbose --include-partial-messages)
+  // Generic live command/skill discovery on any JSON `init` / `system` event across CLIs
+  if (type === "system" || obj.subtype === "init") {
+    const rawCmds = obj.slash_commands ?? obj.commands ?? obj.available_commands;
+    const rawSkills = obj.skills ?? obj.available_skills;
+    const slashCommands = Array.isArray(rawCmds)
+      ? rawCmds.filter((v): v is string => typeof v === "string")
+      : [];
+    const skills = Array.isArray(rawSkills)
+      ? rawSkills.filter((v): v is string => typeof v === "string")
+      : [];
+    if (slashCommands.length > 0 || skills.length > 0) {
+      cb.onCommandsDiscovered?.(slashCommands, skills);
+    }
+    return true;
+  }
+
+  // 2. Claude Code / Cursor / Grok `stream-json` envelope
   if (
-    provider === "claude-code" ||
-    type === "system" ||
+    parserKind === "claude" ||
+    parserKind === "cursor" ||
+    parserKind === "grok" ||
     type === "stream_event" ||
     type === "assistant" ||
     type === "result"
   ) {
-    if (type === "system") {
-      if (obj.subtype === "init") {
-        const slashCommands = Array.isArray(obj.slash_commands)
-          ? obj.slash_commands.filter((v): v is string => typeof v === "string")
-          : [];
-        const skills = Array.isArray(obj.skills)
-          ? obj.skills.filter((v): v is string => typeof v === "string")
-          : [];
-        if (slashCommands.length > 0 || skills.length > 0) {
-          cb.onCommandsDiscovered?.(slashCommands, skills);
-        }
-      }
-      return true;
-    }
-
     if (type === "stream_event" && obj.event && typeof obj.event === "object") {
       const ev = obj.event as Record<string, unknown>;
       if (ev.type === "content_block_delta" && ev.delta && typeof ev.delta === "object") {

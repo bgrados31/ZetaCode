@@ -4,6 +4,11 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assemblePrompt } from "../promptAssembler";
+import {
+  normalizeProviderKey,
+  resolveProviderBinary,
+  resolveProviderSpec,
+} from "./providerSpecs";
 import { parseStructuredCliLine } from "./streamParsers";
 
 export interface DaemonMcpServer {
@@ -43,14 +48,6 @@ export interface CliRunOptions {
   }) => void;
   onComplete: (status: "completed" | "interrupted" | "error", error?: string) => void;
 }
-
-const PROVIDER_ENV_VARS: Record<string, string> = {
-  "claude-code": "CLAUDE_CONFIG_DIR",
-  codex: "CODEX_HOME",
-  opencode: "OPENCODE_CONFIG_DIR",
-  antigravity: "ANTIGRAVITY_HOME",
-  gemini: "GEMINI_CLI_HOME",
-};
 
 function resolveZetaMcpScript(): string | null {
   try {
@@ -100,74 +97,12 @@ function materializeLazyMcpConfig(
   return filePath;
 }
 
-function buildCliCommand(opts: {
-  provider: string;
-  model: string;
-  userPrompt: string;
-  stableSystemAppend: string;
-  resumeSessionId?: string | null;
-  mcpConfigPath?: string | null;
-  onlyZetaMcp?: boolean;
-  commandFlag?: string;
-}): string[] {
-  switch (opts.provider) {
-    case "claude-code": {
-      const args = [
-        "claude",
-        "-p",
-        opts.userPrompt,
-        "--model",
-        opts.model,
-        "--output-format",
-        "stream-json",
-        "--verbose",
-        "--include-partial-messages",
-      ];
-      if (opts.resumeSessionId) {
-        args.push("--resume", opts.resumeSessionId);
-      }
-      if (opts.stableSystemAppend) {
-        args.push("--append-system-prompt", opts.stableSystemAppend);
-      }
-      if (opts.mcpConfigPath) {
-        args.push("--mcp-config", opts.mcpConfigPath);
-        if (opts.onlyZetaMcp) args.push("--strict-mcp-config");
-      }
-      return args;
-    }
-    case "codex": {
-      if (opts.resumeSessionId) {
-        return ["codex", "exec", "resume", opts.resumeSessionId, "--json", opts.userPrompt];
-      }
-      return ["codex", "exec", "--json", opts.userPrompt];
-    }
-    case "opencode": {
-      const args = ["opencode", "run", "--format", "json", "-m", opts.model];
-      if (opts.resumeSessionId) {
-        args.push("-s", opts.resumeSessionId);
-      }
-      if (opts.commandFlag) {
-        args.push("--command", opts.commandFlag);
-      }
-      if (opts.userPrompt.trim()) {
-        args.push(opts.userPrompt);
-      }
-      return args;
-    }
-    case "antigravity":
-      return ["agy", "run", opts.userPrompt];
-    case "gemini":
-      return ["gemini", "-p", opts.userPrompt];
-    default:
-      return ["claude", "-p", opts.userPrompt, "--output-format", "stream-json", "--verbose"];
-  }
-}
-
 /**
  * Manages active provider CLI child processes with:
+ * - Unified spec-driven drivers for all supported CLIs (`providerSpecs.ts`)
  * - Isolated multi-account environment directories
- * - Native structured NDJSON stream parsing (`claude`, `codex`, `opencode`)
- * - Session continuity (`--resume` / `resume` / `-s`)
+ * - Native structured NDJSON stream parsing (`claude`, `codex`, `opencode`, `cursor`, `grok`)
+ * - Session continuity (`--resume` / `resume` / `-s` / `-r`)
  * - Cache-safe prompt assembly & lazy `zeta` MCP bridge injection
  */
 export class CliRunnerManager {
@@ -175,6 +110,16 @@ export class CliRunnerManager {
 
   start(opts: CliRunOptions): void {
     this.interrupt(opts.threadId);
+
+    const providerKey = normalizeProviderKey(opts.provider);
+    const spec = resolveProviderSpec(providerKey);
+    if (!spec) {
+      opts.onComplete(
+        "error",
+        `Unsupported provider "${opts.provider}". Add a CLI driver in providerSpecs.ts or connect via ACP.`,
+      );
+      return;
+    }
 
     const mcpConfigPath = materializeLazyMcpConfig(
       opts.mcpServers ?? [],
@@ -190,8 +135,9 @@ export class CliRunnerManager {
       hasZetaMcp: Boolean(mcpConfigPath),
     });
 
-    const cmd = buildCliCommand({
-      provider: opts.provider,
+    const bin = resolveProviderBinary(spec);
+    const cmd = spec.headless({
+      bin,
       model: opts.model,
       userPrompt: assembled.userPrompt,
       stableSystemAppend: assembled.stableSystemAppend,
@@ -199,12 +145,12 @@ export class CliRunnerManager {
       mcpConfigPath,
       onlyZetaMcp: opts.onlyZetaMcp,
       commandFlag: opts.commandFlag,
+      planMode: opts.planMode,
     });
 
     const env: Record<string, string | undefined> = { ...process.env };
-    const envVar = PROVIDER_ENV_VARS[opts.provider];
-    if (envVar && opts.profileDir) {
-      env[envVar] = opts.profileDir;
+    if (spec.envVar && opts.profileDir) {
+      env[spec.envVar] = opts.profileDir;
     }
     if (mcpConfigPath) {
       env.ZETA_MCP_CONFIG = mcpConfigPath;

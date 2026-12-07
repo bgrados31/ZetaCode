@@ -1,6 +1,14 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { extname, join, relative } from "node:path";
+import { basename, dirname, extname, join, relative } from "node:path";
+import {
+  getSharedSkillDirs,
+  normalizeProviderKey,
+  resolveProviderBinary,
+  resolveProviderSpec,
+} from "../drivers/providerSpecs";
+
+export { normalizeProviderKey };
 
 export type DaemonSlashSource =
   | "session"
@@ -37,25 +45,18 @@ interface CacheEntry {
 }
 
 const CACHE_TTL_MS = 15_000;
+const INTROSPECT_TTL_MS = 60_000;
 const discoveryCache = new Map<string, CacheEntry>();
+const cliIntrospectCache = new Map<string, { expiresAt: number; names: string[] }>();
 
 export function invalidateCommandCache(): void {
   discoveryCache.clear();
-}
-
-export function normalizeProviderKey(provider: string): string {
-  const lower = provider.trim().toLowerCase();
-  if (lower === "claude" || lower === "claude-code") return "claude-code";
-  if (lower === "codex" || lower === "openai") return "codex";
-  if (lower === "opencode") return "opencode";
-  if (lower === "gemini" || lower === "gemini-cli") return "gemini";
-  if (lower === "antigravity" || lower === "agy") return "antigravity";
-  return lower;
+  cliIntrospectCache.clear();
 }
 
 /**
  * Minimal verified headless built-ins used only as a seed before live CLI discovery
- * populates authoritative commands from runtime `init` events or local files.
+ * or disk scanning populates authoritative commands.
  */
 const MINIMAL_BUILTIN_SEEDS: Record<
   string,
@@ -102,9 +103,27 @@ const MINIMAL_BUILTIN_SEEDS: Record<
       executionMode: "cli-command-flag",
     },
   ],
+  aider: [
+    {
+      name: "architect",
+      description: "Plan architecture changes before editing code",
+      argumentHint: "<request>",
+      executionMode: "cli-native",
+    },
+    {
+      name: "ask",
+      description: "Ask questions about the codebase without editing files",
+      argumentHint: "<question>",
+      executionMode: "cli-native",
+    },
+  ],
   gemini: [],
   codex: [],
   antigravity: [],
+  devin: [],
+  cursor: [],
+  grok: [],
+  ollama: [],
 };
 
 /**
@@ -249,6 +268,8 @@ function walkFiles(dir: string, maxDepth = 4): string[] {
   return results;
 }
 
+const MARKDOWN_COMMAND_EXTS = new Set([".md", ".mdc", ".markdown", ".txt"]);
+
 function scanMarkdownCommandDir(
   rootDir: string,
   providerId: string,
@@ -258,9 +279,13 @@ function scanMarkdownCommandDir(
 ): DaemonSlashCommand[] {
   const out: DaemonSlashCommand[] = [];
   for (const file of walkFiles(rootDir)) {
-    if (extname(file).toLowerCase() !== ".md") continue;
+    const ext = extname(file).toLowerCase();
+    if (!MARKDOWN_COMMAND_EXTS.has(ext)) continue;
     const rel = relative(rootDir, file).replace(/\\/g, "/");
-    const defaultName = rel.replace(/\.md$/i, "").split("/").join(separator);
+    const defaultName = rel
+      .slice(0, rel.length - ext.length)
+      .split("/")
+      .join(separator);
     try {
       const raw = readFileSync(file, "utf8");
       const parsed = parseMarkdownCommand(raw, defaultName);
@@ -311,6 +336,10 @@ function scanGeminiTomlDir(
   return out;
 }
 
+/**
+ * Recursively discovers `SKILL.md` files under any skill root (supports nested category folders
+ * and the cross-provider `.agents/skills` standard).
+ */
 function scanSkillsDir(
   skillsRoot: string,
   providerId: string,
@@ -318,20 +347,15 @@ function scanSkillsDir(
 ): DaemonSlashCommand[] {
   if (!skillsRoot || !existsSync(skillsRoot)) return [];
   const out: DaemonSlashCommand[] = [];
-  let entries: string[];
-  try {
-    entries = readdirSync(skillsRoot);
-  } catch {
-    return [];
-  }
 
-  for (const entry of entries) {
-    const skillMd = join(skillsRoot, entry, "SKILL.md");
-    if (!existsSync(skillMd)) continue;
+  for (const file of walkFiles(skillsRoot, 4)) {
+    if (basename(file).toUpperCase() !== "SKILL.MD") continue;
+    const folderName = basename(dirname(file));
+    if (!folderName) continue;
     try {
-      const raw = readFileSync(skillMd, "utf8");
-      const parsed = parseMarkdownCommand(raw, entry);
-      const skillName = parsed.name || entry;
+      const raw = readFileSync(file, "utf8");
+      const parsed = parseMarkdownCommand(raw, folderName);
+      const skillName = parsed.name || folderName;
       out.push({
         id: `${providerId}:skill:${skillName}`,
         providerId,
@@ -381,62 +405,127 @@ function scanOpenCodeJsonConfig(cwd: string): DaemonSlashCommand[] {
   return out;
 }
 
+/**
+ * Runs a fast, cached CLI introspection command (e.g. `devin skills list`) when the provider spec
+ * declares one, so installed CLI skills appear automatically even outside standard folders.
+ */
+function introspectCliSkillsSync(providerKey: string, cwd?: string): string[] {
+  const spec = resolveProviderSpec(providerKey);
+  if (!spec?.introspectCmd) return [];
+
+  const cacheKey = `${providerKey}::${cwd ?? ""}`;
+  const now = Date.now();
+  const cached = cliIntrospectCache.get(cacheKey);
+  if (cached && cached.expiresAt > now) {
+    return cached.names;
+  }
+
+  const names: string[] = [];
+  try {
+    if (typeof Bun !== "undefined" && typeof Bun.spawnSync === "function") {
+      const bin = resolveProviderBinary(spec);
+      const argv = spec.introspectCmd(bin);
+      const proc = Bun.spawnSync(argv, {
+        cwd: cwd && existsSync(cwd) ? cwd : undefined,
+        stdout: "pipe",
+        stderr: "ignore",
+        timeout: 1500,
+      });
+      if (proc.exitCode === 0 && proc.stdout) {
+        const text = new TextDecoder().decode(proc.stdout);
+        for (const line of text.split(/\r?\n/)) {
+          const clean = line.replace(/^[\s•*\-]+/, "").trim();
+          if (!clean || clean.toLowerCase().startsWith("no skills")) continue;
+          const token = clean.split(/[\s:()]+/)[0];
+          if (token && /^[a-zA-Z0-9._:/-]{2,48}$/.test(token)) {
+            names.push(token);
+          }
+        }
+      }
+    }
+  } catch {
+    // CLI not installed or timed out — ignore gracefully
+  }
+
+  cliIntrospectCache.set(cacheKey, { expiresAt: now + INTROSPECT_TTL_MS, names });
+  return names;
+}
+
 function scanDiskCommands(providerKey: string, cwd?: string): DaemonSlashCommand[] {
   const home = homedir();
+  const spec = resolveProviderSpec(providerKey);
   const discovered: DaemonSlashCommand[] = [];
 
-  if (providerKey === "claude-code") {
+  if (spec) {
+    const skillExecMode: DaemonSlashExecutionMode =
+      providerKey === "claude-code" ? "cli-native" : "expand-prompt";
+
     if (cwd) {
-      discovered.push(
-        ...scanMarkdownCommandDir(join(cwd, ".claude", "commands"), "claude-code", "project", "cli-native", ":"),
-        ...scanSkillsDir(join(cwd, ".claude", "skills"), "claude-code", "cli-native"),
-      );
+      for (const dirSpec of spec.getProjectCommandDirs(cwd)) {
+        if (dirSpec.format === "toml") {
+          discovered.push(...scanGeminiTomlDir(dirSpec.path, providerKey, "project"));
+        } else {
+          discovered.push(
+            ...scanMarkdownCommandDir(
+              dirSpec.path,
+              providerKey,
+              "project",
+              dirSpec.executionMode,
+              dirSpec.separator,
+            ),
+          );
+        }
+      }
+      if (providerKey === "opencode") {
+        discovered.push(...scanOpenCodeJsonConfig(cwd));
+      }
+      for (const skillDir of spec.getProjectSkillDirs(cwd)) {
+        discovered.push(...scanSkillsDir(skillDir, providerKey, skillExecMode));
+      }
     }
-    discovered.push(
-      ...scanMarkdownCommandDir(join(home, ".claude", "commands"), "claude-code", "user", "cli-native", ":"),
-      ...scanSkillsDir(join(home, ".claude", "skills"), "claude-code", "cli-native"),
-    );
-  } else if (providerKey === "gemini") {
-    if (cwd) {
-      discovered.push(
-        ...scanGeminiTomlDir(join(cwd, ".gemini", "commands"), "gemini", "project"),
-        ...scanSkillsDir(join(cwd, ".gemini", "skills"), "gemini", "expand-prompt"),
-      );
+
+    for (const dirSpec of spec.getUserCommandDirs(home)) {
+      if (dirSpec.format === "toml") {
+        discovered.push(...scanGeminiTomlDir(dirSpec.path, providerKey, "user"));
+      } else {
+        discovered.push(
+          ...scanMarkdownCommandDir(
+            dirSpec.path,
+            providerKey,
+            "user",
+            dirSpec.executionMode,
+            dirSpec.separator,
+          ),
+        );
+      }
     }
-    discovered.push(
-      ...scanGeminiTomlDir(join(home, ".gemini", "commands"), "gemini", "user"),
-      ...scanSkillsDir(join(home, ".gemini", "skills"), "gemini", "expand-prompt"),
-    );
-  } else if (providerKey === "opencode") {
-    if (cwd) {
-      discovered.push(
-        ...scanMarkdownCommandDir(join(cwd, ".opencode", "commands"), "opencode", "project", "cli-command-flag", "/"),
-        ...scanMarkdownCommandDir(join(cwd, ".opencode", "command"), "opencode", "project", "cli-command-flag", "/"),
-        ...scanOpenCodeJsonConfig(cwd),
-      );
+    for (const skillDir of spec.getUserSkillDirs(home)) {
+      discovered.push(...scanSkillsDir(skillDir, providerKey, skillExecMode));
     }
-    discovered.push(
-      ...scanMarkdownCommandDir(join(home, ".config", "opencode", "commands"), "opencode", "user", "cli-command-flag", "/"),
-    );
-  } else if (providerKey === "codex") {
-    if (cwd) {
-      discovered.push(...scanSkillsDir(join(cwd, ".agents", "skills"), "codex", "expand-prompt"));
+
+    // Shared `.agents/skills` standard across all agent harnesses
+    if (providerKey !== "ollama" && providerKey !== "aider") {
+      for (const sharedDir of getSharedSkillDirs(cwd)) {
+        discovered.push(...scanSkillsDir(sharedDir, providerKey, skillExecMode));
+      }
     }
-    discovered.push(
-      ...scanSkillsDir(join(home, ".agents", "skills"), "codex", "expand-prompt"),
-      ...scanSkillsDir(join(home, ".codex", "skills"), "codex", "expand-prompt"),
-      ...scanMarkdownCommandDir(join(home, ".codex", "prompts"), "codex", "user", "expand-prompt", ":"),
-    );
-  } else if (providerKey === "antigravity") {
-    if (cwd) {
-      discovered.push(
-        ...scanMarkdownCommandDir(join(cwd, ".agent", "workflows"), "antigravity", "project", "expand-prompt", "/"),
-        ...scanSkillsDir(join(cwd, ".agents", "skills"), "antigravity", "expand-prompt"),
-      );
+
+    // Optional live CLI introspection (e.g. `devin skills list`)
+    for (const skillName of introspectCliSkillsSync(providerKey, cwd)) {
+      discovered.push({
+        id: `${providerKey}:skill:${skillName}`,
+        providerId: providerKey,
+        name: skillName,
+        description: `Installed ${providerKey} skill`,
+        source: "skill",
+        executionMode: "cli-native",
+      });
     }
-    discovered.push(
-      ...scanSkillsDir(join(home, ".gemini", "antigravity", "skills"), "antigravity", "expand-prompt"),
-    );
+  } else {
+    // Unknown/custom provider still gets universal `.agents/skills` discovery
+    for (const sharedDir of getSharedSkillDirs(cwd)) {
+      discovered.push(...scanSkillsDir(sharedDir, providerKey, "expand-prompt"));
+    }
   }
 
   return discovered;
@@ -476,12 +565,10 @@ export function discoverCommandsForProvider(
     }
   };
 
-  // 1. Project & User & Skill commands on disk (highest priority, carry rich descriptions & templates)
   for (const cmd of diskCommands) {
     put(cmd);
   }
 
-  // 2. Live runtime commands discovered from CLI init events (e.g. Claude `system/init`)
   for (const rawName of liveSessionCommands) {
     const clean = rawName.replace(/^\//, "").trim();
     if (!clean) continue;
@@ -508,7 +595,6 @@ export function discoverCommandsForProvider(
     });
   }
 
-  // 3. Minimal verified built-in seed (fallback before first live session)
   for (const seed of MINIMAL_BUILTIN_SEEDS[providerKey] ?? []) {
     put({
       id: `${providerKey}:builtin:${seed.name}`,

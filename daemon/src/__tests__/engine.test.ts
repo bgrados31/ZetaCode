@@ -1,6 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import { resolve } from "node:path";
 import {
+  PROVIDER_SPECS,
+  resolveProviderSpec,
+} from "../drivers/providerSpecs";
+import {
   discoverCommandsForProvider,
   expandCommandTemplate,
   parseGeminiTomlCommand,
@@ -195,6 +199,46 @@ describe("commands/discovery (auto-discovery & template expansion)", () => {
     expect(oc.matched?.name).toBe("init");
     expect(oc.commandFlag).toBe("init");
     expect(oc.effectivePrompt).toBe("src/");
+  });
+
+  it("registers unified specs & headless builders for all 10 supported providers including Devin and Cursor", () => {
+    const ids = Object.keys(PROVIDER_SPECS);
+    expect(ids).toContain("claude-code");
+    expect(ids).toContain("codex");
+    expect(ids).toContain("opencode");
+    expect(ids).toContain("gemini");
+    expect(ids).toContain("antigravity");
+    expect(ids).toContain("devin");
+    expect(ids).toContain("cursor");
+    expect(ids).toContain("grok");
+    expect(ids).toContain("aider");
+    expect(ids).toContain("ollama");
+
+    const devin = resolveProviderSpec("devin");
+    expect(devin).not.toBeNull();
+    const devinArgv = devin!.headless({
+      bin: "devin",
+      model: "auto",
+      userPrompt: "Fix tests",
+      stableSystemAppend: "",
+    });
+    expect(devinArgv[0]).toBe("devin");
+    expect(devinArgv).toContain("-p");
+    expect(devinArgv).toContain("Fix tests");
+
+    const cursor = resolveProviderSpec("cursor-agent");
+    expect(cursor?.id).toBe("cursor");
+    const cursorArgv = cursor!.headless({
+      bin: "agent",
+      model: "auto",
+      userPrompt: "Refactor",
+      stableSystemAppend: "",
+      planMode: true,
+    });
+    expect(cursorArgv).toContain("--output-format");
+    expect(cursorArgv).toContain("stream-json");
+    expect(cursorArgv).toContain("--mode");
+    expect(cursorArgv).toContain("plan");
   });
 });
 
