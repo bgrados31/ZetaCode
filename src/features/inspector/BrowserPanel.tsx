@@ -1,0 +1,211 @@
+import { useState } from "react";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  GlobalIcon,
+  MonitorIcon,
+  RefreshIcon,
+} from "@solar-icons/react/Linear";
+import { ExternalLink, Smartphone, Tablet } from "lucide-react";
+import { cn } from "../../lib/cn";
+import { isTauriRuntime } from "../../lib/tauri";
+
+type ViewportMode = "desktop" | "tablet" | "mobile";
+
+const QUICK_URLS = [
+  { label: "localhost:1420", url: "http://localhost:1420" },
+  { label: "localhost:3000", url: "http://localhost:3000" },
+  { label: "localhost:5173", url: "http://localhost:5173" },
+  { label: "localhost:8000", url: "http://localhost:8000" },
+];
+
+function normalizeUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?(\/.*)?$/i.test(trimmed)) {
+    return `http://${trimmed}`;
+  }
+  if (/^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(\/.*)?$/.test(trimmed)) {
+    return `https://${trimmed}`;
+  }
+  return `https://duckduckgo.com/?q=${encodeURIComponent(trimmed)}`;
+}
+
+export function BrowserPanel() {
+  const [history, setHistory] = useState<string[]>(["http://localhost:1420"]);
+  const [historyIdx, setHistoryIdx] = useState(0);
+  const [urlInput, setUrlInput] = useState("http://localhost:1420");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [viewport, setViewport] = useState<ViewportMode>("desktop");
+
+  const currentUrl = history[historyIdx] ?? "";
+
+  const navigate = (raw: string) => {
+    const next = normalizeUrl(raw);
+    if (!next) return;
+    const sliced = history.slice(0, historyIdx + 1);
+    setHistory([...sliced, next]);
+    setHistoryIdx(sliced.length);
+    setUrlInput(next);
+  };
+
+  const goBack = () => {
+    if (historyIdx <= 0) return;
+    const nextIdx = historyIdx - 1;
+    setHistoryIdx(nextIdx);
+    setUrlInput(history[nextIdx] ?? "");
+  };
+
+  const goForward = () => {
+    if (historyIdx >= history.length - 1) return;
+    const nextIdx = historyIdx + 1;
+    setHistoryIdx(nextIdx);
+    setUrlInput(history[nextIdx] ?? "");
+  };
+
+  const handleOpenExternal = async () => {
+    if (!currentUrl) return;
+    try {
+      if (isTauriRuntime()) {
+        await openUrl(currentUrl);
+        return;
+      }
+    } catch {
+      // fallback
+    }
+    window.open(currentUrl, "_blank", "noopener,noreferrer");
+  };
+
+  return (
+    <div className="flex flex-col h-full min-h-0 rounded-xl border border-edge bg-terminal overflow-hidden">
+      {/* Clean Browser Toolbar */}
+      <div className="flex items-center gap-1.5 px-2.5 h-10 border-b border-edge bg-shell/90 shrink-0">
+        <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            type="button"
+            disabled={historyIdx <= 0}
+            onClick={goBack}
+            title="Back"
+            className="flex items-center justify-center h-6 w-6 rounded-md text-muted hover:text-ink hover:bg-raised disabled:opacity-30 transition-colors cursor-pointer"
+          >
+            <ArrowLeftIcon className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            disabled={historyIdx >= history.length - 1}
+            onClick={goForward}
+            title="Forward"
+            className="flex items-center justify-center h-6 w-6 rounded-md text-muted hover:text-ink hover:bg-raised disabled:opacity-30 transition-colors cursor-pointer"
+          >
+            <ArrowRightIcon className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setReloadKey((k) => k + 1)}
+            title="Reload"
+            className="flex items-center justify-center h-6 w-6 rounded-md text-muted hover:text-ink hover:bg-raised transition-colors cursor-pointer"
+          >
+            <RefreshIcon className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            navigate(urlInput);
+          }}
+          className="relative flex-1 min-w-0"
+        >
+          <GlobalIcon className="w-3.5 h-3.5 text-faint absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={urlInput}
+            onChange={(e) => setUrlInput(e.target.value)}
+            placeholder="Enter localhost port or URL…"
+            className="w-full pl-8 pr-2.5 py-1 rounded-lg bg-bg/80 border border-edge text-xs font-mono text-ink placeholder:text-faint focus:outline-none focus:border-accent/50"
+          />
+        </form>
+
+        {/* Responsive Viewport Switcher */}
+        <div className="hidden sm:flex items-center gap-0.5 p-0.5 rounded-lg bg-raised/70 border border-edge shrink-0">
+          {(
+            [
+              { id: "desktop", icon: MonitorIcon, label: "Desktop" },
+              { id: "tablet", icon: Tablet, label: "Tablet (768px)" },
+              { id: "mobile", icon: Smartphone, label: "Mobile (390px)" },
+            ] as const
+          ).map((vp) => {
+            const Icon = vp.icon;
+            return (
+              <button
+                key={vp.id}
+                type="button"
+                onClick={() => setViewport(vp.id)}
+                title={vp.label}
+                className={cn(
+                  "flex items-center justify-center h-5 w-6 rounded-md transition-colors cursor-pointer",
+                  viewport === vp.id
+                    ? "bg-card text-accent"
+                    : "text-faint hover:text-ink",
+                )}
+              >
+                <Icon className="w-3 h-3" />
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void handleOpenExternal()}
+          title="Open in system browser"
+          className="flex items-center justify-center h-6 w-6 rounded-md text-muted hover:text-ink hover:bg-raised transition-colors shrink-0 cursor-pointer"
+        >
+          <ExternalLink className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {/* Quick Localhost Dev Server Bar */}
+      <div className="flex items-center gap-1.5 px-2.5 py-1 border-b border-edge/60 bg-shell/40 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden shrink-0">
+        <span className="text-[10px] font-mono text-faint shrink-0">Local:</span>
+        {QUICK_URLS.map((item) => (
+          <button
+            key={item.url}
+            type="button"
+            onClick={() => navigate(item.url)}
+            className={cn(
+              "px-2 py-0.5 rounded-md text-[10.5px] font-mono border transition-colors whitespace-nowrap cursor-pointer",
+              currentUrl === item.url
+                ? "bg-accent/14 text-accent border-accent/35"
+                : "bg-raised/60 text-muted hover:text-ink border-edge/60",
+            )}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Live Preview Canvas */}
+      <div className="flex-1 min-h-0 flex items-center justify-center bg-bg/50 overflow-auto p-2">
+        <div
+          className={cn(
+            "h-full bg-white rounded-lg overflow-hidden border border-edge shadow-lg transition-[width] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
+            viewport === "desktop" && "w-full",
+            viewport === "tablet" && "w-[768px] max-w-full",
+            viewport === "mobile" && "w-[390px] max-w-full",
+          )}
+        >
+          <iframe
+            key={`${currentUrl}-${reloadKey}`}
+            src={currentUrl}
+            title="ZetaCode Internal Browser"
+            className="w-full h-full border-0"
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

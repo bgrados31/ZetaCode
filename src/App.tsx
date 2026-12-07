@@ -67,15 +67,15 @@ export function App() {
       {/* Unified frameless Zeron-style titlebar */}
       <Titlebar />
 
-      {/* Main workspace body with Zeron's 5px edge inset & 4px pane gaps */}
-      <div className="flex flex-1 min-h-0 w-full overflow-hidden p-[5px] pt-0 gap-1">
+      {/* Main workspace body with Zeron's 5px edge inset & smooth sidepanel spacing */}
+      <div className="flex flex-1 min-h-0 w-full overflow-hidden p-[5px] pt-0">
         {activeView !== "settings" && <Sidebar />}
 
-        <main className="flex flex-1 min-w-0 h-full overflow-hidden gap-1">
+        <main className="flex flex-1 min-w-0 h-full overflow-hidden">
           {activeView === "chat" && (
             <>
               <div
-                className={`flex min-w-0 h-full overflow-hidden transition-[flex-grow,width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                className={`flex min-w-0 h-full overflow-hidden transition-[flex-grow,width,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   inspectorOpen && inspectorExpanded
                     ? "flex-[0_0_0%] w-0 opacity-0 pointer-events-none"
                     : "flex-1 opacity-100"

@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import {
-  BrainCircuit,
+  AddIcon,
+  BranchingPathsUpIcon,
+  ChatRoundLineIcon,
+  CodeSquareIcon,
+  FolderIcon as SolarFolderIcon,
+  GlobalIcon,
+  HistoryIcon,
+  MonitorIcon,
+  ProgrammingIcon,
+} from "@solar-icons/react/Linear";
+import {
   Check,
   Copy,
   ExternalLink,
   FileCode2,
   FileDiff,
-  FolderOpen,
-  GitBranch,
   GitFork,
-  History,
-  Monitor,
-  Plus,
-  Terminal,
   WrapText,
   X,
 } from "lucide-react";
@@ -35,9 +39,11 @@ import {
 import { cn } from "../../lib/cn";
 import { detectLanguageLabel, highlightCodeLine } from "../../lib/syntaxHighlight";
 import { openInExternalEditor } from "../../lib/tauri";
+import { BrowserPanel } from "./BrowserPanel";
 import { GitPanel } from "./GitPanel";
 import { IntegratedTerminal } from "./IntegratedTerminal";
 import { ProjectFilesPanel } from "./ProjectFilesPanel";
+import { SideChatPanel, type SideChatSession } from "./SideChatPanel";
 
 function DiffViewer({
   file,
@@ -202,13 +208,22 @@ function DiffViewer({
   );
 }
 
-function PanelLauncher() {
+function PanelLauncher({
+  sideChats,
+  onOpenSideChat,
+  onCreateSideChat,
+}: {
+  sideChats: SideChatSession[];
+  onOpenSideChat: (id: string) => void;
+  onCreateSideChat: () => void;
+}) {
   const thread = useZetaStore((s) =>
     s.activeThreadId ? s.threads[s.activeThreadId] : undefined,
   );
   const projects = useZetaStore((s) => s.projects);
   const setInspectorTab = useZetaStore((s) => s.setInspectorTab);
-  const showToast = useZetaStore((s) => s.showToast);
+  const forkThread = useZetaStore((s) => s.forkThread);
+  const terminalFavorites = useSettingsStore((s) => s.terminalFavorites);
 
   const project = projects.find((p) => p.id === thread?.projectId) ?? projects[0];
 
@@ -216,57 +231,67 @@ function PanelLauncher() {
     id: string;
     label: string;
     shortcut: string;
-    icon: typeof FileDiff;
+    icon: React.ComponentType<{ className?: string }>;
     action: () => void;
   }[] = [
     {
-      id: "terminal",
-      label: "Integrated Terminal",
-      shortcut: "Ctrl+`",
-      icon: Terminal,
-      action: () => setInspectorTab("terminal"),
-    },
-    {
-      id: "git",
-      label: "Git & GitHub (Changes, PRs, Issues)",
-      shortcut: "G",
-      icon: GitBranch,
-      action: () => setInspectorTab("git"),
+      id: "browser",
+      label: "Browser",
+      shortcut: "B",
+      icon: GlobalIcon,
+      action: () => setInspectorTab("browser"),
     },
     {
       id: "files",
-      label: "Project File Explorer",
+      label: "File viewer",
       shortcut: "F",
-      icon: FolderOpen,
+      icon: SolarFolderIcon,
       action: () => setInspectorTab("files"),
     },
     {
+      id: "terminal",
+      label: "Terminal",
+      shortcut: "T",
+      icon: ProgrammingIcon,
+      action: () => setInspectorTab("terminal"),
+    },
+    {
+      id: "sidechat",
+      label: "Side chat",
+      shortcut: "S",
+      icon: ChatRoundLineIcon,
+      action: onCreateSideChat,
+    },
+    {
+      id: "fork",
+      label: "Fork chat",
+      shortcut: "K",
+      icon: GitFork,
+      action: () => {
+        if (thread) void forkThread(thread.id);
+      },
+    },
+    {
+      id: "git",
+      label: "Git & GitHub",
+      shortcut: "G",
+      icon: BranchingPathsUpIcon,
+      action: () => setInspectorTab("git"),
+    },
+    {
       id: "changes",
-      label: "Changes & Diffs",
+      label: "Changes",
       shortcut: "C",
       icon: FileDiff,
       action: () => setInspectorTab("diff"),
     },
     {
       id: "context",
-      label: "Context & Handoff",
+      label: "History & Context",
       shortcut: "H",
-      icon: History,
+      icon: HistoryIcon,
       action: () => setInspectorTab("context"),
     },
-    {
-      id: "worktree",
-      label: "Git Worktree",
-      shortcut: "W",
-      icon: GitFork,
-      action: () => showToast(`Active branch: ${thread?.branch ?? "main"}`),
-    },
-  ];
-
-  const mockSubagents = [
-    { id: "sa-1", title: "SubQ Audit: T3 Protocol & iOS Bridge", age: "12m" },
-    { id: "sa-2", title: "SubQ Audit: Zeron Translucency & Shell", age: "1h" },
-    { id: "sa-3", title: "SubQ Audit: Zeron ASCII Effort Shader", age: "1h" },
   ];
 
   return (
@@ -274,7 +299,7 @@ function PanelLauncher() {
       {/* Workspace identity block */}
       <div className="space-y-2 px-2 text-xs text-muted">
         <div className="flex items-center gap-2.5">
-          <Monitor className="h-3.5 w-3.5 text-faint shrink-0" />
+          <MonitorIcon className="h-3.5 w-3.5 text-faint shrink-0" />
           <span className="font-mono text-ink/90">LOCAL-PC</span>
         </div>
         <div className="flex items-center gap-2.5">
@@ -282,7 +307,7 @@ function PanelLauncher() {
           <span className="font-medium text-ink">{project?.name ?? "ZetaCode"}</span>
         </div>
         <div className="flex items-center gap-2.5">
-          <GitBranch className="h-3.5 w-3.5 text-faint shrink-0" />
+          <BranchingPathsUpIcon className="h-3.5 w-3.5 text-faint shrink-0" />
           <span className="font-mono text-muted">{thread?.branch ?? "main"}</span>
         </div>
       </div>
@@ -291,20 +316,34 @@ function PanelLauncher() {
       <div className="space-y-1">
         <div className="px-2 text-[11px] font-medium text-faint">Actions</div>
         <HoverGlideList>
-          <button
-            type="button"
-            data-glide-item
-            onClick={() => setInspectorTab("terminal")}
-            className="w-full flex items-center justify-between gap-2.5 px-2 h-8 rounded-lg text-xs text-muted hover:text-ink transition-colors duration-150 cursor-pointer"
-          >
-            <span className="flex items-center gap-2.5 min-w-0">
-              <Plus className="h-3.5 w-3.5 text-faint shrink-0" />
-              <span className="truncate">Run dev server</span>
-            </span>
-            <span className="font-mono text-[10.5px] text-faint shrink-0">
-              bun run tauri dev
-            </span>
-          </button>
+          <div className="space-y-0.5">
+            {terminalFavorites.slice(0, 2).map((fav) => (
+              <button
+                key={fav.id}
+                type="button"
+                data-glide-item
+                onClick={() => setInspectorTab("terminal")}
+                className="w-full flex items-center justify-between gap-2.5 px-2 h-8 rounded-lg text-xs text-muted hover:text-ink transition-colors duration-150 cursor-pointer"
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <CodeSquareIcon className="h-3.5 w-3.5 text-faint shrink-0" />
+                  <span className="truncate">{fav.label}</span>
+                </span>
+                <span className="font-mono text-[10.5px] text-faint shrink-0 truncate max-w-[140px]">
+                  {fav.command}
+                </span>
+              </button>
+            ))}
+            <button
+              type="button"
+              data-glide-item
+              onClick={() => setInspectorTab("terminal")}
+              className="w-full flex items-center gap-2.5 px-2 h-8 rounded-lg text-xs text-faint hover:text-ink transition-colors duration-150 cursor-pointer"
+            >
+              <AddIcon className="h-3.5 w-3.5 shrink-0" />
+              <span>Add action</span>
+            </button>
+          </div>
         </HoverGlideList>
       </div>
 
@@ -324,7 +363,7 @@ function PanelLauncher() {
                   className="w-full flex items-center justify-between gap-2 px-2 h-8 rounded-lg text-[13px] text-ink/90 hover:text-ink transition-colors duration-150 cursor-pointer"
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
-                    <Icon className="h-3.5 w-3.5 text-muted shrink-0" />
+                    <Icon className="h-4 w-4 text-muted shrink-0" />
                     <span className="truncate">{item.label}</span>
                   </span>
                   <Kbd>{item.shortcut}</Kbd>
@@ -335,11 +374,9 @@ function PanelLauncher() {
         </HoverGlideList>
       </div>
 
-      {/* Delegated Subagents / Side chats tree */}
+      {/* Side chats tree */}
       <div className="space-y-1.5">
-        <div className="px-2 text-[11px] font-medium text-faint">
-          Subagents &amp; Side chats
-        </div>
+        <div className="px-2 text-[11px] font-medium text-faint">Side chats</div>
         <div className="px-2 space-y-1">
           <div className="flex items-center gap-2 text-xs text-ink font-medium">
             <ZetaLogo size={13} className="text-accent" />
@@ -347,28 +384,40 @@ function PanelLauncher() {
           </div>
           <div className="ml-2 pl-3 border-l border-edge space-y-1 pt-0.5">
             <div className="flex items-center gap-1.5 text-[11px] text-faint font-mono pb-0.5">
-              <Monitor className="h-3 w-3" />
+              <MonitorIcon className="h-3 w-3" />
               <span>LOCAL-PC</span>
             </div>
             <HoverGlideList>
               <div className="space-y-0.5">
-                {mockSubagents.map((sa) => (
+                {sideChats.length === 0 ? (
                   <button
-                    key={sa.id}
                     type="button"
                     data-glide-item
-                    onClick={() => {
-                      setInspectorTab("context");
-                      showToast(`Inspecting ${sa.title}`);
-                    }}
-                    className="w-full flex items-center justify-between gap-2 px-2 h-7 rounded-md text-xs text-muted hover:text-ink transition-colors duration-150 cursor-pointer"
+                    onClick={onCreateSideChat}
+                    className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-faint hover:text-ink transition-colors cursor-pointer"
                   >
-                    <span className="truncate">{sa.title}</span>
-                    <span className="text-[11px] text-faint tabular-nums shrink-0">
-                      {sa.age}
-                    </span>
+                    <AddIcon className="h-3.5 w-3.5 shrink-0" />
+                    <span>Start a side chat</span>
                   </button>
-                ))}
+                ) : (
+                  sideChats.map((sc) => (
+                    <button
+                      key={sc.id}
+                      type="button"
+                      data-glide-item
+                      onClick={() => onOpenSideChat(sc.id)}
+                      className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-left transition-colors duration-150 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <ChatRoundLineIcon className="h-3.5 w-3.5 text-muted shrink-0" />
+                        <span className="text-xs text-ink/90 truncate">{sc.title}</span>
+                      </span>
+                      <span className="text-[10.5px] font-mono text-faint shrink-0">
+                        {sc.messages.length}m
+                      </span>
+                    </button>
+                  ))
+                )}
               </div>
             </HoverGlideList>
           </div>
@@ -417,18 +466,85 @@ function InspectorBody() {
     showToast(`Copied @${relativePath} to clipboard`);
   };
 
+  const parentId = thread?.id ?? "default";
+  const [sideChats, setSideChats] = useState<SideChatSession[]>([
+    {
+      id: "sc-initial",
+      parentThreadId: parentId,
+      title: "Quick scratchpad",
+      updatedAt: new Date().toISOString(),
+      messages: [],
+    },
+  ]);
+  const [activeSideChatId, setActiveSideChatId] = useState<string | null>("sc-initial");
+
+  const handleCreateSideChat = () => {
+    const id = `sc-${Date.now()}`;
+    const next: SideChatSession = {
+      id,
+      parentThreadId: parentId,
+      title: `Side chat ${sideChats.length + 1}`,
+      updatedAt: new Date().toISOString(),
+      messages: [],
+    };
+    setSideChats((prev) => [next, ...prev]);
+    setActiveSideChatId(id);
+    setInspectorTab("sidechat");
+  };
+
+  const handleDeleteSideChat = (id: string) => {
+    setSideChats((prev) => {
+      const remaining = prev.filter((c) => c.id !== id);
+      if (activeSideChatId === id) {
+        setActiveSideChatId(remaining[0]?.id ?? null);
+      }
+      return remaining;
+    });
+  };
+
+  const handleSendSideMessage = (sideChatId: string, text: string) => {
+    const now = new Date().toISOString();
+    const userMsg = {
+      id: `scm-u-${Date.now()}`,
+      role: "user" as const,
+      content: text,
+      createdAt: now,
+    };
+    const replyMsg = {
+      id: `scm-a-${Date.now() + 1}`,
+      role: "assistant" as const,
+      content: `Captured in side chat for "${project?.name ?? "ZetaCode"}" (${thread?.branch ?? "main"}):\n\n${text}\n\nUse "Send to main chat" below whenever you want to promote this into your active agent thread.`,
+      createdAt: now,
+    };
+    setSideChats((prev) =>
+      prev.map((c) =>
+        c.id === sideChatId
+          ? {
+              ...c,
+              title:
+                c.messages.length === 0 ? text.slice(0, 28) : c.title,
+              updatedAt: now,
+              messages: [...c.messages, userMsg, replyMsg],
+            }
+          : c,
+      ),
+    );
+  };
+
   const toolTabMeta: Record<
     ToolInspectorTab,
-    { label: string; icon: typeof FileCode2; badge?: number }
+    { label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }
   > = {
-    terminal: { label: "Terminal", icon: Terminal },
+    terminal: { label: "Terminal", icon: ProgrammingIcon },
     git: {
       label: "Git",
-      icon: GitBranch,
+      icon: BranchingPathsUpIcon,
       badge: files.length > 0 ? files.length : undefined,
     },
-    files: { label: "Files", icon: FolderOpen },
-    context: { label: "Context", icon: BrainCircuit },
+    files: { label: "Files", icon: SolarFolderIcon },
+    browser: { label: "Browser", icon: GlobalIcon },
+    sidechat: { label: "Side chat", icon: ChatRoundLineIcon },
+    context: { label: "History", icon: HistoryIcon },
   };
 
   const swapKey = `${inspectorTab}-${activeFile?.path ?? ""}`;
@@ -436,6 +552,8 @@ function InspectorBody() {
     inspectorTab === "terminal" ||
     inspectorTab === "git" ||
     inspectorTab === "files" ||
+    inspectorTab === "browser" ||
+    inspectorTab === "sidechat" ||
     inspectorTab === "diff";
 
   return (
@@ -512,7 +630,7 @@ function InspectorBody() {
                 : "text-muted hover:text-ink hover:bg-raised/60 border-transparent",
             )}
           >
-            <Plus className="h-3.5 w-3.5" />
+            <AddIcon className="h-3.5 w-3.5" />
           </button>
         </div>
 
@@ -583,7 +701,31 @@ function InspectorBody() {
           isFullHeightTab ? "flex flex-col overflow-hidden" : "overflow-y-auto space-y-3.5",
         )}
       >
-        {inspectorTab === "launcher" && <PanelLauncher />}
+        {inspectorTab === "launcher" && (
+          <PanelLauncher
+            sideChats={sideChats}
+            onOpenSideChat={(id) => {
+              setActiveSideChatId(id);
+              setInspectorTab("sidechat");
+            }}
+            onCreateSideChat={handleCreateSideChat}
+          />
+        )}
+
+        {inspectorTab === "browser" && <BrowserPanel />}
+
+        {inspectorTab === "sidechat" && (
+          <SideChatPanel
+            parentThreadId={parentId}
+            activeSideChatId={activeSideChatId}
+            sideChats={sideChats}
+            onSelectSideChat={setActiveSideChatId}
+            onCreateSideChat={handleCreateSideChat}
+            onDeleteSideChat={handleDeleteSideChat}
+            onSendSideMessage={handleSendSideMessage}
+            onSendToMainChat={handleDispatchPromptToChat}
+          />
+        )}
 
         {inspectorTab === "terminal" && (
           <IntegratedTerminal
@@ -696,6 +838,7 @@ export function RightInspector() {
   const setInspectorWidth = useZetaStore((s) => s.setInspectorWidth);
 
   const draggingRef = useRef(false);
+  const [isDragging, setIsDragging] = useState(false);
   const [expandBurstKey, setExpandBurstKey] = useState(0);
   const prevExpandedRef = useRef(inspectorExpanded);
 
@@ -706,11 +849,10 @@ export function RightInspector() {
     prevExpandedRef.current = inspectorExpanded;
   }, [inspectorExpanded]);
 
-  if (!inspectorOpen) return null;
-
   const onResizePointerDown = (e: PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     draggingRef.current = true;
+    setIsDragging(true);
     const startX = e.clientX;
     const startW = inspectorWidth;
     document.body.style.cursor = "col-resize";
@@ -723,6 +865,7 @@ export function RightInspector() {
 
     const onUp = () => {
       draggingRef.current = false;
+      setIsDragging(false);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
       window.removeEventListener("pointermove", onMove);
@@ -735,18 +878,29 @@ export function RightInspector() {
 
   return (
     <>
-      {/* Desktop resizable inset card with smooth expand transition & Matrix shockwave */}
+      {/* Desktop resizable inset card with silky open/close/expand glide, zero drag lag & Matrix shockwave */}
       <aside
-        style={inspectorExpanded ? undefined : { width: `${inspectorWidth}px` }}
+        aria-hidden={!inspectorOpen}
+        style={
+          !inspectorOpen
+            ? { width: "0px" }
+            : inspectorExpanded
+              ? undefined
+              : { width: `${inspectorWidth}px` }
+        }
         className={cn(
-          "hidden lg:flex relative shrink-0 border h-full rounded-xl overflow-hidden transition-[width,flex,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
-          inspectorExpanded
-            ? "flex-1 w-full min-w-0 border-accent/35 shadow-[0_0_28px_-14px_var(--zc-accent)]"
-            : "border-edge",
+          "hidden lg:flex relative shrink-0 h-full rounded-xl overflow-hidden",
+          !isDragging &&
+            "transition-[width,flex,opacity,margin,border-color,box-shadow] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
+          !inspectorOpen
+            ? "opacity-0 pointer-events-none border-0 ml-0"
+            : inspectorExpanded
+              ? "flex-1 w-full min-w-0 opacity-100 ml-0 border border-accent/35 shadow-[0_0_28px_-14px_var(--zc-accent)]"
+              : "opacity-100 ml-1 border border-edge",
         )}
       >
         {/* One-shot Matrix radial shockwave when expanding to full workspace */}
-        {expandBurstKey > 0 && inspectorExpanded && (
+        {expandBurstKey > 0 && inspectorOpen && inspectorExpanded && (
           <AsciiMatrixSurface
             key={`expand-burst-${expandBurstKey}`}
             mode="radial-reveal"
@@ -757,7 +911,7 @@ export function RightInspector() {
         )}
 
         {/* Accent border pulse overlay whenever a file or tab is focused */}
-        {inspectorPulseSeq > 0 && (
+        {inspectorOpen && inspectorPulseSeq > 0 && (
           <div
             key={`pulse-${inspectorPulseSeq}`}
             aria-hidden="true"
@@ -765,7 +919,7 @@ export function RightInspector() {
           />
         )}
 
-        {!inspectorExpanded && (
+        {inspectorOpen && !inspectorExpanded && (
           <div
             role="separator"
             aria-orientation="vertical"
@@ -776,7 +930,7 @@ export function RightInspector() {
             <span className="w-0.5 h-full bg-transparent group-hover:bg-accent/70 transition-colors" />
           </div>
         )}
-        <InspectorBody />
+        {inspectorOpen && <InspectorBody />}
       </aside>
 
       {/* Mobile / Tablet right sheet (< lg) */}

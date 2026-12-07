@@ -1,6 +1,7 @@
-import { useRef, type PointerEvent } from "react";
+import { useRef, useState, type PointerEvent } from "react";
 import { Drawer } from "../../components/ui";
 import { useZetaStore } from "../../core/store/useZetaStore";
+import { cn } from "../../lib/cn";
 import { SidebarContent } from "./SidebarContent";
 
 export function Sidebar() {
@@ -11,10 +12,12 @@ export function Sidebar() {
   const setSidebarWidth = useZetaStore((s) => s.setSidebarWidth);
 
   const draggingRef = useRef(false);
+  const [isDragging, setIsDragging] = useState(false);
 
   const onResizePointerDown = (e: PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     draggingRef.current = true;
+    setIsDragging(true);
     const startX = e.clientX;
     const startW = sidebarWidth;
     document.body.style.cursor = "col-resize";
@@ -27,6 +30,7 @@ export function Sidebar() {
 
     const onUp = () => {
       draggingRef.current = false;
+      setIsDragging(false);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
       window.removeEventListener("pointermove", onMove);
@@ -39,14 +43,27 @@ export function Sidebar() {
 
   return (
     <>
-      {/* Desktop persistent resizable inset card (lg+) */}
-      {!desktopSidebarCollapsed && (
-        <aside
+      {/* Desktop persistent resizable inset card (lg+) with silky open/close glide & zero drag lag */}
+      <aside
+        aria-hidden={desktopSidebarCollapsed}
+        style={{ width: desktopSidebarCollapsed ? "0px" : `${sidebarWidth}px` }}
+        className={cn(
+          "hidden lg:flex relative shrink-0 h-full rounded-xl overflow-hidden",
+          !isDragging &&
+            "transition-[width,opacity,margin] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
+          desktopSidebarCollapsed
+            ? "opacity-0 pointer-events-none mr-0"
+            : "opacity-100 mr-1",
+        )}
+      >
+        <div
           style={{ width: `${sidebarWidth}px` }}
-          className="hidden lg:flex relative shrink-0 h-full rounded-xl overflow-hidden"
+          className="h-full shrink-0 flex"
         >
           <SidebarContent />
-          {/* Draggable resize handle */}
+        </div>
+        {/* Draggable resize handle */}
+        {!desktopSidebarCollapsed && (
           <div
             role="separator"
             aria-orientation="vertical"
@@ -56,8 +73,8 @@ export function Sidebar() {
           >
             <span className="w-0.5 h-full bg-transparent group-hover:bg-accent/70 transition-colors" />
           </div>
-        </aside>
-      )}
+        )}
+      </aside>
 
       {/* Mobile / Tablet slide-over drawer (< lg) */}
       <div className="lg:hidden">
