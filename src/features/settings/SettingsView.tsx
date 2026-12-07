@@ -424,13 +424,14 @@ export function SettingsView() {
                             disabled={lightUnsupported}
                             onClick={() => setTheme(m)}
                             className={cn(
-                              "h-7 px-3 rounded-md text-xs capitalize transition-colors cursor-pointer disabled:opacity-35 disabled:pointer-events-none",
+                              "relative overflow-hidden h-7 px-3 rounded-md text-xs capitalize transition-colors cursor-pointer disabled:opacity-35 disabled:pointer-events-none",
                               active
-                                ? "bg-raised-hover text-ink font-medium shadow-xs"
-                                : "text-faint hover:text-ink",
+                                ? "bg-accent-soft border border-accent/45 text-ink font-medium"
+                                : "border border-transparent text-faint hover:text-ink",
                             )}
                           >
-                            {m}
+                            {active && <AsciiMatrixSurface mode="continuous" opacity={0.32} />}
+                            <span className="relative z-10">{m}</span>
                           </button>
                         );
                       })}
@@ -455,17 +456,18 @@ export function SettingsView() {
                               type="button"
                               onClick={() => setAccent(a.id)}
                               className={cn(
-                                "inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-[11.5px] border transition-colors cursor-pointer",
+                                "relative overflow-hidden inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-[11.5px] border transition-colors cursor-pointer",
                                 selected
-                                  ? "bg-raised-hover border-edge-strong text-ink font-medium"
+                                  ? "bg-accent-soft border-accent/45 text-ink font-medium"
                                   : "bg-shell/60 border-edge text-muted hover:text-ink hover:bg-raised",
                               )}
                             >
+                              {selected && <AsciiMatrixSurface mode="continuous" opacity={0.32} />}
                               <span
-                                className="h-2 w-2 rounded-full shrink-0"
+                                className="relative z-10 h-2 w-2 rounded-full shrink-0"
                                 style={{ backgroundColor: a.dot }}
                               />
-                              <span>{a.label}</span>
+                              <span className="relative z-10">{a.label}</span>
                             </button>
                           );
                         })}
@@ -496,13 +498,14 @@ export function SettingsView() {
                             type="button"
                             onClick={() => setBackdropPreference(opt.id)}
                             className={cn(
-                              "h-7 px-2.5 rounded-md text-[11.5px] transition-colors cursor-pointer",
+                              "relative overflow-hidden h-7 px-2.5 rounded-md text-[11.5px] transition-colors cursor-pointer",
                               active
-                                ? "bg-raised-hover text-ink font-medium shadow-xs"
-                                : "text-faint hover:text-ink",
+                                ? "bg-accent-soft border border-accent/45 text-ink font-medium"
+                                : "border border-transparent text-faint hover:text-ink",
                             )}
                           >
-                            {opt.label}
+                            {active && <AsciiMatrixSurface mode="continuous" opacity={0.32} />}
+                            <span className="relative z-10">{opt.label}</span>
                           </button>
                         );
                       })}
@@ -520,13 +523,14 @@ export function SettingsView() {
                             type="button"
                             onClick={() => setDensity(d)}
                             className={cn(
-                              "h-7 px-2.5 rounded-md text-[11.5px] capitalize transition-colors cursor-pointer",
+                              "relative overflow-hidden h-7 px-2.5 rounded-md text-[11.5px] capitalize transition-colors cursor-pointer",
                               density === d
-                                ? "bg-raised-hover text-ink font-medium"
-                                : "text-faint hover:text-ink",
+                                ? "bg-accent-soft border border-accent/45 text-ink font-medium"
+                                : "border border-transparent text-faint hover:text-ink",
                             )}
                           >
-                            {d}
+                            {density === d && <AsciiMatrixSurface mode="continuous" opacity={0.32} />}
+                            <span className="relative z-10">{d}</span>
                           </button>
                         ))}
                       </div>
@@ -541,13 +545,14 @@ export function SettingsView() {
                             type="button"
                             onClick={() => setFontSize(f)}
                             className={cn(
-                              "h-7 px-2.5 rounded-md text-[11.5px] uppercase transition-colors cursor-pointer",
+                              "relative overflow-hidden h-7 px-2.5 rounded-md text-[11.5px] uppercase transition-colors cursor-pointer",
                               fontSize === f
-                                ? "bg-raised-hover text-ink font-medium"
-                                : "text-faint hover:text-ink",
+                                ? "bg-accent-soft border border-accent/45 text-ink font-medium"
+                                : "border border-transparent text-faint hover:text-ink",
                             )}
                           >
-                            {f}
+                            {fontSize === f && <AsciiMatrixSurface mode="continuous" opacity={0.32} />}
+                            <span className="relative z-10">{f}</span>
                           </button>
                         ))}
                       </div>

@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { cn } from "../../lib/cn";
+import { AsciiMatrixSurface } from "./AsciiSignal";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "outline";
 export type ButtonSize = "xs" | "sm" | "md" | "icon";
@@ -12,7 +13,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "bg-accent text-accent-fg hover:opacity-90 active:opacity-80 border border-transparent font-medium",
+    "relative overflow-hidden bg-accent-soft hover:bg-accent/20 active:bg-accent/25 text-ink border border-accent/45 hover:border-accent/70 font-medium",
   secondary:
     "bg-raised text-ink hover:bg-raised-hover border border-edge font-medium",
   outline:
@@ -35,8 +36,10 @@ export function Button({
   size = "sm",
   className,
   type = "button",
+  children,
   ...props
 }: ButtonProps) {
+  const isPrimary = variant === "primary";
   return (
     <button
       type={type}
@@ -50,6 +53,15 @@ export function Button({
         className,
       )}
       {...props}
-    />
+    >
+      {isPrimary && <AsciiMatrixSurface mode="continuous" opacity={0.34} />}
+      {isPrimary ? (
+        <span className="relative z-10 inline-flex items-center justify-center gap-[inherit] min-w-0">
+          {children}
+        </span>
+      ) : (
+        children
+      )}
+    </button>
   );
 }
