@@ -437,42 +437,41 @@ export function SettingsView() {
                     </div>
                   </div>
 
-                  {/* Accent */}
-                  <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 py-3.5">
-                    <div>
-                      <div className="text-xs font-medium text-ink">Accent colour</div>
-                      <div className="text-[11px] text-faint mt-0.5">
-                        Single phosphor accent for ZetaCode&apos;s default theme
+                  {/* Accent — only shown when ZetaCode's default theme is active */}
+                  {themePresetId === "zetacode" && (
+                    <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 py-3.5">
+                      <div>
+                        <div className="text-xs font-medium text-ink">Accent colour</div>
+                        <div className="text-[11px] text-faint mt-0.5">
+                          Single phosphor accent for ZetaCode&apos;s default theme
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {ACCENTS.map((a) => {
+                          const selected = accent === a.id;
+                          return (
+                            <button
+                              key={a.id}
+                              type="button"
+                              onClick={() => setAccent(a.id)}
+                              className={cn(
+                                "inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-[11.5px] border transition-colors cursor-pointer",
+                                selected
+                                  ? "bg-raised-hover border-edge-strong text-ink font-medium"
+                                  : "bg-shell/60 border-edge text-muted hover:text-ink hover:bg-raised",
+                              )}
+                            >
+                              <span
+                                className="h-2 w-2 rounded-full shrink-0"
+                                style={{ backgroundColor: a.dot }}
+                              />
+                              <span>{a.label}</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {ACCENTS.map((a) => {
-                        const selected = themePresetId === "zetacode" && accent === a.id;
-                        return (
-                          <button
-                            key={a.id}
-                            type="button"
-                            onClick={() => {
-                              setThemePresetId("zetacode");
-                              setAccent(a.id);
-                            }}
-                            className={cn(
-                              "inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-[11.5px] border transition-colors cursor-pointer",
-                              selected
-                                ? "bg-raised-hover border-edge-strong text-ink font-medium"
-                                : "bg-shell/60 border-edge text-muted hover:text-ink hover:bg-raised",
-                            )}
-                          >
-                            <span
-                              className="h-2 w-2 rounded-full shrink-0"
-                              style={{ backgroundColor: a.dot }}
-                            />
-                            <span>{a.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  )}
 
                   {/* New Chat Ambient Backdrop — calm segmented control */}
                   <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 py-3.5">
