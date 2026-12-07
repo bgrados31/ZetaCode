@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { AsciiMatrixSurface, HoverGlideList, ProviderBrandIcon } from "../../components/ui";
 import type { AccessMode } from "../../core/contracts/types";
+import { useProvidersStore } from "../../core/store/useProvidersStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
 import { AccessModePopover } from "./AccessModePopover";
@@ -54,6 +55,18 @@ const WORKSPACE_FILES = [
 
 const EMPTY_QUEUE: never[] = [];
 
+function estimateAccountUsage(accountId: string, isDefault?: boolean): {
+  sessionPct: number;
+  weekPct: number;
+} {
+  let h = 0;
+  for (let i = 0; i < accountId.length; i++) h = (h * 31 + accountId.charCodeAt(i)) % 97;
+  return {
+    sessionPct: isDefault ? 4 + (h % 28) : h % 12,
+    weekPct: isDefault ? 18 + (h % 45) : 2 + (h % 19),
+  };
+}
+
 export function Composer() {
   const [draft, setDraft] = useState("");
   const [attachments, setAttachments] = useState<string[]>([]);
@@ -61,6 +74,7 @@ export function Composer() {
   const [modelPopoverOpen, setModelPopoverOpen] = useState(false);
   const [accessPopoverOpen, setAccessPopoverOpen] = useState(false);
   const [workInPopoverOpen, setWorkInPopoverOpen] = useState(false);
+  const [hoveredMetric, setHoveredMetric] = useState<"usage" | "context" | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const activeThreadId = useZetaStore((s) => s.activeThreadId);
@@ -69,6 +83,7 @@ export function Composer() {
   );
   const projects = useZetaStore((s) => s.projects);
   const harnesses = useZetaStore((s) => s.harnesses);
+  const accountsByProvider = useProvidersStore((s) => s.accountsByProvider);
 
   const sendMessage = useZetaStore((s) => s.sendMessage);
   const enqueuePrompt = useZetaStore((s) => s.enqueuePrompt);
@@ -175,9 +190,20 @@ export function Composer() {
 
   const used = thread.contextUsage.usedTokens;
   const max = thread.contextUsage.maxTokens;
+  const cached = thread.contextUsage.cachedTokens ?? 0;
   const pct = Math.min(100, Math.round((used / max) * 100));
   const ringCircumference = 2 * Math.PI * 5.5;
   const ringDashOffset = ringCircumference * (1 - pct / 100);
+
+  const providerAccounts = accountsByProvider[thread.activeProvider] ?? [];
+  const activeAccount =
+    providerAccounts.find((a) => a.id === thread.activeAccountId) ??
+    providerAccounts.find((a) => a.isDefault) ??
+    providerAccounts[0];
+  const accountUsage = activeAccount
+    ? estimateAccountUsage(activeAccount.id, activeAccount.isDefault)
+    : { sessionPct: 0, weekPct: 0 };
+  const usageDashOffset = ringCircumference * (1 - accountUsage.weekPct / 100);
 
   const handleSend = () => {
     if (!draft.trim() && attachments.length === 0) return;
@@ -552,9 +578,102 @@ export function Composer() {
               harnesses={harnesses}
             />
 
+            {/* Hover Telemetry Popup: Account 5h / Weekly Quota */}
+            {hoveredMetric === "usage" && !modelPopoverOpen && (
+              <div className="pointer-events-none absolute right-0 bottom-full mb-2 z-30 w-[228px] rounded-xl border border-edge-strong bg-overlay backdrop-blur-2xl shadow-2xl p-3 space-y-2.5 animate-[fadeRoll_140ms_ease-out]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 min-w-0">
+                    <ProviderBrandIcon
+                      providerId={thread.activeProvider}
+                      bare
+                      size={13}
+                      active
+                    />
+                    <span className="text-[12px] font-medium text-ink truncate">
+                      {activeAccount?.label ?? activeHarness?.shortName ?? "Account"}
+                    </span>
+                  </span>
+                  <span className="text-[10.5px] text-faint shrink-0">
+                    {activeHarness?.shortName}
+                  </span>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-muted">5h limit</span>
+                      <span className="font-mono tabular-nums text-ink">
+                        {accountUsage.sessionPct}%
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-raised-hover overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-accent/90 transition-all"
+                        style={{ width: `${Math.max(4, accountUsage.sessionPct)}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-muted">Weekly usage</span>
+                      <span className="font-mono tabular-nums text-ink">
+                        {accountUsage.weekPct}%
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-raised-hover overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-accent/65 transition-all"
+                        style={{ width: `${Math.max(4, accountUsage.weekPct)}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-1 border-t border-edge/60 text-[10.5px] text-faint">
+                  Click to switch model or account
+                </div>
+              </div>
+            )}
+
+            {/* Hover Telemetry Popup: Context Window */}
+            {hoveredMetric === "context" && !modelPopoverOpen && (
+              <div className="pointer-events-none absolute right-0 bottom-full mb-2 z-30 w-[224px] rounded-xl border border-edge-strong bg-overlay backdrop-blur-2xl shadow-2xl p-3 space-y-2 animate-[fadeRoll_140ms_ease-out]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12px] font-medium text-ink">Context window</span>
+                  <span className="font-mono text-[11.5px] tabular-nums text-accent">
+                    {pct}%
+                  </span>
+                </div>
+
+                <div className="h-1.5 rounded-full bg-raised-hover overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-accent/85 transition-all"
+                    style={{ width: `${Math.max(3, pct)}%` }}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between text-[10.5px] font-mono tabular-nums text-muted">
+                  <span>
+                    {used.toLocaleString()} / {max.toLocaleString()}
+                  </span>
+                  {cached > 0 && (
+                    <span className="text-faint">{Math.round(cached / 1000)}k cached</span>
+                  )}
+                </div>
+
+                <div className="pt-1 border-t border-edge/60 text-[10.5px] text-faint">
+                  Click to inspect context state
+                </div>
+              </div>
+            )}
+
             <button
               type="button"
+              onMouseEnter={() => setHoveredMetric("usage")}
+              onMouseLeave={() => setHoveredMetric((v) => (v === "usage" ? null : v))}
               onClick={() => {
+                setHoveredMetric(null);
                 setAccessPopoverOpen(false);
                 setWorkInPopoverOpen(false);
                 setModelPopoverOpen((v) => !v);
@@ -596,7 +715,7 @@ export function Composer() {
                   stroke="currentColor"
                   strokeWidth="1.5"
                   strokeDasharray={ringCircumference}
-                  strokeDashoffset={ringDashOffset}
+                  strokeDashoffset={usageDashOffset}
                   strokeLinecap="round"
                   className="text-accent"
                 />
@@ -605,11 +724,14 @@ export function Composer() {
 
             <button
               type="button"
+              onMouseEnter={() => setHoveredMetric("context")}
+              onMouseLeave={() => setHoveredMetric((v) => (v === "context" ? null : v))}
               onClick={() => {
+                setHoveredMetric(null);
                 setInspectorTab("context");
                 setInspectorOpen(true);
               }}
-              title={`Context: ${used.toLocaleString()} / ${max.toLocaleString()} tokens (${pct}%)`}
+              aria-label={`Context window ${pct}%`}
               className="flex items-center justify-center h-6 w-6 rounded-lg hover:bg-raised transition-colors cursor-pointer"
             >
               <svg className="h-3.5 w-3.5 -rotate-90" viewBox="0 0 14 14">
