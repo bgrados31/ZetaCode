@@ -16,6 +16,7 @@ import {
   RotateCcw,
   Search,
   Smartphone,
+  Terminal,
   Upload,
 } from "lucide-react";
 import {
@@ -77,6 +78,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: "projects", label: "Projects", icon: FolderGit2 },
       { id: "workspace", label: "Editor & Git", icon: FolderCode },
+      { id: "terminal", label: "Terminal / Shell", icon: Terminal },
     ],
   },
   {
@@ -198,6 +200,12 @@ export function SettingsView() {
 
   const theme = useSettingsStore((s) => s.theme);
   const themePresetId = useSettingsStore((s) => s.themePresetId);
+  const terminalMatrixBackdrop = useSettingsStore((s) => s.terminalMatrixBackdrop);
+  const setTerminalMatrixBackdrop = useSettingsStore((s) => s.setTerminalMatrixBackdrop);
+  const terminalMatrixPulse = useSettingsStore((s) => s.terminalMatrixPulse);
+  const setTerminalMatrixPulse = useSettingsStore((s) => s.setTerminalMatrixPulse);
+  const terminalFontSize = useSettingsStore((s) => s.terminalFontSize);
+  const setTerminalFontSize = useSettingsStore((s) => s.setTerminalFontSize);
   const accent = useSettingsStore((s) => s.accent);
   const density = useSettingsStore((s) => s.density);
   const fontSize = useSettingsStore((s) => s.fontSize);
@@ -967,6 +975,80 @@ export function SettingsView() {
                       onChange={setT3IosPairingEnabled}
                       ariaLabel="T3 Protocol v2 iOS Compatibility Bridge"
                     />
+                  </div>
+                </Card>
+              </div>
+            )}
+
+            {/* TERMINAL / SHELL */}
+            {section === "terminal" && (
+              <div className="space-y-5">
+                <div>
+                  <h1 className="text-xl font-semibold text-ink">Terminal / Shell</h1>
+                  <p className="text-xs text-muted mt-1">
+                    Configure integrated terminal visuals, reactive Matrix effects, and typography.
+                  </p>
+                </div>
+
+                <Card className="p-4 space-y-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-medium text-ink">
+                        Matrix Animated Backdrop
+                      </div>
+                      <div className="text-[11px] text-faint">
+                        Subtle 60fps ASCII Matrix grid rendered behind the terminal viewport.
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={terminalMatrixBackdrop}
+                      onChange={setTerminalMatrixBackdrop}
+                      ariaLabel="Matrix Animated Backdrop"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 pt-3 border-t border-edge">
+                    <div>
+                      <div className="text-xs font-medium text-ink">
+                        Reactive Matrix Input &amp; Response Glow
+                      </div>
+                      <div className="text-[11px] text-faint">
+                        Highlights the terminal prompt border while typing and pulses subtly on command completion.
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={terminalMatrixPulse}
+                      onChange={setTerminalMatrixPulse}
+                      ariaLabel="Reactive Matrix Input & Response Glow"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 pt-3 border-t border-edge">
+                    <div>
+                      <div className="text-xs font-medium text-ink">
+                        Terminal Font Size
+                      </div>
+                      <div className="text-[11px] text-faint">
+                        Monospace font size inside the integrated shell.
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 p-0.5 rounded-lg bg-raised border border-edge">
+                      {[11, 12, 13, 14].map((sz) => (
+                        <button
+                          key={sz}
+                          type="button"
+                          onClick={() => setTerminalFontSize(sz)}
+                          className={cn(
+                            "px-2.5 py-1 rounded-md text-xs font-mono transition-colors cursor-pointer",
+                            terminalFontSize === sz
+                              ? "bg-accent/15 text-accent font-semibold"
+                              : "text-muted hover:text-ink",
+                          )}
+                        >
+                          {sz}px
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </Card>
               </div>

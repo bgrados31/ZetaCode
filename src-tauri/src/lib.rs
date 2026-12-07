@@ -1440,78 +1440,253 @@ async fn terminal_kill(session_id: String) -> Result<bool, String> {
 struct TerminalCompletion {
     value: String,
     label: String,
-    is_dir: bool,
+    kind: String, // "dir" | "file" | "command" | "script"
 }
 
-/// Lists real filesystem entries matching a partial path prefix in `cwd` for terminal Tab completion.
-#[tauri::command]
-async fn terminal_complete(
-    cwd: String,
-    prefix: String,
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TerminalCompleteResponse {
+    replace_from: usize,
+    items: Vec<TerminalCompletion>,
+}
+
+fn collect_path_executables(prefix_lower: &str, out: &mut Vec<TerminalCompletion>) {
+    let mut seen = std::collections::HashSet::<String>::new();
+    let builtins = [
+        "cd", "ls", "dir", "pwd", "clear", "cls", "cat", "echo", "mkdir", "rm", "cp", "mv",
+        "git", "bun", "npm", "npx", "pnpm", "node", "cargo", "rustc", "gh", "code", "python",
+        "uv", "uvx", "docker", "curl", "rg", "find",
+    ];
+    for b in builtins {
+        if prefix_lower.is_empty() || b.starts_with(prefix_lower) {
+            if seen.insert(b.to_string()) {
+                out.push(TerminalCompletion {
+                    value: b.to_string(),
+                    label: b.to_string(),
+                    kind: "command".to_string(),
+                });
+            }
+        }
+    }
+
+    if let Some(path_os) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_os) {
+            let Ok(rd) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in rd.flatten() {
+                let raw_name = entry.file_name().to_string_lossy().to_string();
+                let lower = raw_name.to_lowercase();
+                #[cfg(target_os = "windows")]
+                let stem = {
+                    if let Some(s) = lower
+                        .strip_suffix(".exe")
+                        .or_else(|| lower.strip_suffix(".cmd"))
+                        .or_else(|| lower.strip_suffix(".bat"))
+                        .or_else(|| lower.strip_suffix(".ps1"))
+                    {
+                        s.to_string()
+                    } else {
+                        continue;
+                    }
+                };
+                #[cfg(not(target_os = "windows"))]
+                let stem = lower;
+
+                if !prefix_lower.is_empty() && !stem.starts_with(prefix_lower) {
+                    continue;
+                }
+                if seen.insert(stem.clone()) {
+                    out.push(TerminalCompletion {
+                        value: stem.clone(),
+                        label: stem,
+                        kind: "command".to_string(),
+                    });
+                }
+                if out.len() >= 40 {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+fn collect_package_scripts(base_dir: &Path, prefix_lower: &str, out: &mut Vec<TerminalCompletion>) {
+    let pkg_path = base_dir.join("package.json");
+    let Ok(raw) = std::fs::read_to_string(pkg_path) else {
+        return;
+    };
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return;
+    };
+    if let Some(scripts) = val.get("scripts").and_then(|s| s.as_object()) {
+        for name in scripts.keys() {
+            if prefix_lower.is_empty() || name.to_lowercase().starts_with(prefix_lower) {
+                out.push(TerminalCompletion {
+                    value: name.clone(),
+                    label: name.clone(),
+                    kind: "script".to_string(),
+                });
+            }
+        }
+    }
+}
+
+fn collect_fs_entries(
+    base_dir: &Path,
+    prefix: &str,
     dirs_only: bool,
-) -> Result<Vec<TerminalCompletion>, String> {
+    out: &mut Vec<TerminalCompletion>,
+) {
+    let normalized = prefix.replace('\\', "/");
+    let (dir_part, name_prefix) = match normalized.rfind('/') {
+        Some(idx) => (&normalized[..=idx], &normalized[idx + 1..]),
+        None => ("", normalized.as_str()),
+    };
+
+    let search_dir = if dir_part.is_empty() {
+        base_dir.to_path_buf()
+    } else {
+        base_dir.join(dir_part)
+    };
+
+    if !search_dir.is_dir() {
+        return;
+    }
+
+    let needle = name_prefix.to_lowercase();
+    let Ok(read_dir) = std::fs::read_dir(&search_dir) else {
+        return;
+    };
+
+    for entry in read_dir.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if !needle.is_empty() && !name.to_lowercase().starts_with(&needle) {
+            continue;
+        }
+        let is_dir = entry.metadata().map(|m| m.is_dir()).unwrap_or(false);
+        if dirs_only && !is_dir {
+            continue;
+        }
+        let suffix = if is_dir { "/" } else { "" };
+        let raw_val = format!("{dir_part}{name}{suffix}");
+        let value = if raw_val.contains(' ') {
+            format!("\"{raw_val}\"")
+        } else {
+            raw_val
+        };
+        out.push(TerminalCompletion {
+            value,
+            label: format!("{name}{suffix}"),
+            kind: if is_dir { "dir" } else { "file" }.to_string(),
+        });
+    }
+}
+
+/// Real shell-style Tab completion for commands (PATH + builtins), subcommands,
+/// `package.json` scripts, and filesystem paths in `cwd`.
+#[tauri::command]
+async fn terminal_complete(cwd: String, input: String) -> Result<TerminalCompleteResponse, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let base_dir = if cwd.trim().is_empty() {
             std::env::current_dir().map_err(|e| format!("Cannot resolve cwd: {e}"))?
         } else {
             PathBuf::from(&cwd)
         };
-        if !base_dir.is_dir() {
-            return Ok(Vec::new());
-        }
 
-        let normalized = prefix.replace('\\', "/");
-        let (dir_part, name_prefix) = match normalized.rfind('/') {
-            Some(idx) => (&normalized[..=idx], &normalized[idx + 1..]),
-            None => ("", normalized.as_str()),
-        };
-
-        let search_dir = if dir_part.is_empty() {
-            base_dir
+        let trailing_space = input.ends_with(' ');
+        let parts: Vec<&str> = input.split_whitespace().collect();
+        let last_token = if trailing_space {
+            ""
         } else {
-            base_dir.join(dir_part)
+            parts.last().copied().unwrap_or("")
         };
-
-        if !search_dir.is_dir() {
-            return Ok(Vec::new());
-        }
-
-        let needle = name_prefix.to_lowercase();
-        let mut results = Vec::new();
-        let Ok(read_dir) = std::fs::read_dir(&search_dir) else {
-            return Ok(Vec::new());
+        let replace_from = if trailing_space {
+            input.len()
+        } else {
+            input.rfind(' ').map(|i| i + 1).unwrap_or(0)
         };
+        let clean_token = last_token.trim_start_matches(['"', '\'']);
+        let token_lower = clean_token.to_lowercase();
 
-        for entry in read_dir.flatten() {
-            let name = entry.file_name().to_string_lossy().to_string();
-            if !needle.is_empty() && !name.to_lowercase().starts_with(&needle) {
-                continue;
-            }
-            let is_dir = entry.metadata().map(|m| m.is_dir()).unwrap_or(false);
-            if dirs_only && !is_dir {
-                continue;
-            }
-            let suffix = if is_dir { "/" } else { "" };
-            let raw_val = format!("{dir_part}{name}{suffix}");
-            let value = if raw_val.contains(' ') {
-                format!("\"{raw_val}\"")
+        let mut items: Vec<TerminalCompletion> = Vec::new();
+
+        // 1. First word (command completion or ./local path)
+        if parts.is_empty() || (parts.len() == 1 && !trailing_space) {
+            if clean_token.starts_with("./")
+                || clean_token.starts_with(".\\")
+                || clean_token.starts_with("../")
+                || clean_token.contains('/')
+                || clean_token.contains('\\')
+            {
+                collect_fs_entries(&base_dir, clean_token, false, &mut items);
             } else {
-                raw_val
+                collect_path_executables(&token_lower, &mut items);
+            }
+        } else {
+            let cmd = parts[0].to_lowercase();
+            let arg_index = if trailing_space {
+                parts.len()
+            } else {
+                parts.len() - 1
             };
-            results.push(TerminalCompletion {
-                value,
-                label: format!("{name}{suffix}"),
-                is_dir,
-            });
+
+            // 2. `bun run <script>` / `npm run <script>` / `pnpm run <script>`
+            if arg_index == 2
+                && matches!(cmd.as_str(), "bun" | "npm" | "pnpm")
+                && parts.get(1).map(|s| s.eq_ignore_ascii_case("run")).unwrap_or(false)
+            {
+                collect_package_scripts(&base_dir, &token_lower, &mut items);
+            }
+
+            // 3. Common developer CLI subcommands on first argument
+            if arg_index == 1 {
+                let subcommands: &[&str] = match cmd.as_str() {
+                    "git" => &[
+                        "status", "diff", "add", "commit", "push", "pull", "checkout", "switch",
+                        "branch", "log", "stash", "fetch", "merge", "rebase", "reset", "worktree",
+                    ],
+                    "bun" => &["run", "test", "install", "add", "remove", "build", "dev", "x"],
+                    "cargo" => &["check", "build", "test", "run", "clippy", "fmt", "add", "clean"],
+                    "gh" => &["pr", "issue", "repo", "auth", "release", "run", "workflow"],
+                    "npm" => &["run", "install", "test", "ci", "exec"],
+                    _ => &[],
+                };
+                for sub in subcommands {
+                    if token_lower.is_empty() || sub.starts_with(&token_lower) {
+                        items.push(TerminalCompletion {
+                            value: (*sub).to_string(),
+                            label: (*sub).to_string(),
+                            kind: "command".to_string(),
+                        });
+                    }
+                }
+            }
+
+            // 4. Filesystem path completion for ANY command
+            let dirs_only = matches!(cmd.as_str(), "cd" | "pushd" | "rmdir");
+            if items.is_empty() || dirs_only || clean_token.contains('/') || clean_token.contains('\\') {
+                collect_fs_entries(&base_dir, clean_token, dirs_only, &mut items);
+            }
         }
 
-        results.sort_by(|a, b| {
-            b.is_dir
-                .cmp(&a.is_dir)
+        items.sort_by(|a, b| {
+            let rank = |k: &str| match k {
+                "script" => 0,
+                "command" => 1,
+                "dir" => 2,
+                _ => 3,
+            };
+            rank(&a.kind)
+                .cmp(&rank(&b.kind))
                 .then_with(|| a.label.to_lowercase().cmp(&b.label.to_lowercase()))
         });
-        results.truncate(24);
-        Ok(results)
+        items.truncate(24);
+
+        Ok(TerminalCompleteResponse {
+            replace_from,
+            items,
+        })
     })
     .await
     .map_err(|e| format!("Task join error: {e}"))?

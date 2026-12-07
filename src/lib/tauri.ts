@@ -226,19 +226,22 @@ export async function terminalKillNative(sessionId: string): Promise<boolean> {
 export interface TerminalCompletion {
   value: string;
   label: string;
-  isDir: boolean;
+  kind: "dir" | "file" | "command" | "script";
+}
+
+export interface TerminalCompleteResponse {
+  replaceFrom: number;
+  items: TerminalCompletion[];
 }
 
 export async function terminalCompleteNative(
   cwd: string,
-  prefix: string,
-  dirsOnly = false,
-): Promise<TerminalCompletion[]> {
-  if (!isTauriRuntime()) return [];
-  return invoke<TerminalCompletion[]>("terminal_complete", {
+  input: string,
+): Promise<TerminalCompleteResponse | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<TerminalCompleteResponse>("terminal_complete", {
     cwd,
-    prefix,
-    dirsOnly,
+    input,
   });
 }
 

@@ -19,14 +19,8 @@ import type {
 } from "../contracts/types";
 
 export type AppView = "chat" | "settings" | "gallery";
-export type InspectorTab =
-  | "launcher"
-  | "diff"
-  | "files"
-  | "git"
-  | "github"
-  | "terminal"
-  | "context";
+export type ToolInspectorTab = "terminal" | "git" | "files" | "context";
+export type InspectorTab = "launcher" | "diff" | ToolInspectorTab;
 export type SettingsSectionId =
   | "general"
   | "appearance"
@@ -34,6 +28,7 @@ export type SettingsSectionId =
   | "providers"
   | "mcp"
   | "workspace"
+  | "terminal"
   | "remote"
   | "shortcuts"
   | "about";
@@ -71,6 +66,7 @@ interface ZetaState {
   inspectorPulseSeq: number;
   selectedFilePath: string | null;
   openInspectorFiles: string[];
+  openInspectorTabs: ToolInspectorTab[];
   commandPaletteOpen: boolean;
   addProjectModalOpen: boolean;
   toastMessage: string | null;
@@ -109,6 +105,7 @@ interface ZetaState {
   openFileInInspector: (filePath: string) => void;
   closeInspectorFile: (filePath: string) => void;
   setInspectorTab: (tab: InspectorTab) => void;
+  closeInspectorTab: (tab: ToolInspectorTab) => void;
   setCommandPaletteOpen: (open: boolean) => void;
   setAddProjectModalOpen: (open: boolean) => void;
   showToast: (msg: string) => void;
@@ -166,6 +163,7 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
   inspectorPulseSeq: 0,
   selectedFilePath: null,
   openInspectorFiles: [],
+  openInspectorTabs: ["terminal", "git"],
   commandPaletteOpen: false,
   addProjectModalOpen: false,
   toastMessage: null,
@@ -630,8 +628,38 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
     }),
 
   setInspectorTab: (inspectorTab) =>
-    set({
-      inspectorTab,
+    set((s) => {
+      if (inspectorTab === "launcher" || inspectorTab === "diff") {
+        return { inspectorTab };
+      }
+      const openInspectorTabs = s.openInspectorTabs.includes(inspectorTab)
+        ? s.openInspectorTabs
+        : [...s.openInspectorTabs, inspectorTab];
+      return {
+        inspectorTab,
+        openInspectorTabs,
+      };
+    }),
+
+  closeInspectorTab: (tab) =>
+    set((s) => {
+      const idx = s.openInspectorTabs.indexOf(tab);
+      if (idx === -1) return s;
+      const nextTabs = s.openInspectorTabs.filter((t) => t !== tab);
+      let nextActive: InspectorTab = s.inspectorTab;
+      if (s.inspectorTab === tab) {
+        if (nextTabs.length > 0) {
+          nextActive = nextTabs[Math.min(idx, nextTabs.length - 1)]!;
+        } else if (s.openInspectorFiles.length > 0 && s.selectedFilePath) {
+          nextActive = "diff";
+        } else {
+          nextActive = "launcher";
+        }
+      }
+      return {
+        openInspectorTabs: nextTabs,
+        inspectorTab: nextActive,
+      };
     }),
   setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
   setAddProjectModalOpen: (addProjectModalOpen) => set({ addProjectModalOpen }),

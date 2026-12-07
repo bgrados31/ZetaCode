@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  AlertCircle,
   ArrowDown,
   ArrowUp,
   CheckCircle2,
   FileDiff,
   GitBranch,
   GitCommitHorizontal,
+  GitPullRequest,
   RefreshCw,
   Send,
   Upload,
@@ -19,12 +21,17 @@ import {
   isTauriRuntime,
   type GitStatusSummary,
 } from "../../lib/tauri";
+import { GitHubPanel } from "./GitHubPanel";
+
+type GitSection = "changes" | "prs" | "issues";
 
 interface GitPanelProps {
   projectPath: string;
   changes: FileChange[];
   onRefreshDiffs?: () => void;
   onSelectChange?: (change: FileChange) => void;
+  onSendToChat?: (prompt: string) => void;
+  onOpenTerminal?: () => void;
 }
 
 export function GitPanel({
@@ -32,7 +39,10 @@ export function GitPanel({
   changes,
   onRefreshDiffs,
   onSelectChange,
+  onSendToChat,
+  onOpenTerminal,
 }: GitPanelProps) {
+  const [section, setSection] = useState<GitSection>("changes");
   const [summary, setSummary] = useState<GitStatusSummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [commitMsg, setCommitMsg] = useState("");
@@ -80,7 +90,58 @@ export function GitPanel({
   };
 
   return (
-    <div className="flex flex-col h-full min-h-0 gap-3 overflow-y-auto pr-0.5">
+    <div className="flex flex-col h-full min-h-0 gap-3 overflow-hidden">
+      {/* Unified Git + GitHub Segmented Switcher */}
+      <div className="flex items-center gap-1 p-0.5 rounded-xl bg-raised/60 border border-edge shrink-0">
+        {(
+          [
+            {
+              id: "changes",
+              label: "Changes",
+              icon: GitBranch,
+              count: changes.length > 0 ? changes.length : undefined,
+            },
+            { id: "prs", label: "PRs", icon: GitPullRequest },
+            { id: "issues", label: "Issues", icon: AlertCircle },
+          ] as const
+        ).map((item) => {
+          const Icon = item.icon;
+          const active = section === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setSection(item.id)}
+              className={cn(
+                "flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-[11.5px] font-medium transition-colors cursor-pointer",
+                active
+                  ? "bg-card text-ink border border-edge-strong shadow-xs"
+                  : "text-muted hover:text-ink border border-transparent",
+              )}
+            >
+              <Icon className={cn("w-3.5 h-3.5", active && "text-accent")} />
+              <span>{item.label}</span>
+              {"count" in item && item.count !== undefined && (
+                <span className="px-1 rounded bg-accent/15 text-accent font-mono text-[10px]">
+                  {item.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {section === "prs" || section === "issues" ? (
+        <div className="flex-1 min-h-0 flex flex-col">
+          <GitHubPanel
+            projectPath={projectPath}
+            forcedView={section}
+            onSendToChat={onSendToChat}
+            onOpenTerminal={onOpenTerminal}
+          />
+        </div>
+      ) : (
+        <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto pr-0.5">
       {/* Branch & Sync Header */}
       <div className="rounded-xl border border-edge bg-card p-3 space-y-2 shrink-0">
         <div className="flex items-center justify-between gap-2">
@@ -241,6 +302,8 @@ export function GitPanel({
           </div>
         )}
       </div>
+        </div>
+      )}
     </div>
   );
 }

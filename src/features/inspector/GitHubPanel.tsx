@@ -30,6 +30,7 @@ type StateFilter = "open" | "all";
 
 interface GitHubPanelProps {
   projectPath: string;
+  forcedView?: SubView;
   onSendToChat?: (prompt: string) => void;
   onOpenTerminal?: () => void;
 }
@@ -60,10 +61,12 @@ async function openExternalLink(url: string) {
 
 export function GitHubPanel({
   projectPath,
+  forcedView,
   onSendToChat,
   onOpenTerminal,
 }: GitHubPanelProps) {
-  const [subView, setSubView] = useState<SubView>("prs");
+  const [internalView, setInternalView] = useState<SubView>(forcedView ?? "prs");
+  const subView = forcedView ?? internalView;
   const [stateFilter, setStateFilter] = useState<StateFilter>("open");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
@@ -162,40 +165,46 @@ export function GitHubPanel({
     <div className="flex flex-col h-full min-h-0 gap-2.5">
       {/* Sub-tabs & Filter Controls */}
       <div className="flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-1 p-0.5 rounded-lg bg-raised/70 border border-edge">
-          <button
-            type="button"
-            onClick={() => setSubView("prs")}
-            className={cn(
-              "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer",
-              subView === "prs"
-                ? "bg-accent/15 text-accent"
-                : "text-muted hover:text-ink",
-            )}
-          >
-            <GitPullRequest className="w-3.5 h-3.5" />
-            <span>PRs</span>
-            {prs.length > 0 && (
-              <span className="text-[10px] opacity-80">{prs.length}</span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubView("issues")}
-            className={cn(
-              "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer",
-              subView === "issues"
-                ? "bg-accent/15 text-accent"
-                : "text-muted hover:text-ink",
-            )}
-          >
-            <AlertCircle className="w-3.5 h-3.5" />
-            <span>Issues</span>
-            {issues.length > 0 && (
-              <span className="text-[10px] opacity-80">{issues.length}</span>
-            )}
-          </button>
-        </div>
+        {!forcedView ? (
+          <div className="flex items-center gap-1 p-0.5 rounded-lg bg-raised/70 border border-edge">
+            <button
+              type="button"
+              onClick={() => setInternalView("prs")}
+              className={cn(
+                "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer",
+                subView === "prs"
+                  ? "bg-accent/15 text-accent"
+                  : "text-muted hover:text-ink",
+              )}
+            >
+              <GitPullRequest className="w-3.5 h-3.5" />
+              <span>PRs</span>
+              {prs.length > 0 && (
+                <span className="text-[10px] opacity-80">{prs.length}</span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setInternalView("issues")}
+              className={cn(
+                "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer",
+                subView === "issues"
+                  ? "bg-accent/15 text-accent"
+                  : "text-muted hover:text-ink",
+              )}
+            >
+              <AlertCircle className="w-3.5 h-3.5" />
+              <span>Issues</span>
+              {issues.length > 0 && (
+                <span className="text-[10px] opacity-80">{issues.length}</span>
+              )}
+            </button>
+          </div>
+        ) : (
+          <span className="text-[11px] font-mono text-muted">
+            {subView === "prs" ? `${prs.length} pull requests` : `${issues.length} issues`}
+          </span>
+        )}
 
         <div className="flex items-center gap-1">
           <button

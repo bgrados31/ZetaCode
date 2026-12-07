@@ -9,7 +9,6 @@ import {
   FolderOpen,
   GitBranch,
   GitFork,
-  GitPullRequest,
   History,
   Monitor,
   Plus,
@@ -29,11 +28,13 @@ import {
 } from "../../components/ui";
 import type { FileChange } from "../../core/contracts/types";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
-import { useZetaStore, type InspectorTab } from "../../core/store/useZetaStore";
+import {
+  useZetaStore,
+  type ToolInspectorTab,
+} from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
 import { detectLanguageLabel, highlightCodeLine } from "../../lib/syntaxHighlight";
 import { openInExternalEditor } from "../../lib/tauri";
-import { GitHubPanel } from "./GitHubPanel";
 import { GitPanel } from "./GitPanel";
 import { IntegratedTerminal } from "./IntegratedTerminal";
 import { ProjectFilesPanel } from "./ProjectFilesPanel";
@@ -226,15 +227,8 @@ function PanelLauncher() {
       action: () => setInspectorTab("terminal"),
     },
     {
-      id: "github",
-      label: "GitHub PRs & Issues",
-      shortcut: "P",
-      icon: GitPullRequest,
-      action: () => setInspectorTab("github"),
-    },
-    {
       id: "git",
-      label: "Git Source Control",
+      label: "Git & GitHub (Changes, PRs, Issues)",
       shortcut: "G",
       icon: GitBranch,
       action: () => setInspectorTab("git"),
@@ -393,7 +387,9 @@ function InspectorBody() {
   const inspectorPulseSeq = useZetaStore((s) => s.inspectorPulseSeq);
   const selectedFilePath = useZetaStore((s) => s.selectedFilePath);
   const openInspectorFiles = useZetaStore((s) => s.openInspectorFiles);
+  const openInspectorTabs = useZetaStore((s) => s.openInspectorTabs);
   const setInspectorTab = useZetaStore((s) => s.setInspectorTab);
+  const closeInspectorTab = useZetaStore((s) => s.closeInspectorTab);
   const openFileInInspector = useZetaStore((s) => s.openFileInInspector);
   const closeInspectorFile = useZetaStore((s) => s.closeInspectorFile);
   const syncThreadGitDiffs = useZetaStore((s) => s.syncThreadGitDiffs);
@@ -421,48 +417,51 @@ function InspectorBody() {
     showToast(`Copied @${relativePath} to clipboard`);
   };
 
-  const staticTabs: {
-    id: InspectorTab;
-    label: string;
-    icon: typeof FileCode2;
-    badge?: number;
-  }[] = [
-    { id: "terminal", label: "Terminal", icon: Terminal },
-    { id: "github", label: "GitHub", icon: GitPullRequest },
-    {
-      id: "git",
+  const toolTabMeta: Record<
+    ToolInspectorTab,
+    { label: string; icon: typeof FileCode2; badge?: number }
+  > = {
+    terminal: { label: "Terminal", icon: Terminal },
+    git: {
       label: "Git",
       icon: GitBranch,
       badge: files.length > 0 ? files.length : undefined,
     },
-    { id: "files", label: "Files", icon: FolderOpen },
-    { id: "context", label: "Context", icon: BrainCircuit },
-  ];
+    files: { label: "Files", icon: FolderOpen },
+    context: { label: "Context", icon: BrainCircuit },
+  };
 
   const swapKey = `${inspectorTab}-${activeFile?.path ?? ""}`;
   const isFullHeightTab =
     inspectorTab === "terminal" ||
-    inspectorTab === "github" ||
     inspectorTab === "git" ||
     inspectorTab === "files" ||
     inspectorTab === "diff";
 
   return (
     <div className="relative flex flex-col h-full w-full min-w-0 bg-shell text-ink overflow-hidden">
-      {/* Row 1: Clean zero-scrollbar Matrix Tool Navigation Bar */}
+      {/* Row 1: Dynamic Closeable Sidepanel Tool Tabs (open only what you need via +) */}
       <div className="relative z-10 flex items-center justify-between gap-1.5 h-10 px-2 border-b border-edge/70 bg-shell/95 shrink-0">
-        <div className="flex items-center gap-0.5 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {staticTabs.map((tab) => {
+        <div className="flex items-center gap-1 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {openInspectorTabs.map((tabId) => {
+            const tab = toolTabMeta[tabId];
             const Icon = tab.icon;
-            const active = inspectorTab === tab.id;
+            const active = inspectorTab === tabId;
             return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setInspectorTab(tab.id)}
-                title={tab.label}
+              <div
+                key={tabId}
+                role="tab"
+                aria-selected={active}
+                onClick={() => setInspectorTab(tabId)}
+                onMouseDown={(e) => {
+                  if (e.button === 1) {
+                    e.preventDefault();
+                    closeInspectorTab(tabId);
+                  }
+                }}
+                title={`${tab.label} (middle-click to close)`}
                 className={cn(
-                  "relative overflow-hidden inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg text-[11.5px] font-medium whitespace-nowrap transition-all duration-150 cursor-pointer shrink-0 border",
+                  "group relative overflow-hidden inline-flex items-center gap-1.5 pl-2.5 pr-1 h-7 rounded-lg text-[11.5px] font-medium whitespace-nowrap transition-all duration-150 cursor-pointer shrink-0 border",
                   active
                     ? "bg-accent/14 text-accent border-accent/35 shadow-[0_0_12px_-4px_var(--zc-accent)]"
                     : "text-muted hover:text-ink hover:bg-raised/60 border-transparent",
@@ -482,18 +481,32 @@ function InspectorBody() {
                     {tab.badge}
                   </span>
                 )}
-              </button>
+                <button
+                  type="button"
+                  aria-label={`Close ${tab.label}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    closeInspectorTab(tabId);
+                  }}
+                  className={cn(
+                    "relative z-10 flex items-center justify-center h-4.5 w-4.5 rounded hover:bg-raised-hover text-faint hover:text-ink transition-opacity shrink-0 cursor-pointer",
+                    active
+                      ? "opacity-75 hover:opacity-100"
+                      : "opacity-0 group-hover:opacity-85 hover:!opacity-100",
+                  )}
+                >
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              </div>
             );
           })}
-        </div>
 
-        <div className="flex items-center gap-0.5 shrink-0 pl-1 border-l border-edge/50">
           <button
             type="button"
             onClick={() => setInspectorTab("launcher")}
-            title="Panel Launcher"
+            title="Open a panel tab (Terminal, Git & GitHub, Files, Context)"
             className={cn(
-              "flex items-center justify-center h-7 w-7 rounded-lg transition-colors duration-150 cursor-pointer border",
+              "flex items-center justify-center h-7 w-7 rounded-lg transition-colors duration-150 cursor-pointer shrink-0 border",
               inspectorTab === "launcher"
                 ? "bg-accent/14 text-accent border-accent/35"
                 : "text-muted hover:text-ink hover:bg-raised/60 border-transparent",
@@ -501,16 +514,17 @@ function InspectorBody() {
           >
             <Plus className="h-3.5 w-3.5" />
           </button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 shrink-0"
-            title="Close panel (Ctrl+J)"
-            onClick={() => setInspectorOpen(false)}
-          >
-            <X className="h-3.5 w-3.5" />
-          </Button>
         </div>
+
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7 shrink-0"
+          title="Close panel (Ctrl+J)"
+          onClick={() => setInspectorOpen(false)}
+        >
+          <X className="h-3.5 w-3.5" />
+        </Button>
       </div>
 
       {/* Row 2: Dedicated Open Code / Diff File Tabs Strip (only shown when files are open) */}
@@ -579,14 +593,6 @@ function InspectorBody() {
           />
         )}
 
-        {inspectorTab === "github" && (
-          <GitHubPanel
-            projectPath={projectPath}
-            onSendToChat={handleDispatchPromptToChat}
-            onOpenTerminal={() => setInspectorTab("terminal")}
-          />
-        )}
-
         {inspectorTab === "git" && (
           <GitPanel
             projectPath={projectPath}
@@ -595,6 +601,8 @@ function InspectorBody() {
               thread ? () => void syncThreadGitDiffs(thread.id) : undefined
             }
             onSelectChange={(change) => openFileInInspector(change.path)}
+            onSendToChat={handleDispatchPromptToChat}
+            onOpenTerminal={() => setInspectorTab("terminal")}
           />
         )}
 

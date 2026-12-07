@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Bookmark,
   Check,
+  ClipboardPaste,
   Copy,
   CornerDownLeft,
-  Folder,
   FileCode2,
+  Folder,
+  Play,
   Plus,
+  SlidersHorizontal,
   Sparkles,
   Square,
   Terminal as TerminalIcon,
@@ -15,9 +19,10 @@ import {
 import {
   AsciiMatrixSurface,
   AsciiSignalBar,
-  DecodeText,
 } from "../../components/ui/AsciiSignal";
 import { Kbd } from "../../components/ui/Kbd";
+import { useSettingsStore } from "../../core/store/useSettingsStore";
+import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
 import {
   isTauriRuntime,
@@ -48,36 +53,7 @@ interface TerminalSession {
   history: string[];
 }
 
-const QUICK_COMMANDS: ReadonlyArray<{ label: string; cmd: string }> = [
-  { label: "git status", cmd: "git status -sb" },
-  { label: "bun build", cmd: "bun run build" },
-  { label: "bun test", cmd: "bun test" },
-  { label: "cargo check", cmd: "cargo check --manifest-path src-tauri/Cargo.toml" },
-  { label: "gh pr list", cmd: "gh pr list" },
-];
-
-const BASE_COMMANDS = [
-  "cd ",
-  "ls",
-  "dir",
-  "pwd",
-  "clear",
-  "bun run dev",
-  "bun run build",
-  "bun test",
-  "bun install",
-  "git status -sb",
-  "git diff",
-  "git log --oneline -n 10",
-  "git branch -a",
-  "cargo check --manifest-path src-tauri/Cargo.toml",
-  "gh pr list",
-  "gh issue list",
-  "gh auth status",
-];
-
 function createSession(index: number, initialCwd: string): TerminalSession {
-  const shortDir = initialCwd.split(/[\\/]/).filter(Boolean).pop() ?? "workspace";
   return {
     id: `term-${Date.now()}-${index}`,
     title: `shell ${index}`,
@@ -87,15 +63,7 @@ function createSession(index: number, initialCwd: string): TerminalSession {
     lastExitCode: null,
     lastDurationMs: null,
     history: [],
-    lines: [
-      {
-        id: `sys-init-${index}`,
-        kind: "system",
-        text: isTauriRuntime()
-          ? `ZETACODE MATRIX SHELL // ${shortDir.toUpperCase()} — Tab completes paths & commands • Ctrl+C stop • Ctrl+L clear`
-          : `ZETACODE PREVIEW SHELL // ${shortDir.toUpperCase()} — Run in Tauri desktop for live native execution`,
-      },
-    ],
+    lines: [],
   };
 }
 
@@ -103,71 +71,6 @@ function shortenCwd(cwd: string): string {
   const parts = cwd.split(/[\\/]/).filter(Boolean);
   if (parts.length <= 2) return cwd || "~";
   return `…/${parts.slice(-2).join("/")}`;
-}
-
-/**
- * Classifies and highlights terminal output lines with Matrix-aware semantic colors.
- */
-function renderStyledTerminalLine(text: string, matrixFx: boolean) {
-  const lower = text.toLowerCase();
-  if (
-    lower.includes("error:") ||
-    lower.includes("error[") ||
-    lower.includes("failed") ||
-    lower.includes("fatal:") ||
-    lower.startsWith("err ")
-  ) {
-    return <span className="text-danger">{text}</span>;
-  }
-  if (
-    lower.includes("warning:") ||
-    lower.includes("warn ") ||
-    lower.includes("deprecated")
-  ) {
-    return <span className="text-warning">{text}</span>;
-  }
-  if (
-    lower.includes("✓") ||
-    lower.includes("(pass)") ||
-    lower.includes("finished ") ||
-    lower.includes("built in ") ||
-    lower.includes("ready in ") ||
-    lower.startsWith("ok")
-  ) {
-    return <span className="text-success">{text}</span>;
-  }
-
-  // Highlight URLs, flags (--flag), and file paths inline
-  const parts = text.split(/(https?:\/\/\S+|--[a-zA-Z0-9-]+|\b[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_./-]+\b)/g);
-  return (
-    <span className={matrixFx ? "text-ink/95" : "text-ink/90"}>
-      {parts.map((part, i) => {
-        if (!part) return null;
-        if (part.startsWith("http://") || part.startsWith("https://")) {
-          return (
-            <span key={i} className="text-accent underline decoration-accent/50">
-              {part}
-            </span>
-          );
-        }
-        if (part.startsWith("--")) {
-          return (
-            <span key={i} className="text-syn-kw">
-              {part}
-            </span>
-          );
-        }
-        if (part.includes("/") && !part.startsWith("http")) {
-          return (
-            <span key={i} className={matrixFx ? "text-accent/90" : "text-syn-fn"}>
-              {part}
-            </span>
-          );
-        }
-        return <span key={i}>{part}</span>;
-      })}
-    </span>
-  );
 }
 
 interface IntegratedTerminalProps {
@@ -181,22 +84,39 @@ export function IntegratedTerminal({
   onSendToChat,
   autoFocusTrigger,
 }: IntegratedTerminalProps) {
+  const terminalMatrixBackdrop = useSettingsStore((s) => s.terminalMatrixBackdrop);
+  const terminalMatrixPulse = useSettingsStore((s) => s.terminalMatrixPulse);
+  const terminalFontSize = useSettingsStore((s) => s.terminalFontSize);
+  const terminalFavorites = useSettingsStore((s) => s.terminalFavorites);
+  const addTerminalFavorite = useSettingsStore((s) => s.addTerminalFavorite);
+  const removeTerminalFavorite = useSettingsStore((s) => s.removeTerminalFavorite);
+  const openSettings = useZetaStore((s) => s.openSettings);
+
   const [sessions, setSessions] = useState<TerminalSession[]>(() => [
     createSession(1, projectPath),
   ]);
   const [activeId, setActiveId] = useState<string>(() => sessions[0]?.id ?? "");
   const [input, setInput] = useState("");
   const [historyIndex, setHistoryIndex] = useState<number>(-1);
-  const [matrixFx, setMatrixFx] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [typingGlow, setTypingGlow] = useState(false);
+  const [responsePulseKey, setResponsePulseKey] = useState(0);
 
-  // Real Tab-completion state
+  // Favorites & Clipboard Modal
+  const [snippetsOpen, setSnippetsOpen] = useState(false);
+  const [snippetsTab, setSnippetsTab] = useState<"favorites" | "recent">("favorites");
+  const [newFavLabel, setNewFavLabel] = useState("");
+  const [newFavCmd, setNewFavCmd] = useState("");
+
+  // Real shell Tab-completion state
   const [completions, setCompletions] = useState<TerminalCompletion[]>([]);
   const [completionIdx, setCompletionIdx] = useState(0);
-  const [completionBaseCmd, setCompletionBaseCmd] = useState<string | null>(null);
+  const [completionReplaceFrom, setCompletionReplaceFrom] = useState(0);
+  const [completionBaseInput, setCompletionBaseInput] = useState("");
 
   const outputEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const typingTimerRef = useRef<number | null>(null);
   const tabCounterRef = useRef(1);
   const lineCounterRef = useRef(1);
 
@@ -257,6 +177,7 @@ export function IntegratedTerminal({
 
     void onTerminalExit((payload) => {
       if (!active) return;
+      setResponsePulseKey((k) => k + 1);
       setSessions((prev) =>
         prev.map((s) =>
           s.id === payload.sessionId
@@ -285,20 +206,29 @@ export function IntegratedTerminal({
   const clearCompletions = useCallback(() => {
     setCompletions([]);
     setCompletionIdx(0);
-    setCompletionBaseCmd(null);
+    setCompletionReplaceFrom(0);
+    setCompletionBaseInput("");
   }, []);
 
   const applyCompletion = useCallback(
-    (baseCmd: string | null, item: TerminalCompletion) => {
-      if (baseCmd === null) {
-        setInput(item.value);
-      } else {
-        setInput(`${baseCmd}${item.value}`);
-      }
+    (base: string, replaceFrom: number, item: TerminalCompletion) => {
+      const next = `${base.slice(0, replaceFrom)}${item.value}`;
+      setInput(next);
       inputRef.current?.focus();
     },
     [],
   );
+
+  const triggerTypingPulse = () => {
+    if (!terminalMatrixPulse) return;
+    setTypingGlow(true);
+    if (typingTimerRef.current !== null) {
+      window.clearTimeout(typingTimerRef.current);
+    }
+    typingTimerRef.current = window.setTimeout(() => {
+      setTypingGlow(false);
+    }, 500);
+  };
 
   const executeCommand = useCallback(
     async (rawCmd: string) => {
@@ -308,6 +238,7 @@ export function IntegratedTerminal({
       if (!cmd) return;
 
       clearCompletions();
+      setSnippetsOpen(false);
 
       if (cmd === "clear" || cmd === "cls") {
         setSessions((prev) =>
@@ -351,6 +282,7 @@ export function IntegratedTerminal({
       setHistoryIndex(-1);
 
       if (!isTauriRuntime()) {
+        setResponsePulseKey((k) => k + 1);
         const fallbackText =
           cmd === "pwd"
             ? session.cwd
@@ -409,61 +341,31 @@ export function IntegratedTerminal({
   const handleTabComplete = useCallback(async () => {
     if (!activeSession) return;
 
-    // If cycling through existing suggestions
+    // Cycle through already-fetched completions on repeated Tab
     if (completions.length > 1) {
       const nextIdx = (completionIdx + 1) % completions.length;
       setCompletionIdx(nextIdx);
       const next = completions[nextIdx];
-      if (next) applyCompletion(completionBaseCmd, next);
-      return;
-    }
-
-    const raw = input;
-    const trimmedStart = raw.trimStart();
-    const spaceIdx = trimmedStart.indexOf(" ");
-
-    // Case 1: Completing command name (no space yet)
-    if (spaceIdx === -1) {
-      const q = trimmedStart.toLowerCase();
-      const pool = Array.from(new Set([...activeSession.history, ...BASE_COMMANDS]));
-      const matches = pool
-        .filter((c) => (q ? c.toLowerCase().startsWith(q) : true))
-        .slice(0, 12)
-        .map<TerminalCompletion>((c) => ({ value: c, label: c.trim(), isDir: false }));
-
-      if (matches.length === 1 && matches[0]) {
-        setInput(matches[0].value);
-        clearCompletions();
-      } else if (matches.length > 1 && matches[0]) {
-        setCompletionBaseCmd(null);
-        setCompletions(matches);
-        setCompletionIdx(0);
-        setInput(matches[0].value);
+      if (next) {
+        applyCompletion(completionBaseInput, completionReplaceFrom, next);
       }
       return;
     }
 
-    // Case 2: Completing filesystem path argument (e.g. `cd src`, `cd `, `cat README`, `ls `)
-    const cmdName = trimmedStart.slice(0, spaceIdx).toLowerCase();
-    const lastSpaceIdx = raw.lastIndexOf(" ");
-    const basePrefix = raw.slice(0, lastSpaceIdx + 1);
-    const argPrefix = raw.slice(lastSpaceIdx + 1).replace(/^["']/, "");
-    const dirsOnly = cmdName === "cd" || cmdName === "pushd" || cmdName === "rmdir";
-
     try {
-      const matches = await terminalCompleteNative(
-        activeSession.cwd,
-        argPrefix,
-        dirsOnly,
-      );
-      if (matches.length === 1 && matches[0]) {
-        setInput(`${basePrefix}${matches[0].value}`);
+      const res = await terminalCompleteNative(activeSession.cwd, input);
+      if (!res || res.items.length === 0) return;
+
+      if (res.items.length === 1 && res.items[0]) {
+        const suffix = res.items[0].kind === "command" ? " " : "";
+        setInput(`${input.slice(0, res.replaceFrom)}${res.items[0].value}${suffix}`);
         clearCompletions();
-      } else if (matches.length > 1 && matches[0]) {
-        setCompletionBaseCmd(basePrefix);
-        setCompletions(matches);
+      } else if (res.items[0]) {
+        setCompletionBaseInput(input);
+        setCompletionReplaceFrom(res.replaceFrom);
+        setCompletions(res.items);
         setCompletionIdx(0);
-        setInput(`${basePrefix}${matches[0].value}`);
+        applyCompletion(input, res.replaceFrom, res.items[0]);
       }
     } catch {
       // ignore completion errors
@@ -472,8 +374,9 @@ export function IntegratedTerminal({
     activeSession,
     applyCompletion,
     clearCompletions,
-    completionBaseCmd,
+    completionBaseInput,
     completionIdx,
+    completionReplaceFrom,
     completions,
     input,
   ]);
@@ -492,7 +395,7 @@ export function IntegratedTerminal({
                 {
                   id: `kill-${++lineCounterRef.current}`,
                   kind: "system",
-                  text: "^C Process terminated",
+                  text: "^C",
                 },
               ],
             }
@@ -538,6 +441,19 @@ export function IntegratedTerminal({
     }
   };
 
+  const handlePasteFromClipboard = async () => {
+    try {
+      const clip = (await navigator.clipboard.readText()).trim();
+      if (clip) {
+        setInput(clip);
+        setSnippetsOpen(false);
+        inputRef.current?.focus();
+      }
+    } catch {
+      // ignore clipboard read errors
+    }
+  };
+
   const handleAskAgentToFix = () => {
     if (!activeSession || !onSendToChat) return;
     const recentOutput = activeSession.lines
@@ -565,6 +481,7 @@ export function IntegratedTerminal({
 
     if (e.key === "Escape") {
       clearCompletions();
+      setSnippetsOpen(false);
       return;
     }
 
@@ -630,21 +547,21 @@ export function IntegratedTerminal({
 
   return (
     <div className="relative flex flex-col h-full min-h-0 bg-terminal rounded-xl border border-edge overflow-hidden">
-      {/* Full-Terminal Matrix Ambient Layer */}
-      {matrixFx && (
+      {/* Calm Matrix Ambient Backdrop (controlled via Settings -> Terminal / Shell) */}
+      {terminalMatrixBackdrop && (
         <AsciiMatrixSurface
           mode="continuous"
-          opacity={0.075}
+          opacity={0.07}
           className="pointer-events-none z-0"
         />
       )}
 
-      {/* Matrix Header & Shell Tabs */}
+      {/* Clean Shell Tab Header */}
       <div className="relative z-10 overflow-hidden border-b border-edge bg-shell/90 px-2.5 py-1.5 shrink-0">
-        {matrixFx && (
+        {terminalMatrixBackdrop && (
           <AsciiMatrixSurface
             mode="continuous"
-            opacity={0.16}
+            opacity={0.12}
             className="pointer-events-none"
           />
         )}
@@ -662,7 +579,7 @@ export function IntegratedTerminal({
                   className={cn(
                     "group flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono cursor-pointer transition-colors shrink-0 border",
                     isActive
-                      ? "bg-accent/15 text-accent border-accent/35"
+                      ? "bg-raised-hover text-ink border-edge-strong"
                       : "text-muted hover:text-ink hover:bg-raised/60 border-transparent",
                   )}
                 >
@@ -673,7 +590,7 @@ export function IntegratedTerminal({
                         ? "bg-accent animate-pulse"
                         : s.lastExitCode && s.lastExitCode !== 0
                           ? "bg-danger"
-                          : "bg-success",
+                          : "bg-success/80",
                     )}
                   />
                   <span className="truncate max-w-20">{s.title}</span>
@@ -708,17 +625,17 @@ export function IntegratedTerminal({
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
-              onClick={() => setMatrixFx((v) => !v)}
-              title="Toggle Matrix animated background & phosphor styling"
+              onClick={() => setSnippetsOpen((o) => !o)}
+              title="Favorite commands & clipboard"
               className={cn(
-                "flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-mono border transition-colors cursor-pointer",
-                matrixFx
+                "flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium border transition-colors cursor-pointer",
+                snippetsOpen
                   ? "bg-accent/15 text-accent border-accent/35"
-                  : "text-faint hover:text-ink border-transparent hover:bg-raised/60",
+                  : "text-muted hover:text-ink hover:bg-raised/60 border-transparent",
               )}
             >
-              <Sparkles className="w-3 h-3" />
-              <span>Matrix FX</span>
+              <Bookmark className="w-3 h-3" />
+              <span>Commands</span>
             </button>
             <button
               type="button"
@@ -748,29 +665,23 @@ export function IntegratedTerminal({
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
+            <button
+              type="button"
+              onClick={() => openSettings("terminal")}
+              title="Terminal / Shell settings"
+              className="p-1 rounded-md text-muted hover:text-ink hover:bg-raised/60 transition-colors cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Quick Command Chips */}
-      <div className="relative z-10 flex items-center gap-1.5 px-2.5 py-1.5 border-b border-edge/60 bg-shell/50 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden shrink-0">
-        {QUICK_COMMANDS.map((item) => (
-          <button
-            key={item.label}
-            type="button"
-            disabled={activeSession.running}
-            onClick={() => void executeCommand(item.cmd)}
-            className="px-2 py-0.5 rounded-md text-[10.5px] font-mono bg-raised/70 text-muted hover:text-accent hover:bg-accent/12 hover:border-accent/30 border border-edge/70 transition-colors whitespace-nowrap disabled:opacity-40 cursor-pointer"
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Terminal Output Stream */}
+      {/* Crisp Monochrome Terminal Output Stream */}
       <div
         onClick={() => inputRef.current?.focus()}
-        className="relative z-10 flex-1 min-h-0 overflow-y-auto px-3.5 py-3 font-mono text-[12px] leading-[1.6] select-text"
+        style={{ fontSize: `${terminalFontSize}px` }}
+        className="relative z-10 flex-1 min-h-0 overflow-y-auto px-3.5 py-3 font-mono leading-[1.6] select-text"
       >
         <div className="space-y-0.5">
           {activeSession.lines.map((line) => (
@@ -778,42 +689,39 @@ export function IntegratedTerminal({
               {line.kind === "command" ? (
                 <div className="flex items-center gap-2 pt-2.5 pb-1">
                   <span className="text-accent font-bold select-none">❯</span>
-                  <span className="px-1.5 py-0.5 rounded bg-accent/10 border border-accent/20 text-[10px] text-accent/90 shrink-0">
+                  <span className="text-[10.5px] text-faint shrink-0">
                     {shortenCwd(line.cwd ?? activeSession.cwd)}
                   </span>
                   <span className="text-ink font-medium">{line.text}</span>
                 </div>
               ) : line.kind === "stderr" ? (
-                <div className="text-danger">{line.text}</div>
+                <div className="text-danger/95">{line.text}</div>
               ) : line.kind === "system" ? (
-                <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-accent/8 border border-accent/20 text-[11px] text-accent/90 mb-1">
-                  <AsciiSignalBar width={22} height={8} tone="accent" />
-                  <DecodeText text={line.text} durationMs={420} />
-                </div>
+                <div className="text-faint">{line.text}</div>
               ) : (
-                <div>{renderStyledTerminalLine(line.text, matrixFx)}</div>
+                <div className="text-ink/90">{line.text}</div>
               )}
             </div>
           ))}
         </div>
 
-        {/* Running Indicator */}
+        {/* Running Matrix Signal */}
         {activeSession.running && (
-          <div className="mt-2 flex items-center gap-2 text-[11px] text-accent">
+          <div className="mt-2 flex items-center gap-2 text-[11px] text-muted">
             <AsciiSignalBar width={28} height={8} tone="accent" />
-            <span>executing…</span>
+            <span>running…</span>
           </div>
         )}
 
-        {/* Exit Status & Auto "Ask Agent to Fix" CTA */}
+        {/* Exit Status & Auto "Ask Agent to Fix" CTA on non-zero exit */}
         {!activeSession.running && activeSession.lastExitCode !== null && (
-          <div className="mt-2.5 pt-2 border-t border-edge/40 flex items-center justify-between gap-2 text-[10.5px]">
+          <div className="mt-2 pt-1.5 border-t border-edge/40 flex items-center justify-between gap-2 text-[10.5px]">
             <div className="flex items-center gap-2 text-faint">
               <span
                 className={cn(
-                  "px-1.5 py-0.5 rounded font-semibold",
+                  "px-1.5 py-0.5 rounded font-medium",
                   activeSession.lastExitCode === 0
-                    ? "bg-success-soft text-success"
+                    ? "bg-raised text-muted"
                     : "bg-danger-soft text-danger",
                 )}
               >
@@ -839,16 +747,201 @@ export function IntegratedTerminal({
         <div ref={outputEndRef} />
       </div>
 
-      {/* Interactive Tab-Completion Suggestion Strip */}
+      {/* Centered Favorite Commands & Clipboard Modal inside Sidepanel */}
+      {snippetsOpen && (
+        <div
+          onClick={() => setSnippetsOpen(false)}
+          className="absolute inset-0 z-30 bg-bg/65 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-xl border border-edge-strong bg-overlay shadow-2xl overflow-hidden flex flex-col max-h-[82%]"
+          >
+            <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b border-edge">
+              <div className="flex items-center gap-1 p-0.5 rounded-lg bg-raised border border-edge">
+                <button
+                  type="button"
+                  onClick={() => setSnippetsTab("favorites")}
+                  className={cn(
+                    "px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer",
+                    snippetsTab === "favorites"
+                      ? "bg-card text-ink"
+                      : "text-muted hover:text-ink",
+                  )}
+                >
+                  Favorites
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSnippetsTab("recent")}
+                  className={cn(
+                    "px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer",
+                    snippetsTab === "recent"
+                      ? "bg-card text-ink"
+                      : "text-muted hover:text-ink",
+                  )}
+                >
+                  Recent &amp; Clipboard
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSnippetsOpen(false)}
+                className="p-1 rounded-md text-muted hover:text-ink hover:bg-raised cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-1.5">
+              {snippetsTab === "favorites" ? (
+                <>
+                  {terminalFavorites.map((fav) => (
+                    <div
+                      key={fav.id}
+                      className="group flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-card/70 hover:bg-raised border border-edge/60 transition-colors"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInput(fav.command);
+                          setSnippetsOpen(false);
+                          inputRef.current?.focus();
+                        }}
+                        className="min-w-0 flex-1 text-left cursor-pointer"
+                        title="Insert into prompt"
+                      >
+                        <div className="text-xs font-medium text-ink truncate">
+                          {fav.label}
+                        </div>
+                        <div className="text-[11px] font-mono text-faint truncate">
+                          {fav.command}
+                        </div>
+                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => void executeCommand(fav.command)}
+                          title="Run now"
+                          className="p-1.5 rounded-md bg-accent/15 text-accent hover:bg-accent/25 transition-colors cursor-pointer"
+                        >
+                          <Play className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeTerminalFavorite(fav.id)}
+                          title="Remove favorite"
+                          className="p-1.5 rounded-md text-faint hover:text-danger hover:bg-danger-soft transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+
+                  {/* Add Favorite Form */}
+                  <div className="pt-2 mt-2 border-t border-edge space-y-1.5">
+                    <div className="text-[10.5px] font-medium text-faint uppercase tracking-wider px-0.5">
+                      Add Favorite
+                    </div>
+                    <input
+                      type="text"
+                      value={newFavLabel}
+                      onChange={(e) => setNewFavLabel(e.target.value)}
+                      placeholder="Label (e.g. Tauri Dev)"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-bg border border-edge text-xs text-ink placeholder:text-faint focus:outline-none focus:border-accent/50"
+                    />
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={newFavCmd}
+                        onChange={(e) => setNewFavCmd(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && newFavCmd.trim()) {
+                            addTerminalFavorite(newFavLabel, newFavCmd);
+                            setNewFavLabel("");
+                            setNewFavCmd("");
+                          }
+                        }}
+                        placeholder="Command (e.g. bun run tauri dev)"
+                        className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-bg border border-edge text-xs font-mono text-ink placeholder:text-faint focus:outline-none focus:border-accent/50"
+                      />
+                      <button
+                        type="button"
+                        disabled={!newFavCmd.trim()}
+                        onClick={() => {
+                          if (!newFavCmd.trim()) return;
+                          addTerminalFavorite(newFavLabel, newFavCmd);
+                          setNewFavLabel("");
+                          setNewFavCmd("");
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-accent/15 text-accent hover:bg-accent/25 disabled:opacity-40 text-xs font-medium cursor-pointer"
+                      >
+                        Add
+                      </button>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void handlePasteFromClipboard()}
+                    className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-raised hover:bg-raised-hover border border-edge text-xs text-ink font-medium transition-colors cursor-pointer"
+                  >
+                    <ClipboardPaste className="w-3.5 h-3.5 text-accent" />
+                    <span>Paste Command from Clipboard</span>
+                  </button>
+
+                  {activeSession.history.length === 0 ? (
+                    <div className="py-6 text-center text-xs text-faint">
+                      No recent commands in this shell yet.
+                    </div>
+                  ) : (
+                    activeSession.history.slice(0, 15).map((cmd, idx) => (
+                      <div
+                        key={`${cmd}-${idx}`}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-card/60 hover:bg-raised border border-edge/50"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setInput(cmd);
+                            setSnippetsOpen(false);
+                            inputRef.current?.focus();
+                          }}
+                          className="min-w-0 flex-1 text-left font-mono text-xs text-ink truncate cursor-pointer"
+                        >
+                          {cmd}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void executeCommand(cmd)}
+                          className="p-1 rounded-md text-accent hover:bg-accent/15 cursor-pointer"
+                          title="Run again"
+                        >
+                          <Play className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Interactive Real-Shell Tab-Completion Strip */}
       {completions.length > 0 && (
-        <div className="relative z-10 border-t border-accent/25 bg-card/95 px-2.5 py-1.5 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden shrink-0">
+        <div className="relative z-10 border-t border-edge-strong bg-overlay/95 px-2.5 py-1.5 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden shrink-0">
           <span className="text-[10px] font-mono text-faint shrink-0">Tab:</span>
           {completions.map((item, idx) => (
             <button
-              key={item.value}
+              key={`${item.kind}-${item.value}`}
               type="button"
               onClick={() => {
-                applyCompletion(completionBaseCmd, item);
+                applyCompletion(completionBaseInput, completionReplaceFrom, item);
                 clearCompletions();
               }}
               className={cn(
@@ -858,10 +951,12 @@ export function IntegratedTerminal({
                   : "bg-raised/60 text-muted hover:text-ink border-edge/60",
               )}
             >
-              {item.isDir ? (
+              {item.kind === "dir" ? (
                 <Folder className="w-3 h-3 text-accent shrink-0" />
-              ) : (
+              ) : item.kind === "file" ? (
                 <FileCode2 className="w-3 h-3 text-faint shrink-0" />
+              ) : (
+                <TerminalIcon className="w-3 h-3 text-muted shrink-0" />
               )}
               <span>{item.label}</span>
             </button>
@@ -869,13 +964,32 @@ export function IntegratedTerminal({
         </div>
       )}
 
-      {/* Interactive Command Prompt Bar */}
-      <div className="relative z-10 border-t border-edge bg-shell/90 px-3 py-2.5 shrink-0">
-        <div className="flex items-center gap-1.5 text-[10.5px] font-mono text-accent/80 mb-1.5 truncate">
-          <TerminalIcon className="w-3 h-3 text-accent shrink-0" />
+      {/* Reactive Matrix Prompt Bar */}
+      <div className="relative z-10 overflow-hidden border-t border-edge bg-shell/90 px-3 py-2.5 shrink-0">
+        {/* Subtle one-shot Matrix sweep when a command finishes responding */}
+        {terminalMatrixPulse && responsePulseKey > 0 && (
+          <AsciiMatrixSurface
+            key={`resp-pulse-${responsePulseKey}`}
+            mode="reveal"
+            revealDurationMs={650}
+            opacity={0.18}
+            className="pointer-events-none"
+          />
+        )}
+
+        <div className="relative z-10 flex items-center gap-1.5 text-[10.5px] font-mono text-muted mb-1.5 truncate">
+          <TerminalIcon className="w-3 h-3 text-faint shrink-0" />
           <span className="truncate">{activeSession.cwd}</span>
         </div>
-        <div className="flex items-center gap-2 rounded-lg bg-bg/70 border border-edge focus-within:border-accent/50 px-2.5 py-1.5 transition-colors">
+
+        <div
+          className={cn(
+            "relative z-10 flex items-center gap-2 rounded-lg bg-bg/75 border px-2.5 py-1.5 transition-all duration-200",
+            terminalMatrixPulse && (typingGlow || activeSession.running)
+              ? "border-accent/55 shadow-[0_0_16px_-6px_var(--zc-accent)]"
+              : "border-edge focus-within:border-accent/40",
+          )}
+        >
           <span className="font-mono text-xs text-accent font-bold select-none">❯</span>
           <input
             ref={inputRef}
@@ -884,13 +998,12 @@ export function IntegratedTerminal({
             onChange={(e) => {
               setInput(e.target.value);
               clearCompletions();
+              triggerTypingPulse();
             }}
             onKeyDown={handleKeyDown}
             disabled={activeSession.running}
             placeholder={
-              activeSession.running
-                ? "Running command… (Ctrl+C to stop)"
-                : "Type a command… (Tab completes paths & commands)"
+              activeSession.running ? "Running… (Ctrl+C to stop)" : "Type a command…"
             }
             className="flex-1 min-w-0 bg-transparent text-xs font-mono text-ink placeholder:text-faint focus:outline-none disabled:opacity-50"
           />
@@ -909,24 +1022,20 @@ export function IntegratedTerminal({
               type="button"
               onClick={() => void executeCommand(input)}
               disabled={!input.trim()}
-              className="flex items-center gap-1 px-2 py-1 rounded-md bg-accent/15 text-accent hover:bg-accent/25 disabled:opacity-35 text-[11px] font-mono transition-colors cursor-pointer"
+              className="flex items-center gap-1 px-2 py-1 rounded-md bg-raised hover:bg-raised-hover text-ink disabled:opacity-35 text-[11px] font-mono transition-colors cursor-pointer"
               title="Run command (Enter)"
             >
               <CornerDownLeft className="w-3 h-3" />
             </button>
           )}
         </div>
-        <div className="mt-1.5 flex items-center justify-between text-[10px] text-faint">
-          <span className="flex items-center gap-1">
-            <Kbd>↑↓</Kbd> history
-            <span className="mx-1">·</span>
-            <Kbd>Tab</Kbd> paths
-            <span className="mx-1">·</span>
-            <Kbd>Ctrl+L</Kbd> clear
-          </span>
-          <span className="font-mono text-accent/70">
-            {isTauriRuntime() ? "native shell" : "preview"}
-          </span>
+
+        <div className="relative z-10 mt-1.5 flex items-center gap-1 text-[10px] text-faint">
+          <Kbd>↑↓</Kbd> history
+          <span className="mx-1">·</span>
+          <Kbd>Tab</Kbd> complete
+          <span className="mx-1">·</span>
+          <Kbd>Ctrl+L</Kbd> clear
         </div>
       </div>
     </div>

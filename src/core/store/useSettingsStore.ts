@@ -9,6 +9,24 @@ export type ExternalEditor = "vscode" | "cursor" | "antigravity" | "zed";
 export type BackdropPreference = "world" | "neural" | "globe" | "topo" | "auto" | "off";
 export type BackendMode = "mock" | "daemon" | "t3";
 
+export interface TerminalFavoriteCommand {
+  id: string;
+  label: string;
+  command: string;
+}
+
+const DEFAULT_TERMINAL_FAVORITES: TerminalFavoriteCommand[] = [
+  { id: "fav-git-status", label: "Git status", command: "git status -sb" },
+  { id: "fav-bun-dev", label: "Dev server", command: "bun run dev" },
+  { id: "fav-bun-build", label: "Production build", command: "bun run build" },
+  { id: "fav-bun-test", label: "Run tests", command: "bun test" },
+  {
+    id: "fav-cargo-check",
+    label: "Rust check",
+    command: "cargo check --manifest-path src-tauri/Cargo.toml",
+  },
+];
+
 export interface McpServerConfig {
   id: string;
   name: string;
@@ -69,6 +87,10 @@ interface SettingsState {
   closeToTray: boolean;
   keepAwakeScreenOff: boolean;
   matrixEffects: boolean;
+  terminalMatrixBackdrop: boolean;
+  terminalMatrixPulse: boolean;
+  terminalFontSize: number;
+  terminalFavorites: TerminalFavoriteCommand[];
   mcpServers: McpServerConfig[];
 
   setTheme: (theme: ThemeMode) => void;
@@ -90,6 +112,11 @@ interface SettingsState {
   setCloseToTray: (enabled: boolean) => void;
   setKeepAwakeScreenOff: (enabled: boolean) => void;
   setMatrixEffects: (enabled: boolean) => void;
+  setTerminalMatrixBackdrop: (enabled: boolean) => void;
+  setTerminalMatrixPulse: (enabled: boolean) => void;
+  setTerminalFontSize: (size: number) => void;
+  addTerminalFavorite: (label: string, command: string) => void;
+  removeTerminalFavorite: (id: string) => void;
   addMcpServer: (input: Omit<McpServerConfig, "id">) => void;
   toggleMcpServer: (id: string) => void;
   removeMcpServer: (id: string) => void;
@@ -116,6 +143,10 @@ const DEFAULTS = {
   closeToTray: true,
   keepAwakeScreenOff: true,
   matrixEffects: true,
+  terminalMatrixBackdrop: true,
+  terminalMatrixPulse: true,
+  terminalFontSize: 12,
+  terminalFavorites: DEFAULT_TERMINAL_FAVORITES,
   mcpServers: DEFAULT_MCP_SERVERS,
 };
 
@@ -143,6 +174,27 @@ export const useSettingsStore = create<SettingsState>()(
       setCloseToTray: (closeToTray) => set({ closeToTray }),
       setKeepAwakeScreenOff: (keepAwakeScreenOff) => set({ keepAwakeScreenOff }),
       setMatrixEffects: (matrixEffects) => set({ matrixEffects }),
+      setTerminalMatrixBackdrop: (terminalMatrixBackdrop) =>
+        set({ terminalMatrixBackdrop }),
+      setTerminalMatrixPulse: (terminalMatrixPulse) => set({ terminalMatrixPulse }),
+      setTerminalFontSize: (terminalFontSize) => set({ terminalFontSize }),
+
+      addTerminalFavorite: (label, command) =>
+        set((s) => ({
+          terminalFavorites: [
+            ...s.terminalFavorites,
+            {
+              id: `fav-${Date.now()}`,
+              label: label.trim() || command.trim(),
+              command: command.trim(),
+            },
+          ],
+        })),
+
+      removeTerminalFavorite: (id) =>
+        set((s) => ({
+          terminalFavorites: s.terminalFavorites.filter((f) => f.id !== id),
+        })),
 
       addMcpServer: (input) =>
         set((s) => ({
