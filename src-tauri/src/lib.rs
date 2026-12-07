@@ -31,6 +31,16 @@ pub struct GitWorktreeInfo {
     pub is_main: bool,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DetectedProviderCli {
+    pub id: String,
+    pub installed: bool,
+    pub source: String, // "system" | "managed" | "none"
+    pub version: Option<String>,
+    pub executable_path: Option<String>,
+}
+
 fn detect_git_branch(dir: &Path) -> (String, bool) {
     let output = Command::new("git")
         .args(["rev-parse", "--abbrev-ref", "HEAD"])
@@ -387,6 +397,140 @@ async fn list_git_worktrees(repo_path: String) -> Result<Vec<GitWorktreeInfo>, S
     .map_err(|e| format!("Task join error: {e}"))?
 }
 
+fn find_executable_in_path(bins: &[&str]) -> Option<String> {
+    for bin in bins {
+        #[cfg(target_os = "windows")]
+        let out = Command::new("where.exe").arg(bin).output();
+        #[cfg(not(target_os = "windows"))]
+        let out = Command::new("which").arg(bin).output();
+
+        if let Ok(o) = out {
+            if o.status.success() {
+                if let Some(first) = String::from_utf8_lossy(&o.stdout)
+                    .lines()
+                    .map(str::trim)
+                    .find(|l| !l.is_empty())
+                {
+                    return Some(first.replace('\\', "/"));
+                }
+            }
+        }
+    }
+    None
+}
+
+fn read_cli_version(exe: &str) -> Option<String> {
+    #[cfg(target_os = "windows")]
+    let out = Command::new("cmd").args(["/C", exe, "--version"]).output();
+    #[cfg(not(target_os = "windows"))]
+    let out = Command::new(exe).arg("--version").output();
+
+    let o = out.ok()?;
+    let text = if o.status.success() {
+        String::from_utf8_lossy(&o.stdout).to_string()
+    } else {
+        String::from_utf8_lossy(&o.stderr).to_string()
+    };
+    text.lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .map(|s| s.chars().take(48).collect())
+}
+
+/// Scans the user's system PATH and ZetaCode's isolated managed runtimes folder
+/// to detect installed agent CLIs without blocking the UI thread.
+#[tauri::command]
+async fn detect_installed_providers() -> Result<Vec<DetectedProviderCli>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let home = std::env::var("USERPROFILE")
+            .or_else(|_| std::env::var("HOME"))
+            .unwrap_or_else(|_| ".".to_string());
+        let managed_root = PathBuf::from(home).join(".zetacode").join("runtimes");
+
+        let specs: [(&str, &[&str]); 5] = [
+            ("claude", &["claude"]),
+            ("codex", &["codex"]),
+            ("opencode", &["opencode"]),
+            ("antigravity", &["agy", "antigravity"]),
+            ("gemini", &["gemini"]),
+        ];
+
+        let mut results = Vec::with_capacity(specs.len());
+        for (id, bins) in specs {
+            if let Some(sys_path) = find_executable_in_path(bins) {
+                let version = read_cli_version(&sys_path);
+                results.push(DetectedProviderCli {
+                    id: id.to_string(),
+                    installed: true,
+                    source: "system".to_string(),
+                    version,
+                    executable_path: Some(sys_path),
+                });
+                continue;
+            }
+
+            let managed_dir = managed_root.join(id);
+            if managed_dir.exists() {
+                results.push(DetectedProviderCli {
+                    id: id.to_string(),
+                    installed: true,
+                    source: "managed".to_string(),
+                    version: Some("managed".to_string()),
+                    executable_path: Some(managed_dir.to_string_lossy().replace('\\', "/")),
+                });
+                continue;
+            }
+
+            results.push(DetectedProviderCli {
+                id: id.to_string(),
+                installed: false,
+                source: "none".to_string(),
+                version: None,
+                executable_path: None,
+            });
+        }
+
+        Ok(results)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// Creates an isolated profile directory (`~/.zetacode/profiles/<provider>/<profile>`)
+/// so multiple accounts of the same provider can run concurrently in separate threads.
+#[tauri::command]
+async fn create_provider_profile(provider_id: String, profile_id: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let safe_provider: String = provider_id
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+            .collect();
+        let safe_profile: String = profile_id
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+            .collect();
+        if safe_provider.is_empty() || safe_profile.is_empty() {
+            return Err("Invalid provider or profile identifier".to_string());
+        }
+
+        let home = std::env::var("USERPROFILE")
+            .or_else(|_| std::env::var("HOME"))
+            .unwrap_or_else(|_| ".".to_string());
+        let dir = PathBuf::from(home)
+            .join(".zetacode")
+            .join("profiles")
+            .join(safe_provider)
+            .join(safe_profile);
+
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| format!("Failed to create isolated profile directory: {e}"))?;
+
+        Ok(dir.to_string_lossy().replace('\\', "/"))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -406,7 +550,9 @@ pub fn run() {
             clone_github_repo,
             open_in_editor,
             get_git_diffs,
-            list_git_worktrees
+            list_git_worktrees,
+            detect_installed_providers,
+            create_provider_profile
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

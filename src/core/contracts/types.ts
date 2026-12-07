@@ -18,10 +18,24 @@ export type ThreadStatus =
 
 export type FileChangeKind = "created" | "modified" | "deleted";
 
+export type ModelTier = "flagship" | "reasoning" | "balanced" | "fast" | "free";
+
 export interface ModelOption {
   id: string;
   label: string;
   contextWindow: number;
+  tier?: ModelTier;
+  note?: string;
+}
+
+export interface ProviderAccount {
+  id: string;
+  providerId: ProviderId;
+  label: string;
+  email: string;
+  profileDir?: string;
+  envHint?: string;
+  isDefault?: boolean;
 }
 
 /**
@@ -176,6 +190,7 @@ export interface Thread {
   worktreePath?: string;
   activeProvider: ProviderId;
   activeModel: string;
+  activeAccountId?: string;
   reasoningLevel: string;
   accessMode: AccessMode;
   planMode: boolean;

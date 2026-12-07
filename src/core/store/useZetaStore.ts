@@ -99,6 +99,7 @@ interface ZetaState {
   interruptActiveThread: () => Promise<void>;
   respondToApproval: (threadId: string, requestId: string, optionId: string) => Promise<void>;
   switchThreadProvider: (threadId: string, providerId: ProviderId) => Promise<void>;
+  setThreadAccount: (threadId: string, accountId: string) => void;
   setThreadModel: (threadId: string, modelId: string) => void;
   setThreadReasoning: (threadId: string, level: string) => void;
   setThreadAccessMode: (threadId: string, mode: AccessMode) => void;
@@ -915,6 +916,13 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
 
     await state.adapter.switchProvider(threadId, providerId, toModel);
   },
+
+  setThreadAccount: (threadId, accountId) =>
+    set((s) => {
+      const t = s.threads[threadId];
+      if (!t) return s;
+      return { threads: { ...s.threads, [threadId]: { ...t, activeAccountId: accountId } } };
+    }),
 
   setThreadModel: (threadId, modelId) =>
     set((s) => {

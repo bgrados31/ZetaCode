@@ -8,8 +8,35 @@ export interface GitWorktreeInfo {
   isMain: boolean;
 }
 
+export interface DetectedProviderCli {
+  id: string;
+  installed: boolean;
+  source: "system" | "managed" | "none";
+  version: string | null;
+  executablePath: string | null;
+}
+
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+/**
+ * Scans system PATH and `~/.zetacode/runtimes` for installed agent CLIs via Rust.
+ */
+export async function detectInstalledProviders(): Promise<DetectedProviderCli[] | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<DetectedProviderCli[]>("detect_installed_providers");
+}
+
+/**
+ * Creates an isolated multi-account profile directory (`~/.zetacode/profiles/...`) via Rust.
+ */
+export async function createProviderProfileDir(
+  providerId: string,
+  profileId: string,
+): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<string>("create_provider_profile", { providerId, profileId });
 }
 
 /**

@@ -12,7 +12,6 @@ import {
   Search,
   Sliders,
   Smartphone,
-  Sparkles,
   Upload,
 } from "lucide-react";
 import { Badge, Button, Card, HoverGlideList, Input, Kbd } from "../../components/ui";
@@ -28,6 +27,7 @@ import {
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { BUILT_IN_THEMES, type BuiltInThemePreset } from "../../core/themes/presets";
 import { cn } from "../../lib/cn";
+import { ProvidersPanel } from "./ProvidersPanel";
 
 type SettingsSection =
   | "themes"
@@ -178,7 +178,6 @@ export function SettingsView() {
   const setAddProjectModalOpen = useZetaStore((s) => s.setAddProjectModalOpen);
   const createThread = useZetaStore((s) => s.createThread);
   const projects = useZetaStore((s) => s.projects);
-  const harnesses = useZetaStore((s) => s.harnesses);
   const showToast = useZetaStore((s) => s.showToast);
 
   const theme = useSettingsStore((s) => s.theme);
@@ -189,7 +188,6 @@ export function SettingsView() {
   const defaultEditor = useSettingsStore((s) => s.defaultEditor);
   const autoOpenDiffs = useSettingsStore((s) => s.autoOpenDiffs);
   const defaultWorktrees = useSettingsStore((s) => s.defaultWorktrees);
-  const handoffTokenBudget = useSettingsStore((s) => s.handoffTokenBudget);
   const t3IosPairingEnabled = useSettingsStore((s) => s.t3IosPairingEnabled);
   const tailscaleAddress = useSettingsStore((s) => s.tailscaleAddress);
   const backendMode = useSettingsStore((s) => s.backendMode);
@@ -207,7 +205,6 @@ export function SettingsView() {
   const setDefaultEditor = useSettingsStore((s) => s.setDefaultEditor);
   const setAutoOpenDiffs = useSettingsStore((s) => s.setAutoOpenDiffs);
   const setDefaultWorktrees = useSettingsStore((s) => s.setDefaultWorktrees);
-  const setHandoffTokenBudget = useSettingsStore((s) => s.setHandoffTokenBudget);
   const setT3IosPairingEnabled = useSettingsStore((s) => s.setT3IosPairingEnabled);
   const setTailscaleAddress = useSettingsStore((s) => s.setTailscaleAddress);
 
@@ -586,66 +583,8 @@ export function SettingsView() {
               </div>
             )}
 
-            {/* PROVIDERS & HANDOFF */}
-            {section === "providers" && (
-              <div className="space-y-5">
-                <div>
-                  <h1 className="text-xl font-semibold text-ink">Providers &amp; Handoff</h1>
-                  <p className="text-xs text-muted mt-1">
-                    Capability-driven agent harnesses and compact delta handoff budget.
-                  </p>
-                </div>
-
-                <Card className="p-4 space-y-2.5">
-                  {harnesses.map((h) => (
-                    <div
-                      key={h.id}
-                      className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-edge bg-shell/60"
-                    >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <Sparkles className="h-3.5 w-3.5 text-accent" />
-                          <span className="text-xs font-semibold text-ink">
-                            {h.displayName}
-                          </span>
-                          <Badge variant={h.connected ? "success" : "muted"}>
-                            {h.connected ? "Connected" : "Offline"}
-                          </Badge>
-                        </div>
-                        <div className="text-[11px] text-faint mt-0.5 font-mono">
-                          {h.defaultModel} · {h.models.length} models
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap gap-1">
-                        {h.supportsPlan && <Badge variant="muted">Plan</Badge>}
-                        {h.supportsSteering && <Badge variant="muted">Steering</Badge>}
-                        {h.supportsWorktrees && <Badge variant="muted">Worktrees</Badge>}
-                      </div>
-                    </div>
-                  ))}
-                </Card>
-
-                <Card className="p-4 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="text-xs font-semibold text-ink">
-                      Compact Handoff Token Budget
-                    </label>
-                    <span className="font-mono text-xs text-accent">
-                      {handoffTokenBudget.toLocaleString()} tokens
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={1200}
-                    max={4000}
-                    step={200}
-                    value={handoffTokenBudget}
-                    onChange={(e) => setHandoffTokenBudget(Number(e.target.value))}
-                    className="w-full accent-[var(--zc-accent)] cursor-pointer"
-                  />
-                </Card>
-              </div>
-            )}
+            {/* PROVIDERS & MULTI-ACCOUNT */}
+            {section === "providers" && <ProvidersPanel />}
 
             {/* WORKSPACE & EDITOR */}
             {section === "workspace" && (

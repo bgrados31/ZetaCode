@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { AsciiMatrixSurface } from "./components/ui";
 import { ThemeSync } from "./app/ThemeSync";
 import { Titlebar } from "./app/Titlebar";
@@ -6,11 +6,24 @@ import { useGlobalShortcuts } from "./app/useGlobalShortcuts";
 import { useZetaStore } from "./core/store/useZetaStore";
 import { ChatWorkspace } from "./features/chat/ChatWorkspace";
 import { CommandPalette } from "./features/command-palette/CommandPalette";
-import { ComponentGallery } from "./features/gallery/ComponentGallery";
 import { RightInspector } from "./features/inspector/RightInspector";
-import { AddProjectModal } from "./features/projects/AddProjectModal";
-import { SettingsView } from "./features/settings/SettingsView";
 import { Sidebar } from "./features/sidebar/Sidebar";
+
+const SettingsView = lazy(() =>
+  import("./features/settings/SettingsView").then((m) => ({
+    default: m.SettingsView,
+  })),
+);
+const ComponentGallery = lazy(() =>
+  import("./features/gallery/ComponentGallery").then((m) => ({
+    default: m.ComponentGallery,
+  })),
+);
+const AddProjectModal = lazy(() =>
+  import("./features/projects/AddProjectModal").then((m) => ({
+    default: m.AddProjectModal,
+  })),
+);
 
 export function App() {
   const init = useZetaStore((s) => s.init);
@@ -65,13 +78,23 @@ export function App() {
               <RightInspector />
             </>
           )}
-          {activeView === "settings" && <SettingsView />}
-          {activeView === "gallery" && <ComponentGallery />}
+          {activeView === "settings" && (
+            <Suspense fallback={null}>
+              <SettingsView />
+            </Suspense>
+          )}
+          {activeView === "gallery" && (
+            <Suspense fallback={null}>
+              <ComponentGallery />
+            </Suspense>
+          )}
         </main>
       </div>
 
       <CommandPalette />
-      <AddProjectModal />
+      <Suspense fallback={null}>
+        <AddProjectModal />
+      </Suspense>
 
       {/* Lightweight Matrix Toast */}
       {toastMessage && (
