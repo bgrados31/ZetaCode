@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { playSignalCue } from "../../lib/sound";
 import { getLocalGitDiffs } from "../../lib/tauri";
 import { defaultAdapter } from "../adapters/mock";
+import { ZetaDaemonAdapter } from "../adapters/daemon";
 import { T3ProtocolAdapter } from "../adapters/t3";
 import { buildCompactHandoff } from "../handoff/deltaBuilder";
 import type {
@@ -58,7 +59,11 @@ interface ZetaState {
 
   // Actions
   init: () => Promise<void>;
-  switchBackend: (mode: "mock" | "t3", baseUrl?: string, authToken?: string) => Promise<boolean>;
+  switchBackend: (
+    mode: "mock" | "daemon" | "t3",
+    baseUrl?: string,
+    authToken?: string,
+  ) => Promise<boolean>;
   setActiveView: (view: AppView) => void;
   selectThread: (threadId: string) => Promise<void>;
   closeTab: (threadId: string) => void;
@@ -195,7 +200,9 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
             baseUrl: baseUrl ?? "http://127.0.0.1:3773",
             authToken,
           })
-        : defaultAdapter;
+        : mode === "daemon"
+          ? new ZetaDaemonAdapter(baseUrl ?? "http://127.0.0.1:3774")
+          : defaultAdapter;
 
     try {
       const [harnesses, projects, threadList] = await Promise.all([
@@ -239,12 +246,14 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
       get().showToast(
         mode === "t3"
           ? `Connected to T3 Live Server (${baseUrl ?? "localhost:3773"})`
-          : "Switched to MockAdapter (Demo)",
+          : mode === "daemon"
+            ? `Connected to ZetaDaemon (${baseUrl ?? "localhost:3774"})`
+            : "Switched to MockAdapter (Demo)",
       );
       return true;
     } catch (err) {
       get().showToast(
-        `Could not connect to T3 Server: ${err instanceof Error ? err.message : String(err)}`,
+        `Could not connect to backend: ${err instanceof Error ? err.message : String(err)}`,
       );
       return false;
     }

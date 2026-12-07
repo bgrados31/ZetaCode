@@ -7,7 +7,7 @@ export type DensityMode = "comfortable" | "compact";
 export type FontSizeMode = "sm" | "md" | "lg";
 export type ExternalEditor = "vscode" | "cursor" | "antigravity" | "zed";
 export type BackdropPreference = "world" | "neural" | "globe" | "topo" | "auto";
-export type BackendMode = "mock" | "t3";
+export type BackendMode = "mock" | "daemon" | "t3";
 
 interface SettingsState {
   theme: ThemeMode;

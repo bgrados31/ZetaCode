@@ -663,8 +663,18 @@ export function SettingsView() {
                       Live T3 Protocol v2 server connection &amp; native T3 iOS companion pairing over Tailscale.
                     </p>
                   </div>
-                  <Badge variant={adapterId === "t3-live" ? "success" : "muted"}>
-                    {adapterId === "t3-live" ? "T3 Live Connected" : "Mock Mode"}
+                  <Badge
+                    variant={
+                      adapterId === "t3-live" || adapterId === "zeta-daemon"
+                        ? "success"
+                        : "muted"
+                    }
+                  >
+                    {adapterId === "t3-live"
+                      ? "T3 Live Connected"
+                      : adapterId === "zeta-daemon"
+                        ? "ZetaDaemon Active"
+                        : "Mock Mode"}
                   </Badge>
                 </div>
 
@@ -673,7 +683,7 @@ export function SettingsView() {
                     <label className="text-xs font-medium text-muted">
                       Active Backend Adapter
                     </label>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <Button
                         variant={backendMode === "mock" ? "primary" : "secondary"}
                         size="sm"
@@ -682,7 +692,17 @@ export function SettingsView() {
                           await switchBackend("mock");
                         }}
                       >
-                        MockAdapter (Demo)
+                        Mock (Demo)
+                      </Button>
+                      <Button
+                        variant={backendMode === "daemon" ? "primary" : "secondary"}
+                        size="sm"
+                        onClick={async () => {
+                          const ok = await switchBackend("daemon", "http://127.0.0.1:3774");
+                          if (ok) setBackendMode("daemon");
+                        }}
+                      >
+                        ZetaDaemon (Local)
                       </Button>
                       <Button
                         variant={backendMode === "t3" ? "primary" : "secondary"}
@@ -692,7 +712,7 @@ export function SettingsView() {
                           if (ok) setBackendMode("t3");
                         }}
                       >
-                        T3 Live Server (v2)
+                        T3 Server (iOS)
                       </Button>
                     </div>
                   </div>
