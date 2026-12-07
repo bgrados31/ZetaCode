@@ -15,7 +15,7 @@ import {
   SmartphoneIcon as Smartphone,
   UploadMinimalisticIcon as Upload,
   WidgetIcon as Blocks,
-} from "@solar-icons/react/Linear";
+} from "@solar-icons/react/linear";
 import {
   ExternalLink,
   Play,

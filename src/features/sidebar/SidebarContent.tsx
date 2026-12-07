@@ -11,7 +11,7 @@ import {
   PinIcon as Pin,
   SettingsMinimalisticIcon as Settings,
   TrashBinMinimalisticIcon as Trash2,
-} from "@solar-icons/react/Linear";
+} from "@solar-icons/react/linear";
 import {
   ArchiveRestore,
   ExternalLink,

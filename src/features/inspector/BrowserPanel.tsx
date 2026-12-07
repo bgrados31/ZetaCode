@@ -6,7 +6,7 @@ import {
   GlobalIcon,
   MonitorIcon,
   RefreshIcon,
-} from "@solar-icons/react/Linear";
+} from "@solar-icons/react/linear";
 import { ExternalLink, Smartphone, Tablet } from "lucide-react";
 import { cn } from "../../lib/cn";
 import {

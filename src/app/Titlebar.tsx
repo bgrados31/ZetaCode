@@ -13,7 +13,7 @@ import {
   SettingsMinimalisticIcon as Settings,
   SidebarMinimalisticIcon as PanelLeft,
   SidebarMinimalisticIcon as PanelRight,
-} from "@solar-icons/react/Linear";
+} from "@solar-icons/react/linear";
 import {
   AlertCircle,
   Gauge,

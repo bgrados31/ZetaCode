@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChatRoundLineIcon } from "@solar-icons/react/Linear";
+import { ChatRoundLineIcon } from "@solar-icons/react/linear";
 import {
   ArrowUpRight,
   CornerDownLeft,

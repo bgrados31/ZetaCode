@@ -4,7 +4,7 @@ import {
   CheckCircleIcon as CheckCircle2,
   RefreshIcon as RefreshCw,
   UploadMinimalisticIcon as Upload,
-} from "@solar-icons/react/Linear";
+} from "@solar-icons/react/linear";
 import {
   AlertCircle,
   ArrowDown,

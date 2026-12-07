@@ -21,7 +21,7 @@ import {
   MonitorIcon,
   ProgrammingIcon,
   RefreshIcon,
-} from "@solar-icons/react/Linear";
+} from "@solar-icons/react/linear";
 import {
   Check,
   Copy,

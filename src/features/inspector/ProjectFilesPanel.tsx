@@ -5,7 +5,7 @@ import {
   EyeIcon,
   RefreshIcon,
   SidebarMinimalisticIcon,
-} from "@solar-icons/react/Linear";
+} from "@solar-icons/react/linear";
 import {
   AtSign,
   Check,

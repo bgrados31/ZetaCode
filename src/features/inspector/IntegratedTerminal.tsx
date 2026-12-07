@@ -7,7 +7,7 @@ import {
   ProgrammingIcon as TerminalIcon,
   TrashBinMinimalisticIcon as Trash2,
   Tuning2Icon as SlidersHorizontal,
-} from "@solar-icons/react/Linear";
+} from "@solar-icons/react/linear";
 import {
   Check,
   ClipboardPaste,
