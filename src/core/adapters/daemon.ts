@@ -11,6 +11,8 @@ import type {
   Thread,
   ThreadStatus,
 } from "../contracts/types";
+import { useProvidersStore } from "../store/useProvidersStore";
+import { useSettingsStore } from "../store/useSettingsStore";
 import { defaultAdapter } from "./mock";
 
 function normalizeBase(raw: string): string {
@@ -169,11 +171,25 @@ export class ZetaDaemonAdapter implements AgentBackendAdapter {
     input: SendMessageInput,
   ): Promise<{ userMessage: Message; assistantMessage: Message }> {
     this.ensureSocket();
+    const enabledMcp = useSettingsStore
+      .getState()
+      .mcpServers.filter((m) => m.enabled)
+      .map((m) => ({ name: m.name, transport: m.transport, target: m.target }));
+    const providerState = useProvidersStore.getState();
+    const runtime = providerState.runtimes[input.provider];
+    const accounts = providerState.accountsByProvider[input.provider] ?? [];
+    const activeAcc = accounts.find((a) => a.isDefault) ?? accounts[0];
+
     return this.http<{ userMessage: Message; assistantMessage: Message }>(
       `/api/zeta/threads/${encodeURIComponent(input.threadId)}/messages`,
       {
         method: "POST",
-        body: JSON.stringify(input),
+        body: JSON.stringify({
+          ...input,
+          mcpServers: enabledMcp,
+          onlyZetaMcp: runtime?.onlyZetaMcp ?? true,
+          profileDir: activeAcc?.profileDir,
+        }),
       },
     );
   }
@@ -184,8 +200,15 @@ export class ZetaDaemonAdapter implements AgentBackendAdapter {
     });
   }
 
-  async respondToApproval(): Promise<void> {
-    // Handled via future approval endpoint
+  async respondToApproval(
+    threadId: string,
+    requestId: string,
+    optionId: string,
+  ): Promise<void> {
+    await this.http(`/api/zeta/threads/${encodeURIComponent(threadId)}/approval`, {
+      method: "POST",
+      body: JSON.stringify({ requestId, optionId }),
+    });
   }
 
   async switchProvider(

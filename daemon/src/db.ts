@@ -102,7 +102,16 @@ export class ZetaDatabase {
       CREATE TABLE IF NOT EXISTS compact_states (
         thread_id TEXT PRIMARY KEY,
         state_json TEXT NOT NULL,
+        pending_packet TEXT,
         updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS provider_sessions (
+        thread_id TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (thread_id, provider)
       );
 
       CREATE INDEX IF NOT EXISTS idx_journal_thread_seq
@@ -110,6 +119,12 @@ export class ZetaDatabase {
       CREATE INDEX IF NOT EXISTS idx_messages_thread
         ON messages(thread_id, created_at);
     `);
+    // Safe migration for existing DBs created before `pending_packet` column existed
+    try {
+      this.db.run(`ALTER TABLE compact_states ADD COLUMN pending_packet TEXT`);
+    } catch {
+      // Column already exists
+    }
   }
 
   listProjects(): DaemonProject[] {
@@ -308,6 +323,49 @@ export class ZetaDatabase {
       payloadJson: String(r.payload_json),
       createdAt: String(r.created_at),
     }));
+  }
+
+  getProviderSession(threadId: string, provider: string): string | null {
+    const row = this.db
+      .query(`SELECT session_id FROM provider_sessions WHERE thread_id = ? AND provider = ?`)
+      .get(threadId, provider) as { session_id?: string } | null;
+    return row?.session_id ?? null;
+  }
+
+  saveProviderSession(threadId: string, provider: string, sessionId: string): void {
+    this.db.run(
+      `INSERT INTO provider_sessions (thread_id, provider, session_id, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(thread_id, provider) DO UPDATE SET
+         session_id = excluded.session_id,
+         updated_at = excluded.updated_at`,
+      [threadId, provider, sessionId, new Date().toISOString()],
+    );
+  }
+
+  saveCompactHandoff(threadId: string, state: unknown, pendingPacket: string): void {
+    this.db.run(
+      `INSERT INTO compact_states (thread_id, state_json, pending_packet, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(thread_id) DO UPDATE SET
+         state_json = excluded.state_json,
+         pending_packet = excluded.pending_packet,
+         updated_at = excluded.updated_at`,
+      [threadId, JSON.stringify(state), pendingPacket, new Date().toISOString()],
+    );
+  }
+
+  consumePendingHandoffPacket(threadId: string): string | null {
+    const row = this.db
+      .query(`SELECT pending_packet FROM compact_states WHERE thread_id = ?`)
+      .get(threadId) as { pending_packet?: string | null } | null;
+    const packet = row?.pending_packet ?? null;
+    if (packet) {
+      this.db.run(`UPDATE compact_states SET pending_packet = NULL WHERE thread_id = ?`, [
+        threadId,
+      ]);
+    }
+    return packet;
   }
 
   close(): void {

@@ -176,3 +176,11 @@ export async function importLocalMcpConfigs(): Promise<ImportedMcpServer[] | nul
   if (!isTauriRuntime()) return null;
   return invoke<ImportedMcpServer[]>("import_local_mcp_configs");
 }
+
+/**
+ * Prevents the laptop from sleeping while allowing the screen to turn off (`ES_SYSTEM_REQUIRED`).
+ */
+export async function setKeepAwakeNative(enabled: boolean): Promise<boolean> {
+  if (!isTauriRuntime()) return enabled;
+  return invoke<boolean>("set_keep_awake", { enabled });
+}

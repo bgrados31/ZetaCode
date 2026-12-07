@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { playSignalCue } from "../../lib/sound";
-import { getLocalGitDiffs } from "../../lib/tauri";
+import { createLocalGitWorktree, getLocalGitDiffs } from "../../lib/tauri";
+import { useSettingsStore } from "./useSettingsStore";
 import { defaultAdapter } from "../adapters/mock";
 import { ZetaDaemonAdapter } from "../adapters/daemon";
 import { T3ProtocolAdapter } from "../adapters/t3";
@@ -382,12 +383,37 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
     }
 
     const defaultHarness = state.harnesses[0];
+    const useWorktrees = useSettingsStore.getState().defaultWorktrees;
+    const projectObj = state.projects.find((p) => p.id === targetProject);
+
     const created = await state.adapter.createThread({
       projectId: targetProject,
       provider: defaultHarness?.id ?? "claude-code",
       model: defaultHarness?.defaultModel ?? "claude-sonnet-4.6",
-      useWorktree: true,
+      useWorktree: useWorktrees,
     });
+
+    // If running in Tauri with isolated Git worktrees enabled on a real local repo, create a real worktree
+    if (useWorktrees && projectObj?.hasWorktrees && projectObj.path && !projectObj.path.startsWith("~")) {
+      const branchSlug = `zeta/${created.id.slice(-6)}`;
+      void createLocalGitWorktree(projectObj.path, branchSlug)
+        .then((wt) => {
+          if (!wt) return;
+          set((s) => {
+            const cur = s.threads[created.id];
+            if (!cur) return s;
+            return {
+              threads: {
+                ...s.threads,
+                [created.id]: { ...cur, branch: wt.branch, worktreePath: wt.path },
+              },
+            };
+          });
+        })
+        .catch(() => {
+          // Non-fatal: thread falls back to project main working tree
+        });
+    }
 
     set((s) => ({
       threads: { ...s.threads, [created.id]: created },

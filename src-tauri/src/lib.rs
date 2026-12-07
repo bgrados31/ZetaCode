@@ -14,6 +14,66 @@ use std::os::windows::process::CommandExt;
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+#[cfg(target_os = "windows")]
+const ES_CONTINUOUS: u32 = 0x8000_0000;
+#[cfg(target_os = "windows")]
+const ES_SYSTEM_REQUIRED: u32 = 0x0000_0001;
+
+#[cfg(target_os = "windows")]
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn SetThreadExecutionState(es_flags: u32) -> u32;
+}
+
+static KEEP_AWAKE_ENABLED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(true);
+
+fn start_keep_awake_thread() {
+    std::thread::spawn(|| {
+        let mut last_state: Option<bool> = None;
+        loop {
+            let enabled = KEEP_AWAKE_ENABLED.load(std::sync::atomic::Ordering::Relaxed);
+            #[cfg(target_os = "windows")]
+            {
+                // Apply on change and periodically refresh ES_SYSTEM_REQUIRED (never ES_DISPLAY_REQUIRED,
+                // so the laptop screen turns off normally while CPU/Wi-Fi/agents stay alive).
+                if last_state != Some(enabled) || enabled {
+                    unsafe {
+                        let flags = if enabled {
+                            ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+                        } else {
+                            ES_CONTINUOUS
+                        };
+                        SetThreadExecutionState(flags);
+                    }
+                    last_state = Some(enabled);
+                }
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                let _ = (enabled, &mut last_state);
+            }
+            std::thread::sleep(Duration::from_secs(25));
+        }
+    });
+}
+
+/// Prevents Windows from entering Sleep/Standby while still letting the laptop display turn off.
+#[tauri::command]
+fn set_keep_awake(enabled: bool) -> bool {
+    KEEP_AWAKE_ENABLED.store(enabled, std::sync::atomic::Ordering::Relaxed);
+    #[cfg(target_os = "windows")]
+    unsafe {
+        let flags = if enabled {
+            ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+        } else {
+            ES_CONTINUOUS
+        };
+        SetThreadExecutionState(flags);
+    }
+    enabled
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalProjectInfo {
@@ -722,6 +782,27 @@ fn spawn_detached_daemon(port: u16) -> Result<bool, String> {
         return Ok(false);
     }
 
+    // Prefer a standalone bundled `zeta-daemon.exe` when installed, falling back to `bun run` in dev.
+    if let Ok(exe_path) = std::env::current_exe() {
+        if let Some(exe_dir) = exe_path.parent() {
+            let bundled = [
+                exe_dir.join("zeta-daemon.exe"),
+                exe_dir.join("bin").join("zeta-daemon.exe"),
+            ]
+            .into_iter()
+            .find(|p| p.exists());
+            if let Some(bin) = bundled {
+                let mut cmd = Command::new(bin);
+                cmd.env("ZETA_PORT", port.to_string());
+                #[cfg(target_os = "windows")]
+                cmd.creation_flags(CREATE_NO_WINDOW);
+                cmd.spawn()
+                    .map_err(|e| format!("Failed to launch bundled ZetaDaemon: {e}"))?;
+                return Ok(true);
+            }
+        }
+    }
+
     // Locate daemon/src/index.ts relative to current working dir or exe parent
     let mut candidates = Vec::new();
     if let Ok(cwd) = std::env::current_dir() {
@@ -1135,6 +1216,8 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            // Keep laptop CPU & network awake while allowing the display to turn off
+            start_keep_awake_thread();
             // Best-effort silent background start of detached ZetaDaemon
             let _ = spawn_detached_daemon(3774);
 
@@ -1220,7 +1303,8 @@ pub fn run() {
             quit_app,
             open_data_folder,
             test_mcp_server,
-            import_local_mcp_configs
+            import_local_mcp_configs,
+            set_keep_awake
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

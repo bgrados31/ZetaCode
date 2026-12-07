@@ -44,7 +44,7 @@ import {
 import { useZetaStore, type SettingsSectionId } from "../../core/store/useZetaStore";
 import { BUILT_IN_THEMES, type BuiltInThemePreset } from "../../core/themes/presets";
 import { cn } from "../../lib/cn";
-import { ensureLocalDaemon, openZetaDataFolder } from "../../lib/tauri";
+import { ensureLocalDaemon, openZetaDataFolder, setKeepAwakeNative } from "../../lib/tauri";
 import { McpServersPanel } from "./McpServersPanel";
 import { ProvidersPanel } from "./ProvidersPanel";
 
@@ -210,6 +210,7 @@ export function SettingsView() {
   const t3AuthToken = useSettingsStore((s) => s.t3AuthToken);
   const soundEffects = useSettingsStore((s) => s.soundEffects);
   const closeToTray = useSettingsStore((s) => s.closeToTray);
+  const keepAwakeScreenOff = useSettingsStore((s) => s.keepAwakeScreenOff);
   const backdropPreference = useSettingsStore((s) => s.backdropPreference);
 
   const setTheme = useSettingsStore((s) => s.setTheme);
@@ -217,6 +218,7 @@ export function SettingsView() {
   const setT3AuthToken = useSettingsStore((s) => s.setT3AuthToken);
   const setSoundEffects = useSettingsStore((s) => s.setSoundEffects);
   const setCloseToTray = useSettingsStore((s) => s.setCloseToTray);
+  const setKeepAwakeScreenOff = useSettingsStore((s) => s.setKeepAwakeScreenOff);
   const setBackdropPreference = useSettingsStore((s) => s.setBackdropPreference);
   const resetSettings = useSettingsStore((s) => s.resetSettings);
   const setThemePresetId = useSettingsStore((s) => s.setThemePresetId);
@@ -700,6 +702,30 @@ export function SettingsView() {
                       <Play className="h-3 w-3 text-accent" />
                       <span>Ensure running</span>
                     </Button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 py-3.5">
+                    <div>
+                      <div className="text-xs font-medium text-ink">
+                        Keep PC awake while screen is off
+                      </div>
+                      <div className="text-[11px] text-faint mt-0.5">
+                        Lets your laptop display turn off while keeping CPU, Wi-Fi, remote access, and running agents alive.
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={keepAwakeScreenOff}
+                      onChange={(next) => {
+                        setKeepAwakeScreenOff(next);
+                        void setKeepAwakeNative(next);
+                        showToast(
+                          next
+                            ? "PC will stay awake even when the screen turns off"
+                            : "Normal OS sleep behavior restored",
+                        );
+                      }}
+                      ariaLabel="Keep PC awake while screen is off"
+                    />
                   </div>
 
                   <div className="flex items-center justify-between gap-3 py-3.5">

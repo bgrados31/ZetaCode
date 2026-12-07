@@ -1,6 +1,6 @@
 import type { ServerWebSocket } from "bun";
 import { ZetaDatabase, type DaemonThread } from "./db";
-import { CliRunnerManager } from "./drivers/cliRunner";
+import { CliRunnerManager, type DaemonMcpServer } from "./drivers/cliRunner";
 
 const PORT = Number(process.env.ZETA_PORT || 3774);
 const HOST = process.env.ZETA_HOST || "127.0.0.1";
@@ -8,6 +8,12 @@ const HOST = process.env.ZETA_HOST || "127.0.0.1";
 const db = new ZetaDatabase();
 const runner = new CliRunnerManager();
 const sockets = new Set<ServerWebSocket<{ afterSeq: number }>>();
+
+/** Pending blocking user-question / approval gates keyed by `requestId`. */
+const pendingApprovals = new Map<
+  string,
+  { threadId: string; resolve: (choice: { optionId: string }) => void }
+>();
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -32,6 +38,48 @@ function broadcastEvent(threadId: string, event: Record<string, unknown>): void 
       sockets.delete(ws);
     }
   }
+}
+
+function buildDaemonHandoffPacket(threadId: string, toProvider: string): {
+  mode: "compact" | "delta";
+  tokensSent: number;
+  packet: string;
+  state: Record<string, unknown>;
+} {
+  const existingSession = db.getProviderSession(threadId, toProvider);
+  const mode: "compact" | "delta" = existingSession ? "delta" : "compact";
+  const msgs = db.getThreadMessages(threadId);
+  const recent = msgs.slice(-6).map((m) => {
+    const text = (m.blocks as Array<Record<string, unknown>>)
+      .filter((b) => b.type === "text" && typeof b.content === "string")
+      .map((b) => String(b.content).slice(0, 320))
+      .join(" ");
+    return `- [${m.role}${m.provider ? `/${m.provider}` : ""}]: ${text}`;
+  });
+
+  const packet = [
+    mode === "delta"
+      ? `[ZetaCode Delta Resume → ${toProvider}] Recent turns since your last run:`
+      : `[ZetaCode Compact Handoff → ${toProvider}] Continue seamlessly from this thread summary:`,
+    ...recent,
+  ].join("\n");
+
+  const tokensSent = Math.max(80, Math.round(packet.length / 4));
+  const state = {
+    goal: msgs[0]
+      ? String(
+          ((msgs[0].blocks as Array<Record<string, unknown>>)[0]?.content as string) ??
+            "Continue thread",
+        ).slice(0, 120)
+      : "Continue thread",
+    decisions: recent.slice(-3),
+    touchedFiles: [],
+    nextStep: "Respond to the user's next prompt.",
+    estimatedTokens: tokensSent,
+    updatedAt: new Date().toISOString(),
+  };
+
+  return { mode, tokensSent, packet, state };
 }
 
 const server = Bun.serve<{ afterSeq: number }>({
@@ -62,7 +110,7 @@ const server = Bun.serve<{ afterSeq: number }>({
       return json({
         ok: true,
         service: "ZetaDaemon",
-        version: "0.1.0",
+        version: "0.2.0",
         orchestrationProtocolVersion: 2,
         port: PORT,
       });
@@ -111,6 +159,56 @@ const server = Bun.serve<{ afterSeq: number }>({
       return json({ thread }, 201);
     }
 
+    // Blocking interactive question bridge called by `zeta_ask_user` MCP tool
+    const questionMatch = url.pathname.match(/^\/api\/threads\/([^/]+)\/question$/);
+    if (questionMatch && req.method === "POST") {
+      const threadId = decodeURIComponent(questionMatch[1]);
+      const body = (await req.json()) as Record<string, unknown>;
+      const requestId = `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const rawOptions = Array.isArray(body.options) ? body.options.map(String) : ["Continue"];
+      const options = rawOptions.map((label, i) => ({
+        id: label,
+        label,
+        variant: i === 0 ? "primary" : "secondary",
+      }));
+
+      db.updateThreadStatus(threadId, "awaiting_input");
+      broadcastEvent(threadId, {
+        type: "approval_requested",
+        threadId,
+        approval: {
+          requestId,
+          kind: "question",
+          title: String(body.title || "Agent Question"),
+          description: String(body.description || ""),
+          status: "pending",
+          allowCustomInput: true,
+          options,
+        },
+      });
+
+      const choice = await new Promise<{ optionId: string }>((resolve) => {
+        pendingApprovals.set(requestId, { threadId, resolve });
+      });
+      return json({ selected: choice.optionId });
+    }
+
+    // Resolve pending approval / question from UI
+    const approvalMatch = url.pathname.match(/^\/api\/zeta\/threads\/([^/]+)\/approval$/);
+    if (approvalMatch && req.method === "POST") {
+      const threadId = decodeURIComponent(approvalMatch[1]);
+      const body = (await req.json()) as Record<string, unknown>;
+      const requestId = String(body.requestId || "");
+      const optionId = String(body.optionId || "");
+      const pending = pendingApprovals.get(requestId);
+      if (pending) {
+        pendingApprovals.delete(requestId);
+        pending.resolve({ optionId });
+      }
+      db.updateThreadStatus(threadId, "working");
+      return json({ ok: true, resolved: Boolean(pending) });
+    }
+
     // Thread messages
     const msgMatch = url.pathname.match(/^\/api\/zeta\/threads\/([^/]+)\/messages$/);
     if (msgMatch) {
@@ -124,6 +222,11 @@ const server = Bun.serve<{ afterSeq: number }>({
         const provider = String(body.provider || "claude-code");
         const model = String(body.model || "claude-sonnet-4.6");
         const profileDir = typeof body.profileDir === "string" ? body.profileDir : undefined;
+        const planMode = Boolean(body.planMode);
+        const onlyZetaMcp = Boolean(body.onlyZetaMcp);
+        const mcpServers = Array.isArray(body.mcpServers)
+          ? (body.mcpServers as DaemonMcpServer[])
+          : [];
 
         const now = new Date().toISOString();
         const userMessage = {
@@ -152,8 +255,13 @@ const server = Bun.serve<{ afterSeq: number }>({
         const project = projects.find((p) => p.id === thread?.projectId);
         const cwd = thread?.worktreePath || project?.path || process.cwd();
 
-        const blockId = `blk_${Date.now()}_txt`;
-        let accumulated = "";
+        const resumeSessionId = db.getProviderSession(threadId, provider);
+        const pendingHandoffPacket = db.consumePendingHandoffPacket(threadId);
+
+        const textBlockId = `blk_${Date.now()}_txt`;
+        const reasoningBlockId = `blk_${Date.now()}_rsn`;
+        let accumulatedText = "";
+        let accumulatedReasoning = "";
 
         runner.start({
           threadId,
@@ -162,34 +270,120 @@ const server = Bun.serve<{ afterSeq: number }>({
           model,
           prompt: content,
           cwd,
+          daemonPort: PORT,
           profileDir,
-          onToolCall: (summary) => {
+          resumeSessionId,
+          planMode,
+          pendingHandoffPacket,
+          mcpServers,
+          onlyZetaMcp,
+          onSessionId: (sid) => {
+            db.saveProviderSession(threadId, provider, sid);
+          },
+          onReasoningDelta: (delta) => {
+            accumulatedReasoning += delta;
+            broadcastEvent(threadId, {
+              type: "reasoning_delta",
+              threadId,
+              messageId: assistantMessage.id,
+              blockId: reasoningBlockId,
+              delta,
+            });
+          },
+          onToolCall: (callId, name, summary) => {
             broadcastEvent(threadId, {
               type: "tool_call",
               threadId,
               messageId: assistantMessage.id,
-              callId: `cli-${Date.now()}`,
-              name: "cli_exec",
+              callId,
+              name,
               summary,
               status: "running",
             });
           },
+          onToolResult: (callId, output, isError) => {
+            broadcastEvent(threadId, {
+              type: "tool_result",
+              threadId,
+              messageId: assistantMessage.id,
+              callId,
+              output,
+              status: isError ? "error" : "done",
+              exitCode: isError ? 1 : 0,
+            });
+          },
+          onFileChanged: (path, kind) => {
+            broadcastEvent(threadId, {
+              type: "file_changed",
+              threadId,
+              messageId: assistantMessage.id,
+              file: {
+                id: `fc_${Date.now()}_${path}`,
+                path,
+                kind,
+                additions: 0,
+                deletions: 0,
+                diff: "",
+              },
+            });
+          },
+          onContextUsage: (usedTokens, maxTokens, cachedTokens) => {
+            broadcastEvent(threadId, {
+              type: "context_usage",
+              threadId,
+              usedTokens,
+              maxTokens,
+              cachedTokens: cachedTokens ?? 0,
+            });
+          },
+          onQuestionRequested: (q) => {
+            db.updateThreadStatus(threadId, "awaiting_input");
+            broadcastEvent(threadId, {
+              type: "approval_requested",
+              threadId,
+              approval: {
+                requestId: q.requestId,
+                kind: "question",
+                title: q.title,
+                description: q.description,
+                status: "pending",
+                allowCustomInput: true,
+                options: q.options.map((o, i) => ({
+                  id: o.id,
+                  label: o.label,
+                  variant: i === 0 ? "primary" : "secondary",
+                })),
+              },
+            });
+          },
           onTextDelta: (chunk) => {
-            accumulated += chunk;
+            accumulatedText += chunk;
             broadcastEvent(threadId, {
               type: "text_delta",
               threadId,
               messageId: assistantMessage.id,
-              blockId,
+              blockId: textBlockId,
               delta: chunk,
             });
           },
           onComplete: (status, error) => {
-            if (accumulated) {
-              db.saveMessage({
-                ...assistantMessage,
-                blocks: [{ id: blockId, type: "text", content: accumulated }],
+            const finalBlocks: unknown[] = [];
+            if (accumulatedReasoning) {
+              finalBlocks.push({
+                id: reasoningBlockId,
+                type: "reasoning",
+                content: accumulatedReasoning,
               });
+            }
+            if (accumulatedText) {
+              finalBlocks.push({
+                id: textBlockId,
+                type: "text",
+                content: accumulatedText,
+              });
+            }
+            if (finalBlocks.length > 0) {
+              db.saveMessage({ ...assistantMessage, blocks: finalBlocks });
             }
             db.updateThreadStatus(threadId, status === "error" ? "error" : "completed");
             broadcastEvent(threadId, {
@@ -219,15 +413,31 @@ const server = Bun.serve<{ afterSeq: number }>({
       return json({ ok: true });
     }
 
-    // Switch provider
+    // Switch provider with real persisted compact/delta handoff packet
     const switchMatch = url.pathname.match(/^\/api\/zeta\/threads\/([^/]+)\/switch-provider$/);
     if (switchMatch && req.method === "POST") {
       const threadId = decodeURIComponent(switchMatch[1]);
       const body = (await req.json()) as Record<string, unknown>;
       const toProvider = String(body.toProvider || "claude-code");
       const toModel = String(body.toModel || "claude-sonnet-4.6");
+      const existingThread = db.listThreads().find((t) => t.id === threadId);
+      const fromProvider = existingThread?.activeProvider ?? "claude-code";
+
+      const handoff = buildDaemonHandoffPacket(threadId, toProvider);
+      db.saveCompactHandoff(threadId, handoff.state, handoff.packet);
       db.updateThreadProvider(threadId, toProvider, toModel);
-      return json({ mode: "compact", tokensSent: 1850 });
+
+      broadcastEvent(threadId, {
+        type: "handoff_completed",
+        threadId,
+        fromProvider,
+        toProvider,
+        mode: handoff.mode,
+        tokensSent: handoff.tokensSent,
+        compactState: handoff.state,
+      });
+
+      return json({ mode: handoff.mode, tokensSent: handoff.tokensSent });
     }
 
     return json({ error: "Not found" }, 404);

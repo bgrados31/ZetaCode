@@ -67,6 +67,7 @@ interface SettingsState {
   backdropPreference: BackdropPreference;
   soundEffects: boolean;
   closeToTray: boolean;
+  keepAwakeScreenOff: boolean;
   matrixEffects: boolean;
   mcpServers: McpServerConfig[];
 
@@ -87,6 +88,7 @@ interface SettingsState {
   setBackdropPreference: (pref: BackdropPreference) => void;
   setSoundEffects: (enabled: boolean) => void;
   setCloseToTray: (enabled: boolean) => void;
+  setKeepAwakeScreenOff: (enabled: boolean) => void;
   setMatrixEffects: (enabled: boolean) => void;
   addMcpServer: (input: Omit<McpServerConfig, "id">) => void;
   toggleMcpServer: (id: string) => void;
@@ -112,6 +114,7 @@ const DEFAULTS = {
   backdropPreference: "world" as BackdropPreference,
   soundEffects: true,
   closeToTray: true,
+  keepAwakeScreenOff: true,
   matrixEffects: true,
   mcpServers: DEFAULT_MCP_SERVERS,
 };
@@ -138,6 +141,7 @@ export const useSettingsStore = create<SettingsState>()(
       setBackdropPreference: (backdropPreference) => set({ backdropPreference }),
       setSoundEffects: (soundEffects) => set({ soundEffects }),
       setCloseToTray: (closeToTray) => set({ closeToTray }),
+      setKeepAwakeScreenOff: (keepAwakeScreenOff) => set({ keepAwakeScreenOff }),
       setMatrixEffects: (matrixEffects) => set({ matrixEffects }),
 
       addMcpServer: (input) =>

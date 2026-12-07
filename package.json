@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "daemon": "bun run daemon/src/index.ts",
+    "build:daemon": "bun build --compile daemon/src/index.ts --outfile src-tauri/bin/zeta-daemon.exe",
     "tauri": "tauri"
   },
   "dependencies": {
