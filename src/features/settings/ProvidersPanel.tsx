@@ -33,6 +33,7 @@ import {
 import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
+import { AsciiEffortSlider } from "../chat/AsciiEffortSlider";
 
 /**
  * Zeron-style stream-safe email: blurred text only (zero eye icon).
@@ -184,13 +185,11 @@ export function ProvidersPanel() {
 
   const [newLabel, setNewLabel] = useState("");
   const [newEmail, setNewEmail] = useState("");
-  const [scanPulse, setScanPulse] = useState(0);
   const [accountMenu, setAccountMenu] = useState<AccountMenuState>(null);
 
   const runtimes = useProvidersStore((s) => s.runtimes);
   const accountsByProvider = useProvidersStore((s) => s.accountsByProvider);
   const scanning = useProvidersStore((s) => s.scanning);
-  const lastScannedAt = useProvidersStore((s) => s.lastScannedAt);
 
   const scanLocalProviders = useProvidersStore((s) => s.scanLocalProviders);
   const addProviderToList = useProvidersStore((s) => s.addProviderToList);
@@ -207,11 +206,23 @@ export function ProvidersPanel() {
   const showToast = useZetaStore((s) => s.showToast);
 
   const runtimeList = Object.values(runtimes);
-  const readyCount = runtimeList.filter((r) => r.installed).length;
   const activeSettingsRuntime = settingsFor ? runtimes[settingsFor] : null;
 
+  const budgetPresets = [
+    { key: "1.5k", tokens: 1500 },
+    { key: "2.4k", tokens: 2400 },
+    { key: "3.6k", tokens: 3600 },
+    { key: "4.8k", tokens: 4800 },
+  ];
+  const currentBudgetKey =
+    budgetPresets.reduce((best, cur) =>
+      Math.abs(cur.tokens - handoffTokenBudget) <
+      Math.abs(best.tokens - handoffTokenBudget)
+        ? cur
+        : best,
+    ).key;
+
   const handleScan = async () => {
-    setScanPulse((p) => p + 1);
     const count = await scanLocalProviders();
     showToast(`Detected ${count} installed provider CLIs`);
   };
@@ -341,77 +352,47 @@ export function ProvidersPanel() {
 
   return (
     <div className="space-y-5">
-      {/* Top Header with + Add Provider button */}
+      {/* Calm, zero-noise top header with quiet monochrome actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-ink">Providers</h1>
           <p className="text-xs text-muted mt-1">
-            The coding agents on this PC, and the isolated accounts they sign in with.
+            The coding agents on this PC, and the accounts they sign in with.
           </p>
         </div>
 
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={() => {
-            setCatalogTab("catalog");
-            setCatalogSearch("");
-            setAddProviderOpen(true);
-          }}
-        >
-          <Plus className="h-3.5 w-3.5" />
-          <span>Add Provider</span>
-        </Button>
-      </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={scanning}
+            onClick={() => void handleScan()}
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-edge bg-shell hover:bg-raised text-xs text-muted hover:text-ink transition-colors cursor-pointer disabled:opacity-50"
+          >
+            {scanning ? (
+              <AsciiSignalBar width={18} height={7} tone="accent" />
+            ) : (
+              <RefreshCw className="h-3.5 w-3.5" />
+            )}
+            <span>{scanning ? "Scanning…" : "Scan PC"}</span>
+          </button>
 
-      {/* Fixed-height, non-wrapping Matrix Scanner Strip */}
-      <div className="relative overflow-hidden rounded-xl border border-edge-strong bg-terminal h-11 px-3.5 flex items-center justify-between gap-3">
-        <AsciiMatrixSurface mode="continuous" opacity={0.18} />
-        {scanPulse > 0 && (
-          <AsciiMatrixSurface
-            key={`scan-${scanPulse}`}
-            mode="reveal"
-            revealDurationMs={900}
-            opacity={0.3}
-          />
-        )}
-        <div className="relative z-10 flex items-center gap-2.5 min-w-0 flex-1">
-          {scanning ? (
-            <AsciiSignalBar width={22} height={8} tone="accent" />
-          ) : (
-            <span className="h-1.5 w-1.5 rounded-full bg-accent shrink-0" />
-          )}
-          <span className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-ink/90 truncate">
-            <DecodeText
-              text={
-                scanning
-                  ? "SCANNING SYSTEM PATH..."
-                  : `RUNTIME MATRIX · ${readyCount}/${runtimeList.length} READY`
-              }
-              durationMs={280}
-            />
-          </span>
-          {lastScannedAt && !scanning && (
-            <span className="hidden sm:inline font-mono text-[10px] text-faint shrink-0">
-              {lastScannedAt}
-            </span>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              setCatalogTab("catalog");
+              setCatalogSearch("");
+              setAddProviderOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-edge-strong bg-raised hover:bg-raised-hover text-xs font-medium text-ink transition-colors cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5 text-muted" />
+            <span>Add provider</span>
+          </button>
         </div>
-
-        <Button
-          variant="secondary"
-          size="xs"
-          disabled={scanning}
-          onClick={() => void handleScan()}
-          className="relative z-10 shrink-0"
-        >
-          <RefreshCw className={cn("h-3 w-3", scanning && "animate-spin text-accent")} />
-          <span>{scanning ? "Scanning…" : "Scan PC"}</span>
-        </Button>
       </div>
 
       {/* Calm Stacked Provider Cards */}
-      <div className="space-y-3.5">
+      <div className="space-y-4">
         {runtimeList.map((rt) => {
           const accounts = accountsByProvider[rt.id] ?? [];
           const cleanVersion = formatCliVersion(rt.version);
@@ -422,40 +403,26 @@ export function ProvidersPanel() {
           return (
             <div
               key={rt.id}
-              className="relative overflow-hidden rounded-2xl border border-edge bg-card/75 divide-y divide-edge/65 transition-colors hover:border-edge-strong"
+              className="relative overflow-hidden rounded-2xl border border-edge/80 bg-card/70 divide-y divide-edge/50 transition-colors hover:border-edge-strong"
             >
               {isBusy && <AsciiMatrixSurface mode="continuous" opacity={0.14} />}
 
-              {/* Row 1: Brand SVG + Name + Clean Version | Sliders + Toggle */}
+              {/* Row 1: Official Brand Icon + Name + Quiet Version | Sliders + Toggle */}
               <div className="relative z-10 flex items-center justify-between gap-3 px-4 py-3.5">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div
-                    className={cn(
-                      "flex items-center justify-center h-9 w-9 rounded-xl border shrink-0 transition-colors",
-                      rt.installed && rt.enabled
-                        ? "bg-raised-hover border-edge-strong shadow-xs"
-                        : "bg-shell border-edge",
-                    )}
-                  >
-                    <ProviderBrandIcon
-                      providerId={rt.id}
-                      active={rt.installed && rt.enabled}
-                      size={17}
-                    />
-                  </div>
+                  <ProviderBrandIcon
+                    providerId={rt.id}
+                    active={rt.installed && rt.enabled}
+                    size={32}
+                  />
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[13.5px] font-semibold text-ink truncate">
-                        {rt.displayName}
-                      </span>
-                      {rt.installed && (
-                        <span className="font-mono text-[10px] px-1.5 py-[1px] rounded bg-raised text-faint">
-                          {rt.source === "managed" ? "Managed" : "System"}
-                        </span>
-                      )}
+                    <div className="text-[13.5px] font-semibold text-ink truncate">
+                      {rt.displayName}
                     </div>
                     <div className="font-mono text-[11px] text-faint mt-0.5">
-                      {rt.installed ? (cleanVersion ?? "Installed") : "Not installed"}
+                      {rt.installed
+                        ? `${cleanVersion ?? "Installed"}${rt.source === "managed" ? " · Managed" : ""}`
+                        : "Not installed"}
                     </div>
                   </div>
                 </div>
@@ -641,24 +608,28 @@ export function ProvidersPanel() {
         })}
       </div>
 
-      {/* Quiet Compact Handoff Budget Card */}
-      <div className="rounded-2xl border border-edge bg-card/60 px-4 py-3.5 space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-ink">
-            Compact Handoff Token Budget
-          </span>
-          <span className="font-mono text-xs text-accent tabular-nums">
-            {handoffTokenBudget.toLocaleString()} tokens
+      {/* Compact Handoff Token Budget using our 60 FPS ASCII Matrix Slider */}
+      <div className="rounded-2xl border border-edge/80 bg-card/65 px-4 py-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <div className="text-xs font-medium text-ink">
+              Compact Handoff Budget
+            </div>
+            <div className="text-[11px] text-faint mt-0.5">
+              Structured context size transferred when switching agents in the same thread.
+            </div>
+          </div>
+          <span className="font-mono text-xs text-ink/90 px-2 py-0.5 rounded-md bg-raised tabular-nums shrink-0">
+            {handoffTokenBudget.toLocaleString()} tok
           </span>
         </div>
-        <input
-          type="range"
-          min={1200}
-          max={4000}
-          step={200}
-          value={handoffTokenBudget}
-          onChange={(e) => setHandoffTokenBudget(Number(e.target.value))}
-          className="w-full accent-[var(--zc-accent)] cursor-pointer"
+        <AsciiEffortSlider
+          levels={budgetPresets.map((p) => p.key)}
+          value={currentBudgetKey}
+          onChange={(k) => {
+            const match = budgetPresets.find((p) => p.key === k);
+            if (match) setHandoffTokenBudget(match.tokens);
+          }}
         />
       </div>
 
@@ -729,9 +700,7 @@ export function ProvidersPanel() {
                       className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-raised/35 transition-colors"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="flex items-center justify-center h-8 w-8 rounded-lg border border-edge bg-raised shrink-0">
-                          <ProviderBrandIcon providerId={entry.id} size={15} />
-                        </div>
+                        <ProviderBrandIcon providerId={entry.id} size={30} />
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-semibold text-ink truncate">
