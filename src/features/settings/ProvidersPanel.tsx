@@ -1,25 +1,34 @@
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import {
+  Check,
   ChevronRight,
+  Copy,
   Download,
+  MoreHorizontal,
   Plus,
   RefreshCw,
+  Search,
   SlidersHorizontal,
+  Terminal,
   Trash2,
 } from "lucide-react";
 import {
   AsciiMatrixSurface,
   AsciiSignalBar,
   Button,
+  ContextMenu,
   DecodeText,
   Input,
   Modal,
+  ProviderBrandIcon,
   ToggleSwitch,
+  type ContextMenuItem,
 } from "../../components/ui";
-import type { ProviderId } from "../../core/contracts/types";
+import type { ProviderAccount, ProviderId } from "../../core/contracts/types";
 import {
   formatCliVersion,
   useProvidersStore,
+  type ProviderRuntimeRecord,
 } from "../../core/store/useProvidersStore";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
@@ -41,7 +50,7 @@ function BlurredEmail({ email }: { email: string }) {
       }}
       title={revealed ? "Click to blur email" : "Click to reveal email"}
       className={cn(
-        "text-[13px] font-medium text-ink transition-all duration-200 cursor-pointer select-none text-left truncate max-w-[220px]",
+        "text-[13px] font-medium text-ink transition-all duration-200 cursor-pointer select-none text-left truncate max-w-[210px]",
         revealed ? "blur-0" : "blur-[4.5px] hover:blur-[2.5px]",
       )}
     >
@@ -50,35 +59,133 @@ function BlurredEmail({ email }: { email: string }) {
   );
 }
 
-const PROVIDER_META: Record<
-  ProviderId,
-  { monogram: string; subtitle: string; sessionPct: number; weekPct: number }
-> = {
-  "claude-code": { monogram: "C", subtitle: "Anthropic CLI", sessionPct: 4, weekPct: 28 },
-  codex: { monogram: "X", subtitle: "OpenAI CLI", sessionPct: 1, weekPct: 12 },
-  antigravity: { monogram: "A", subtitle: "Google AGY", sessionPct: 6, weekPct: 19 },
-  opencode: { monogram: "O", subtitle: "OpenCode + SubQ", sessionPct: 2, weekPct: 8 },
-  gemini: { monogram: "G", subtitle: "Gemini CLI", sessionPct: 0, weekPct: 0 },
-};
+interface CatalogEntry {
+  id: ProviderId;
+  displayName: string;
+  tagline: string;
+  cliCommand: string;
+  envIsolationVar: string;
+  protocol: "Native" | "ACP";
+}
 
-const PROVIDER_ORDER: ProviderId[] = [
-  "claude-code",
-  "codex",
-  "antigravity",
-  "opencode",
-  "gemini",
+const PROVIDER_CATALOG: CatalogEntry[] = [
+  {
+    id: "claude-code",
+    displayName: "Claude Code",
+    tagline: "Anthropic's official agentic coding CLI",
+    cliCommand: "claude",
+    envIsolationVar: "CLAUDE_CONFIG_DIR",
+    protocol: "Native",
+  },
+  {
+    id: "codex",
+    displayName: "Codex",
+    tagline: "OpenAI autonomous coding & reasoning CLI",
+    cliCommand: "codex",
+    envIsolationVar: "CODEX_HOME",
+    protocol: "Native",
+  },
+  {
+    id: "antigravity",
+    displayName: "Antigravity",
+    tagline: "Google AGY multi-agent coding harness",
+    cliCommand: "agy",
+    envIsolationVar: "ANTIGRAVITY_HOME",
+    protocol: "ACP",
+  },
+  {
+    id: "opencode",
+    displayName: "OpenCode",
+    tagline: "Open-source multi-model & SubQ Savant CLI",
+    cliCommand: "opencode",
+    envIsolationVar: "OPENCODE_CONFIG_DIR",
+    protocol: "Native",
+  },
+  {
+    id: "gemini",
+    displayName: "Gemini CLI",
+    tagline: "Google 1M-context terminal coding agent",
+    cliCommand: "gemini",
+    envIsolationVar: "GEMINI_CLI_HOME",
+    protocol: "Native",
+  },
+  {
+    id: "cursor",
+    displayName: "Cursor Agent",
+    tagline: "Cursor headless CLI agent runner",
+    cliCommand: "cursor-agent",
+    envIsolationVar: "CURSOR_CONFIG_DIR",
+    protocol: "ACP",
+  },
+  {
+    id: "devin",
+    displayName: "Devin",
+    tagline: "Cognition autonomous software engineer (ACP)",
+    cliCommand: "devin",
+    envIsolationVar: "DEVIN_HOME",
+    protocol: "ACP",
+  },
+  {
+    id: "grok",
+    displayName: "Grok CLI",
+    tagline: "xAI coding agent via ACP bridge",
+    cliCommand: "grok",
+    envIsolationVar: "GROK_CONFIG_DIR",
+    protocol: "ACP",
+  },
+  {
+    id: "ollama",
+    displayName: "Ollama Local",
+    tagline: "100% offline local open-weights models",
+    cliCommand: "ollama",
+    envIsolationVar: "OLLAMA_HOME",
+    protocol: "ACP",
+  },
+  {
+    id: "aider",
+    displayName: "Aider",
+    tagline: "Git-native pair programming terminal agent",
+    cliCommand: "aider",
+    envIsolationVar: "AIDER_CONFIG_DIR",
+    protocol: "ACP",
+  },
 ];
 
+const USAGE_SAMPLE: Record<string, { session: number; week: number }> = {
+  "claude-code": { session: 4, week: 28 },
+  codex: { session: 1, week: 12 },
+  antigravity: { session: 6, week: 19 },
+  opencode: { session: 2, week: 8 },
+};
+
+type AccountMenuState = {
+  providerId: ProviderId;
+  account: ProviderAccount;
+  x: number;
+  y: number;
+} | null;
+
 /**
- * Calm, Zeron-inspired Providers & Multi-Account screen with subtle Matrix telemetry.
- * Technical paths and per-agent flags live cleanly inside the `Agent settings` modal.
+ * Studio-grade, Zeron-inspired Providers & Multi-Account screen:
+ * - Pixel-aligned columns for usage bars & `⋯` account menus
+ * - Crisp geometric SVG brand emblems
+ * - Top `+ Add Provider` modal with full catalog + Custom ACP/CLI builder
+ * - Clean `Agent settings` modal for MCP isolation and runtime details
  */
 export function ProvidersPanel() {
-  const [addingFor, setAddingFor] = useState<ProviderId | null>(null);
+  const [addingAccountFor, setAddingAccountFor] = useState<ProviderId | null>(null);
   const [settingsFor, setSettingsFor] = useState<ProviderId | null>(null);
+  const [addProviderOpen, setAddProviderOpen] = useState(false);
+  const [catalogTab, setCatalogTab] = useState<"catalog" | "custom">("catalog");
+  const [catalogSearch, setCatalogSearch] = useState("");
+  const [customName, setCustomName] = useState("");
+  const [customCli, setCustomCli] = useState("");
+  const [customEnv, setCustomEnv] = useState("");
+
   const [newLabel, setNewLabel] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [scanPulse, setScanPulse] = useState(0);
+  const [accountMenu, setAccountMenu] = useState<AccountMenuState>(null);
 
   const runtimes = useProvidersStore((s) => s.runtimes);
   const accountsByProvider = useProvidersStore((s) => s.accountsByProvider);
@@ -86,6 +193,7 @@ export function ProvidersPanel() {
   const lastScannedAt = useProvidersStore((s) => s.lastScannedAt);
 
   const scanLocalProviders = useProvidersStore((s) => s.scanLocalProviders);
+  const addProviderToList = useProvidersStore((s) => s.addProviderToList);
   const toggleProviderEnabled = useProvidersStore((s) => s.toggleProviderEnabled);
   const updateProviderSetting = useProvidersStore((s) => s.updateProviderSetting);
   const installManagedProvider = useProvidersStore((s) => s.installManagedProvider);
@@ -98,7 +206,8 @@ export function ProvidersPanel() {
   const setHandoffTokenBudget = useSettingsStore((s) => s.setHandoffTokenBudget);
   const showToast = useZetaStore((s) => s.showToast);
 
-  const readyCount = PROVIDER_ORDER.filter((id) => runtimes[id]?.installed).length;
+  const runtimeList = Object.values(runtimes);
+  const readyCount = runtimeList.filter((r) => r.installed).length;
   const activeSettingsRuntime = settingsFor ? runtimes[settingsFor] : null;
 
   const handleScan = async () => {
@@ -110,22 +219,152 @@ export function ProvidersPanel() {
   const handleCreateAccount = async (providerId: ProviderId) => {
     if (!newLabel.trim() || !newEmail.trim()) return;
     const acc = await addAccount(providerId, newLabel, newEmail);
-    setAddingFor(null);
+    setAddingAccountFor(null);
     setNewLabel("");
     setNewEmail("");
     showToast(`Added isolated account "${acc.label}"`);
   };
 
+  const handleAddFromCatalog = (entry: CatalogEntry) => {
+    if (runtimes[entry.id]) {
+      setSettingsFor(entry.id);
+      setAddProviderOpen(false);
+      return;
+    }
+    const rec: ProviderRuntimeRecord = {
+      id: entry.id,
+      displayName: entry.displayName,
+      cliCommand: entry.cliCommand,
+      envIsolationVar: entry.envIsolationVar,
+      enabled: false,
+      onlyZetaMcp: true,
+      nativeSubagents: true,
+      installed: false,
+      source: "none",
+      version: null,
+      executablePath: null,
+    };
+    addProviderToList(rec);
+    showToast(`Added ${entry.displayName} to your providers`);
+    setAddProviderOpen(false);
+  };
+
+  const handleAddCustomProvider = () => {
+    if (!customName.trim() || !customCli.trim()) return;
+    const id = customName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    if (!id) return;
+    addProviderToList({
+      id,
+      displayName: customName.trim(),
+      cliCommand: customCli.trim(),
+      envIsolationVar: customEnv.trim() || `${id.toUpperCase().replace(/-/g, "_")}_HOME`,
+      enabled: true,
+      onlyZetaMcp: true,
+      nativeSubagents: false,
+      installed: true,
+      source: "system",
+      version: "Custom CLI",
+      executablePath: customCli.trim(),
+    });
+    showToast(`Added custom provider "${customName.trim()}"`);
+    setCustomName("");
+    setCustomCli("");
+    setCustomEnv("");
+    setAddProviderOpen(false);
+  };
+
+  const openAccountMenu = (
+    e: MouseEvent<HTMLButtonElement>,
+    providerId: ProviderId,
+    account: ProviderAccount,
+  ) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setAccountMenu({ providerId, account, x: rect.right - 180, y: rect.bottom + 6 });
+  };
+
+  const buildAccountMenuItems = (): ContextMenuItem[] => {
+    if (!accountMenu) return [];
+    const { providerId, account } = accountMenu;
+    const list = accountsByProvider[providerId] ?? [];
+    return [
+      ...(!account.isDefault
+        ? [
+            {
+              id: "set-default",
+              label: "Set as active account",
+              icon: <Check className="h-3.5 w-3.5 text-accent" />,
+              onSelect: () => {
+                setDefaultAccount(providerId, account.id);
+                showToast(`Active account: ${account.label}`);
+              },
+            },
+          ]
+        : []),
+      {
+        id: "copy-profile",
+        label: "Copy profile directory",
+        icon: <Copy className="h-3.5 w-3.5" />,
+        onSelect: () => {
+          const dir = account.profileDir ?? "System default session";
+          void navigator.clipboard?.writeText(dir);
+          showToast(`Copied: ${dir}`);
+        },
+      },
+      ...(list.length > 1
+        ? [
+            {
+              id: "remove-account",
+              label: "Remove account",
+              icon: <Trash2 className="h-3.5 w-3.5" />,
+              danger: true,
+              dividerBefore: true,
+              onSelect: () => {
+                removeAccount(providerId, account.id);
+                showToast(`Removed account "${account.label}"`);
+              },
+            },
+          ]
+        : []),
+    ];
+  };
+
+  const filteredCatalog = PROVIDER_CATALOG.filter(
+    (c) =>
+      !catalogSearch.trim() ||
+      c.displayName.toLowerCase().includes(catalogSearch.toLowerCase()) ||
+      c.tagline.toLowerCase().includes(catalogSearch.toLowerCase()) ||
+      c.cliCommand.toLowerCase().includes(catalogSearch.toLowerCase()),
+  );
+
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-semibold text-ink">Providers</h1>
-        <p className="text-xs text-muted mt-1">
-          The coding agents on this PC, and the isolated accounts they sign in with.
-        </p>
+      {/* Top Header with + Add Provider button */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-ink">Providers</h1>
+          <p className="text-xs text-muted mt-1">
+            The coding agents on this PC, and the isolated accounts they sign in with.
+          </p>
+        </div>
+
+        <Button
+          variant="primary"
+          size="sm"
+          onClick={() => {
+            setCatalogTab("catalog");
+            setCatalogSearch("");
+            setAddProviderOpen(true);
+          }}
+        >
+          <Plus className="h-3.5 w-3.5" />
+          <span>Add Provider</span>
+        </Button>
       </div>
 
-      {/* Fixed-height, non-wrapping Matrix Scanner Bar */}
+      {/* Fixed-height, non-wrapping Matrix Scanner Strip */}
       <div className="relative overflow-hidden rounded-xl border border-edge-strong bg-terminal h-11 px-3.5 flex items-center justify-between gap-3">
         <AsciiMatrixSurface mode="continuous" opacity={0.18} />
         {scanPulse > 0 && (
@@ -147,7 +386,7 @@ export function ProvidersPanel() {
               text={
                 scanning
                   ? "SCANNING SYSTEM PATH..."
-                  : `RUNTIME MATRIX · ${readyCount}/${PROVIDER_ORDER.length} READY`
+                  : `RUNTIME MATRIX · ${readyCount}/${runtimeList.length} READY`
               }
               durationMs={280}
             />
@@ -171,41 +410,38 @@ export function ProvidersPanel() {
         </Button>
       </div>
 
-      {/* Calm Zeron-style Stacked Provider Cards */}
+      {/* Calm Stacked Provider Cards */}
       <div className="space-y-3.5">
-        {PROVIDER_ORDER.map((id) => {
-          const rt = runtimes[id];
-          if (!rt) return null;
-          const meta = PROVIDER_META[id] ?? {
-            monogram: rt.displayName[0] ?? "A",
-            subtitle: rt.cliCommand,
-            sessionPct: 0,
-            weekPct: 0,
-          };
-          const accounts = accountsByProvider[id] ?? [];
+        {runtimeList.map((rt) => {
+          const accounts = accountsByProvider[rt.id] ?? [];
           const cleanVersion = formatCliVersion(rt.version);
-          const isAddingHere = addingFor === id;
+          const isAddingHere = addingAccountFor === rt.id;
           const isBusy = Boolean(rt.busyAction);
+          const usage = USAGE_SAMPLE[rt.id] ?? { session: 0, week: 0 };
 
           return (
             <div
-              key={id}
+              key={rt.id}
               className="relative overflow-hidden rounded-2xl border border-edge bg-card/75 divide-y divide-edge/65 transition-colors hover:border-edge-strong"
             >
               {isBusy && <AsciiMatrixSurface mode="continuous" opacity={0.14} />}
 
-              {/* Row 1: Provider Emblem + Name + Clean Version | Sliders + Toggle */}
+              {/* Row 1: Brand SVG + Name + Clean Version | Sliders + Toggle */}
               <div className="relative z-10 flex items-center justify-between gap-3 px-4 py-3.5">
                 <div className="flex items-center gap-3 min-w-0">
                   <div
                     className={cn(
-                      "flex items-center justify-center h-8 w-8 rounded-lg border font-mono text-xs font-semibold shrink-0 transition-colors",
+                      "flex items-center justify-center h-9 w-9 rounded-xl border shrink-0 transition-colors",
                       rt.installed && rt.enabled
-                        ? "bg-raised-hover border-edge-strong text-ink"
-                        : "bg-shell border-edge text-faint",
+                        ? "bg-raised-hover border-edge-strong shadow-xs"
+                        : "bg-shell border-edge",
                     )}
                   >
-                    {meta.monogram}
+                    <ProviderBrandIcon
+                      providerId={rt.id}
+                      active={rt.installed && rt.enabled}
+                      size={17}
+                    />
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -229,7 +465,7 @@ export function ProvidersPanel() {
                     <>
                       <button
                         type="button"
-                        onClick={() => setSettingsFor(id)}
+                        onClick={() => setSettingsFor(rt.id)}
                         title={`${rt.displayName} settings`}
                         className="flex items-center justify-center h-7 w-7 rounded-lg text-faint hover:text-ink hover:bg-raised transition-colors cursor-pointer"
                       >
@@ -237,7 +473,7 @@ export function ProvidersPanel() {
                       </button>
                       <ToggleSwitch
                         checked={rt.enabled}
-                        onChange={() => toggleProviderEnabled(id)}
+                        onChange={() => toggleProviderEnabled(rt.id)}
                         ariaLabel={`Toggle ${rt.displayName}`}
                       />
                     </>
@@ -247,9 +483,9 @@ export function ProvidersPanel() {
                       size="xs"
                       disabled={isBusy}
                       onClick={() => {
-                        void installManagedProvider(id)
+                        void installManagedProvider(rt.id)
                           .then(() =>
-                            showToast(`Installed ${rt.displayName} in ~/.zetacode/runtimes/${id}`),
+                            showToast(`Installed ${rt.displayName} in ~/.zetacode/runtimes/${rt.id}`),
                           )
                           .catch((err) => showToast(String(err)));
                       }}
@@ -263,13 +499,14 @@ export function ProvidersPanel() {
                 </div>
               </div>
 
-              {/* Row 2+: Accounts with pure blurred email + subtle Session/Week bars */}
+              {/* Row 2+: Pixel-aligned Account Rows (Fixed 3-column grid: Info | Usage | ⋯) */}
               {rt.installed &&
                 accounts.map((acc, idx) => (
                   <div
                     key={acc.id}
-                    className="relative z-10 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 py-3 hover:bg-raised/25 transition-colors"
+                    className="relative z-10 grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_148px_28px] items-center gap-3 px-4 py-3 hover:bg-raised/25 transition-colors"
                   >
+                    {/* Column 1: Avatar + Blurred Email + In use + Label */}
                     <div className="flex items-center gap-3 min-w-0">
                       <div
                         className={cn(
@@ -282,7 +519,7 @@ export function ProvidersPanel() {
                         {acc.label.slice(0, 1).toUpperCase()}
                       </div>
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
                           <BlurredEmail email={acc.email} />
                           {acc.isDefault && (
                             <span className="px-1.5 py-[1px] rounded bg-accent-soft text-accent font-mono text-[9.5px] shrink-0">
@@ -296,66 +533,56 @@ export function ProvidersPanel() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0 ml-auto">
-                      {/* Calm usage bars matching Zeron's rhythm */}
-                      <div className="hidden sm:flex flex-col gap-1 w-32 font-mono text-[10px] text-faint">
-                        <div className="flex items-center gap-2">
-                          <span className="w-11">Session</span>
-                          <div className="flex-1 h-1 rounded-full bg-raised overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-accent/80"
-                              style={{ width: `${idx === 0 ? meta.sessionPct : 0}%` }}
-                            />
-                          </div>
-                          <span className="w-6 text-right tabular-nums">
-                            {idx === 0 ? meta.sessionPct : 0}%
-                          </span>
+                    {/* Column 2: Fixed-width aligned Session / Week bars */}
+                    <div className="hidden sm:flex flex-col gap-1 w-[148px] font-mono text-[10px] text-faint">
+                      <div className="flex items-center gap-2">
+                        <span className="w-11">Session</span>
+                        <div className="flex-1 h-1 rounded-full bg-raised overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-accent/85"
+                            style={{ width: `${idx === 0 ? usage.session : 0}%` }}
+                          />
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="w-11">Week</span>
-                          <div className="flex-1 h-1 rounded-full bg-raised overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-accent/65"
-                              style={{ width: `${idx === 0 ? meta.weekPct : 2}%` }}
-                            />
-                          </div>
-                          <span className="w-6 text-right tabular-nums">
-                            {idx === 0 ? meta.weekPct : 2}%
-                          </span>
-                        </div>
+                        <span className="w-7 text-right tabular-nums">
+                          {idx === 0 ? usage.session : 0}%
+                        </span>
                       </div>
+                      <div className="flex items-center gap-2">
+                        <span className="w-11">Week</span>
+                        <div className="flex-1 h-1 rounded-full bg-raised overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-accent/65"
+                            style={{ width: `${idx === 0 ? usage.week : 2}%` }}
+                          />
+                        </div>
+                        <span className="w-7 text-right tabular-nums">
+                          {idx === 0 ? usage.week : 2}%
+                        </span>
+                      </div>
+                    </div>
 
-                      {!acc.isDefault && (
-                        <button
-                          type="button"
-                          onClick={() => setDefaultAccount(id, acc.id)}
-                          className="px-2 py-1 rounded-md text-[11px] text-faint hover:text-ink hover:bg-raised transition-colors cursor-pointer"
-                        >
-                          Use
-                        </button>
-                      )}
-                      {accounts.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => removeAccount(id, acc.id)}
-                          title="Remove account"
-                          className="flex items-center justify-center h-6 w-6 rounded-md text-faint hover:text-danger hover:bg-raised transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      )}
+                    {/* Column 3: Fixed 28px `⋯` menu button (never shifts alignment!) */}
+                    <div className="flex items-center justify-end">
+                      <button
+                        type="button"
+                        onClick={(e) => openAccountMenu(e, rt.id, acc)}
+                        title="Account actions"
+                        className="flex items-center justify-center h-7 w-7 rounded-lg text-faint hover:text-ink hover:bg-raised transition-colors cursor-pointer"
+                      >
+                        <MoreHorizontal className="h-4 w-4" />
+                      </button>
                     </div>
                   </div>
                 ))}
 
-              {/* Bottom Action Row: + Add account (quiet Zeron-style full-width row) */}
+              {/* Bottom Action Row: + Add account */}
               {rt.installed && (
                 <div className="relative z-10">
                   {!isAddingHere ? (
                     <button
                       type="button"
                       onClick={() => {
-                        setAddingFor(id);
+                        setAddingAccountFor(rt.id);
                         setNewLabel("");
                         setNewEmail("");
                       }}
@@ -382,8 +609,8 @@ export function ProvidersPanel() {
                         value={newEmail}
                         onChange={(e) => setNewEmail(e.target.value)}
                         onKeyDown={(e) => {
-                          if (e.key === "Enter") void handleCreateAccount(id);
-                          if (e.key === "Escape") setAddingFor(null);
+                          if (e.key === "Enter") void handleCreateAccount(rt.id);
+                          if (e.key === "Escape") setAddingAccountFor(null);
                         }}
                         placeholder="Email (auto-blurred)"
                         className="h-8 text-xs"
@@ -391,7 +618,7 @@ export function ProvidersPanel() {
                       <Button
                         variant="ghost"
                         size="xs"
-                        onClick={() => setAddingFor(null)}
+                        onClick={() => setAddingAccountFor(null)}
                         className="shrink-0"
                       >
                         Cancel
@@ -400,7 +627,7 @@ export function ProvidersPanel() {
                         variant="primary"
                         size="xs"
                         disabled={!newLabel.trim() || !newEmail.trim()}
-                        onClick={() => void handleCreateAccount(id)}
+                        onClick={() => void handleCreateAccount(rt.id)}
                         className="shrink-0"
                       >
                         Add
@@ -435,7 +662,158 @@ export function ProvidersPanel() {
         />
       </div>
 
-      {/* Clean Zeron-style Agent Settings Modal */}
+      {/* Account Context Menu (`⋯`) */}
+      {accountMenu && (
+        <ContextMenu
+          x={accountMenu.x}
+          y={accountMenu.y}
+          items={buildAccountMenuItems()}
+          onClose={() => setAccountMenu(null)}
+        />
+      )}
+
+      {/* + Add / Configure Provider Modal (Full Catalog + Custom CLI/ACP) */}
+      <Modal
+        open={addProviderOpen}
+        onClose={() => setAddProviderOpen(false)}
+        ariaLabel="Add Provider"
+      >
+        <div>
+          <div className="relative overflow-hidden flex items-center justify-between px-5 h-12 bg-terminal border-b border-edge">
+            <AsciiMatrixSurface mode="continuous" opacity={0.18} />
+            <div className="relative z-10 flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+              <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink/90">
+                <DecodeText text="PROVIDERS // ADD OR CONFIGURE" durationMs={260} />
+              </span>
+            </div>
+            <div className="relative z-10 flex items-center gap-1 p-0.5 rounded-lg bg-shell/80 border border-edge">
+              {(["catalog", "custom"] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setCatalogTab(tab)}
+                  className={cn(
+                    "h-6 px-2.5 rounded-md text-[11px] font-medium capitalize transition-colors cursor-pointer",
+                    catalogTab === tab
+                      ? "bg-raised-hover text-ink"
+                      : "text-faint hover:text-ink",
+                  )}
+                >
+                  {tab === "catalog" ? "Catalog" : "Custom CLI"}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {catalogTab === "catalog" ? (
+            <div className="p-4 space-y-3">
+              <div className="flex items-center gap-2 px-3 h-9 rounded-xl border border-edge bg-terminal">
+                <Search className="h-3.5 w-3.5 text-faint shrink-0" />
+                <input
+                  autoFocus
+                  spellCheck={false}
+                  value={catalogSearch}
+                  onChange={(e) => setCatalogSearch(e.target.value)}
+                  placeholder="Search Claude, Codex, Antigravity, Cursor, Devin, Ollama…"
+                  className="flex-1 bg-transparent text-xs text-ink placeholder:text-faint focus:outline-none"
+                />
+              </div>
+
+              <div className="max-h-[50vh] overflow-y-auto divide-y divide-edge/60 rounded-xl border border-edge bg-card/60">
+                {filteredCatalog.map((entry) => {
+                  const alreadyAdded = Boolean(runtimes[entry.id]);
+                  return (
+                    <div
+                      key={entry.id}
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-raised/35 transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex items-center justify-center h-8 w-8 rounded-lg border border-edge bg-raised shrink-0">
+                          <ProviderBrandIcon providerId={entry.id} size={15} />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-semibold text-ink truncate">
+                              {entry.displayName}
+                            </span>
+                            <span className="font-mono text-[9.5px] px-1.5 py-[1px] rounded bg-raised text-faint">
+                              {entry.protocol}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-faint truncate">
+                            {entry.tagline}
+                          </div>
+                        </div>
+                      </div>
+
+                      <Button
+                        variant={alreadyAdded ? "ghost" : "secondary"}
+                        size="xs"
+                        onClick={() => handleAddFromCatalog(entry)}
+                        className="shrink-0"
+                      >
+                        {alreadyAdded ? "Configure" : "Add"}
+                      </Button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="p-5 space-y-3.5">
+              <p className="text-xs text-muted">
+                Register any local CLI or ACP-compatible coding agent with automatic multi-account profile isolation.
+              </p>
+              <div className="space-y-2.5">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-muted">Display Name</label>
+                  <Input
+                    autoFocus
+                    value={customName}
+                    onChange={(e) => setCustomName(e.target.value)}
+                    placeholder="e.g. Hermes Agent"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-muted">CLI Command</label>
+                  <Input
+                    value={customCli}
+                    onChange={(e) => setCustomCli(e.target.value)}
+                    placeholder="e.g. hermes or npx my-agent-acp"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-muted">
+                    Profile Isolation Env Variable (optional)
+                  </label>
+                  <Input
+                    value={customEnv}
+                    onChange={(e) => setCustomEnv(e.target.value)}
+                    placeholder="e.g. HERMES_CONFIG_DIR"
+                  />
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <Button variant="ghost" size="sm" onClick={() => setAddProviderOpen(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={!customName.trim() || !customCli.trim()}
+                  onClick={handleAddCustomProvider}
+                >
+                  <Terminal className="h-3.5 w-3.5" />
+                  <span>Add Custom Provider</span>
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      </Modal>
+
+      {/* Clean Agent Settings Modal */}
       <Modal
         open={Boolean(activeSettingsRuntime)}
         onClose={() => setSettingsFor(null)}
@@ -498,7 +876,6 @@ export function ProvidersPanel() {
                 </div>
               </div>
 
-              {/* Technical details tucked neatly inside modal */}
               <div className="rounded-xl border border-edge bg-shell/50 px-3.5 py-2.5 space-y-1 font-mono text-[11px] text-faint">
                 <div className="flex items-center justify-between gap-2">
                   <span>CLI command</span>
@@ -511,7 +888,10 @@ export function ProvidersPanel() {
                 {activeSettingsRuntime.executablePath && (
                   <div className="flex items-center justify-between gap-2">
                     <span>Binary path</span>
-                    <span className="text-ink/85 truncate max-w-[260px]" title={activeSettingsRuntime.executablePath}>
+                    <span
+                      className="text-ink/85 truncate max-w-[260px]"
+                      title={activeSettingsRuntime.executablePath}
+                    >
                       {activeSettingsRuntime.executablePath}
                     </span>
                   </div>

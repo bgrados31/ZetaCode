@@ -19,4 +19,5 @@ export {
 } from "./AsciiSignal";
 export { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 export { HoverGlideList } from "./HoverGlideList";
+export { ProviderBrandIcon } from "./ProviderBrandIcon";
 export { ToggleSwitch, type ToggleSwitchProps } from "./ToggleSwitch";

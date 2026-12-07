@@ -175,6 +175,7 @@ interface ProvidersState {
   lastScannedAt: string | null;
 
   scanLocalProviders: () => Promise<number>;
+  addProviderToList: (record: ProviderRuntimeRecord) => void;
   toggleProviderEnabled: (providerId: ProviderId) => void;
   updateProviderSetting: (
     providerId: ProviderId,
@@ -252,6 +253,19 @@ export const useProvidersStore = create<ProvidersState>()(
           set({ scanning: false });
           return 0;
         }
+      },
+
+      addProviderToList: (record) => {
+        set((s) => ({
+          runtimes: {
+            ...s.runtimes,
+            [record.id]: record,
+          },
+          accountsByProvider: {
+            ...s.accountsByProvider,
+            [record.id]: s.accountsByProvider[record.id] ?? [],
+          },
+        }));
       },
 
       toggleProviderEnabled: (providerId) => {
