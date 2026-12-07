@@ -48,7 +48,7 @@ export function RateLimitHandoffCard({
   }
 
   return (
-    <div className="relative rounded-2xl border border-edge-strong bg-card/90 backdrop-blur-xl overflow-hidden shadow-lg">
+    <div className="relative rounded-2xl border border-edge-strong bg-card/95 overflow-hidden shadow-lg">
       <AsciiMatrixSurface mode="reveal" revealDurationMs={1100} opacity={0.22} />
 
       {/* Matrix Header */}

@@ -23,14 +23,27 @@ const QUICK_URLS = [
 function normalizeUrl(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return "";
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  if (/^(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?(\/.*)?$/i.test(trimmed)) {
-    return `http://${trimmed}`;
+
+  let candidate: string;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
+    candidate = trimmed;
+  } else if (/^(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?(\/.*)?$/i.test(trimmed)) {
+    candidate = `http://${trimmed}`;
+  } else if (/^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(\/.*)?$/.test(trimmed)) {
+    candidate = `https://${trimmed}`;
+  } else {
+    return `https://duckduckgo.com/?q=${encodeURIComponent(trimmed)}`;
   }
-  if (/^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(\/.*)?$/.test(trimmed)) {
-    return `https://${trimmed}`;
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return "";
+    }
+    return parsed.toString();
+  } catch {
+    return `https://duckduckgo.com/?q=${encodeURIComponent(trimmed)}`;
   }
-  return `https://duckduckgo.com/?q=${encodeURIComponent(trimmed)}`;
 }
 
 export function BrowserPanel() {

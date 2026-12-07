@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import {
+  Suspense,
+  lazy,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+} from "react";
 import {
   AddIcon,
   AltArrowDownIcon,
@@ -47,11 +55,25 @@ import {
 } from "../../lib/perfMode";
 import { detectLanguageLabel, highlightCodeLine } from "../../lib/syntaxHighlight";
 import { openInExternalEditor } from "../../lib/tauri";
-import { BrowserPanel } from "./BrowserPanel";
-import { GitPanel } from "./GitPanel";
-import { IntegratedTerminal } from "./IntegratedTerminal";
-import { ProjectFilesPanel } from "./ProjectFilesPanel";
-import { SideChatPanel, type SideChatSession } from "./SideChatPanel";
+import type { SideChatSession } from "./SideChatPanel";
+
+const BrowserPanel = lazy(() =>
+  import("./BrowserPanel").then((m) => ({ default: m.BrowserPanel })),
+);
+const GitPanel = lazy(() =>
+  import("./GitPanel").then((m) => ({ default: m.GitPanel })),
+);
+const IntegratedTerminal = lazy(() =>
+  import("./IntegratedTerminal").then((m) => ({
+    default: m.IntegratedTerminal,
+  })),
+);
+const ProjectFilesPanel = lazy(() =>
+  import("./ProjectFilesPanel").then((m) => ({ default: m.ProjectFilesPanel })),
+);
+const SideChatPanel = lazy(() =>
+  import("./SideChatPanel").then((m) => ({ default: m.SideChatPanel })),
+);
 
 function DiffViewer({
   file,
@@ -64,8 +86,25 @@ function DiffViewer({
   const [wrapLines, setWrapLines] = useState(false);
   const showToast = useZetaStore((s) => s.showToast);
   const defaultEditor = useSettingsStore((s) => s.defaultEditor);
-  const lines = file.diff.split("\n");
   const langLabel = detectLanguageLabel(file.path);
+
+  const parsedLines = useMemo(() => {
+    let lineNo = 1;
+    return file.diff.split("\n").map((line) => {
+      const isAdd = line.startsWith("+") && !line.startsWith("+++");
+      const isDel = line.startsWith("-") && !line.startsWith("---");
+      const isHunk = line.startsWith("@@");
+      if (isHunk) {
+        const m = line.match(/\+(\d+)/);
+        if (m) lineNo = Number(m[1]);
+      }
+      const displayNo = isHunk ? "···" : isDel ? "−" : String(lineNo++);
+      const prefix = isAdd ? "+" : isDel ? "-" : "";
+      const codeBody = isAdd || isDel ? line.slice(1) : line;
+      const spans = isHunk ? null : highlightCodeLine(codeBody, file.path);
+      return { line, isAdd, isDel, isHunk, displayNo, prefix, spans };
+    });
+  }, [file.diff, file.path]);
 
   const handleCopy = () => {
     void navigator.clipboard?.writeText(file.diff);
@@ -88,8 +127,6 @@ function DiffViewer({
       )
       .catch((err) => showToast(`Failed to open editor: ${String(err)}`));
   };
-
-  let lineNo = 1;
 
   return (
     <div className="flex flex-col h-full min-h-0 rounded-xl border border-edge bg-terminal overflow-hidden">
@@ -152,38 +189,23 @@ function DiffViewer({
 
       {/* Full-height syntax-highlighted diff lines */}
       <div className="flex-1 min-h-0 overflow-auto font-mono text-[12px] leading-[22px] py-1.5">
-        {lines.map((line, idx) => {
-          const isAdd = line.startsWith("+") && !line.startsWith("+++");
-          const isDel = line.startsWith("-") && !line.startsWith("---");
-          const isHunk = line.startsWith("@@");
-
-          if (isHunk) {
-            const m = line.match(/\+(\d+)/);
-            if (m) lineNo = Number(m[1]);
-          }
-
-          const displayNo = isHunk ? "···" : isDel ? "−" : String(lineNo++);
-          const prefix = isAdd ? "+" : isDel ? "-" : "";
-          const codeBody = isAdd || isDel ? line.slice(1) : line;
-          const spans = isHunk ? null : highlightCodeLine(codeBody, file.path);
-
-          return (
+        {parsedLines.map((row, idx) => (
             <div
               key={idx}
               className={cn(
                 "flex items-stretch",
                 !wrapLines && "min-w-max",
-                isAdd && "bg-success-soft/55 border-l-2 border-success/70",
-                isDel && "bg-danger-soft/55 border-l-2 border-danger/70",
-                isHunk && "bg-accent/8 text-accent/85 my-1 border-y border-edge/50",
-                !isAdd && !isDel && !isHunk && "hover:bg-raised/30 border-l-2 border-transparent",
+                row.isAdd && "bg-success-soft/55 border-l-2 border-success/70",
+                row.isDel && "bg-danger-soft/55 border-l-2 border-danger/70",
+                row.isHunk && "bg-accent/8 text-accent/85 my-1 border-y border-edge/50",
+                !row.isAdd && !row.isDel && !row.isHunk && "hover:bg-raised/30 border-l-2 border-transparent",
               )}
             >
               <span className="w-11 px-2 text-right text-[10.5px] text-faint/60 select-none shrink-0 border-r border-edge/40">
-                {displayNo}
+                {row.displayNo}
               </span>
-              {isHunk ? (
-                <span className="px-3 whitespace-pre flex-1 text-[11px]">{line}</span>
+              {row.isHunk ? (
+                <span className="px-3 whitespace-pre flex-1 text-[11px]">{row.line}</span>
               ) : (
                 <span
                   className={cn(
@@ -191,17 +213,17 @@ function DiffViewer({
                     wrapLines ? "whitespace-pre-wrap break-all" : "whitespace-pre",
                   )}
                 >
-                  {prefix && (
+                  {row.prefix && (
                     <span
                       className={cn(
                         "inline-block w-3.5 select-none font-bold",
-                        isAdd ? "text-success" : "text-danger",
+                        row.isAdd ? "text-success" : "text-danger",
                       )}
                     >
-                      {prefix}
+                      {row.prefix}
                     </span>
                   )}
-                  {spans?.map((sp, sIdx) => (
+                  {row.spans?.map((sp, sIdx) => (
                     <span key={sIdx} className={sp.className}>
                       {sp.text}
                     </span>
@@ -209,8 +231,7 @@ function DiffViewer({
                 </span>
               )}
             </div>
-          );
-        })}
+        ))}
       </div>
     </div>
   );
@@ -784,13 +805,20 @@ function InspectorBody() {
         </div>
       )}
 
-      {/* Tab Content (kept mounted without key-remounting to prevent DOM/canvas churn) */}
+      {/* Tab Content (lazy-loaded panels, kept mounted without key-remounting) */}
       <div
         className={cn(
           "relative z-10 flex-1 min-h-0 p-3",
           isFullHeightTab ? "flex flex-col overflow-hidden" : "overflow-y-auto space-y-3.5",
         )}
       >
+        <Suspense
+          fallback={
+            <div className="flex-1 flex items-center justify-center text-xs font-mono text-faint">
+              Loading panel…
+            </div>
+          }
+        >
         {inspectorTab === "launcher" && (
           <PanelLauncher
             sideChats={sideChats}
@@ -914,6 +942,7 @@ function InspectorBody() {
             </div>
           </div>
         )}
+        </Suspense>
       </div>
     </div>
   );

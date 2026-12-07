@@ -88,7 +88,7 @@ export function ApprovalCard({ threadId, approval }: ApprovalCardProps) {
   };
 
   return (
-    <div className="relative rounded-2xl border border-edge-strong bg-card/90 backdrop-blur-xl overflow-hidden shadow-lg">
+    <div className="relative rounded-2xl border border-edge-strong bg-card/95 overflow-hidden shadow-lg">
       {/* One-shot Matrix reveal backdrop across the whole card on mount -> fades out cleanly */}
       <AsciiMatrixSurface mode="reveal" revealDurationMs={1200} opacity={0.26} />
 

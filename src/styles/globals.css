@@ -58,6 +58,11 @@
   contain: layout paint;
 }
 
+.zc-msg-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+}
+
 .pb-safe {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }

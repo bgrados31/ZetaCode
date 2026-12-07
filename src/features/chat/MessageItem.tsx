@@ -665,7 +665,7 @@ export const MessageItem = memo(function MessageItem({
     if (editing) {
       return (
         <div className="flex flex-col items-end">
-          <div className="relative w-full max-w-[90%] rounded-2xl border border-edge-strong bg-card/95 backdrop-blur-xl overflow-hidden shadow-xl animate-[deckReveal_220ms_cubic-bezier(0.22,1,0.36,1)_both]">
+          <div className="relative w-full max-w-[90%] rounded-2xl border border-edge-strong bg-card/95 overflow-hidden shadow-xl animate-[deckReveal_220ms_cubic-bezier(0.22,1,0.36,1)_both]">
             <AsciiMatrixSurface mode="reveal" revealDurationMs={950} opacity={0.24} />
 
             {/* Living Matrix header strip matching ApprovalCard */}

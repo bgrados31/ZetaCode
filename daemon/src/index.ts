@@ -15,16 +15,34 @@ const pendingApprovals = new Map<
   { threadId: string; resolve: (choice: { optionId: string }) => void }
 >();
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, x-t3-orchestration-protocol",
-};
+const TRUSTED_ORIGIN_RE =
+  /^(https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?|tauri:\/\/localhost|https:\/\/tauri\.localhost)$/i;
+
+function isAllowedOrigin(origin: string | null): boolean {
+  if (!origin) return true; // Local CLI / non-browser clients (no Origin header)
+  return TRUSTED_ORIGIN_RE.test(origin);
+}
+
+function buildCorsHeaders(origin: string | null): Record<string, string> {
+  const allowOrigin =
+    origin && TRUSTED_ORIGIN_RE.test(origin) ? origin : "http://localhost:1420";
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, x-t3-orchestration-protocol",
+    Vary: "Origin",
+  };
+}
+
+let activeRequestOrigin: string | null = null;
 
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json", ...CORS_HEADERS },
+    headers: {
+      "Content-Type": "application/json",
+      ...buildCorsHeaders(activeRequestOrigin),
+    },
   });
 }
 
@@ -87,10 +105,24 @@ const server = Bun.serve<{ afterSeq: number }>({
   port: PORT,
 
   async fetch(req, srv) {
+    const origin = req.headers.get("origin");
+    activeRequestOrigin = origin;
+
+    // Block cross-origin browser requests & Cross-Site WebSocket Hijacking (CSWSH)
+    if (!isAllowedOrigin(origin)) {
+      return new Response(JSON.stringify({ error: "Forbidden origin" }), {
+        status: 403,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
     const url = new URL(req.url);
 
     if (req.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: CORS_HEADERS });
+      return new Response(null, {
+        status: 204,
+        headers: buildCorsHeaders(origin),
+      });
     }
 
     // WebSocket upgrade for live resumable event stream

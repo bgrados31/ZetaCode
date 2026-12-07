@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { cn } from "../../lib/cn";
+import { isUiInteracting } from "../../lib/perfMode";
 
 const LEVEL_LABELS: Record<string, string> = {
   none: "None",
@@ -191,9 +192,35 @@ export function AsciiEffortSlider({
 
     let rafId = 0;
     const startTime = performance.now();
+    let cssW = Math.max(1, canvas.clientWidth);
+    let cssH = Math.max(1, canvas.clientHeight);
+    let dpr = window.devicePixelRatio || 1;
+    let backingW = Math.round(cssW * dpr);
+    let backingH = Math.round(cssH * dpr);
+    canvas.width = backingW;
+    canvas.height = backingH;
+
+    const ro = new ResizeObserver((entries) => {
+      if (isUiInteracting()) return;
+      const entry = entries[0];
+      if (!entry) return;
+      dpr = window.devicePixelRatio || 1;
+      cssW = Math.max(1, entry.contentRect.width);
+      cssH = Math.max(1, entry.contentRect.height);
+      const nextW = Math.round(cssW * dpr);
+      const nextH = Math.round(cssH * dpr);
+      if (nextW !== backingW || nextH !== backingH) {
+        backingW = nextW;
+        backingH = nextH;
+        canvas.width = backingW;
+        canvas.height = backingH;
+      }
+    });
+    ro.observe(canvas);
 
     const frame = (now: number) => {
       rafId = window.requestAnimationFrame(frame);
+      if (document.hidden || isUiInteracting()) return;
 
       // Advance 140ms ease-out(3) position tween if active
       if (tweenRef.current) {
@@ -216,17 +243,6 @@ export function AsciiEffortSlider({
       }
       if (fillRingRef.current) {
         fillRingRef.current.style.width = `${fillW}px`;
-      }
-
-      const cssW = Math.max(1, canvas.clientWidth);
-      const cssH = Math.max(1, canvas.clientHeight);
-      const dpr = window.devicePixelRatio || 1;
-      const backingW = Math.round(cssW * dpr);
-      const backingH = Math.round(cssH * dpr);
-
-      if (canvas.width !== backingW || canvas.height !== backingH) {
-        canvas.width = backingW;
-        canvas.height = backingH;
       }
 
       // Draw in exact physical pixel space for razor-sharp Zeron 5x7 bitmasks!
@@ -306,7 +322,10 @@ export function AsciiEffortSlider({
     };
 
     rafId = window.requestAnimationFrame(frame);
-    return () => window.cancelAnimationFrame(rafId);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
   }, []);
 
   const localXFromEvent = (e: PointerEvent<HTMLDivElement>): number => {
