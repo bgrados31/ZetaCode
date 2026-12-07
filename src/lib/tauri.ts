@@ -136,3 +136,43 @@ export async function listLocalGitWorktrees(
   if (!isTauriRuntime()) return [];
   return invoke<GitWorktreeInfo[]>("list_git_worktrees", { repoPath });
 }
+
+export interface McpTestResult {
+  ok: boolean;
+  summary: string;
+  tools: string[];
+  bridgeReachable: boolean | null;
+  stderr: string | null;
+}
+
+export interface ImportedMcpServer {
+  name: string;
+  transport: "stdio" | "http";
+  target: string;
+  source: string;
+}
+
+/**
+ * Tests an MCP server via Rust: checks PATH binaries, pings optional local bridge ports
+ * (e.g. Blender :9876), and runs a real JSON-RPC `initialize` + `tools/list` handshake.
+ */
+export async function testMcpServerNative(
+  transport: "stdio" | "http",
+  target: string,
+  localPort?: number,
+): Promise<McpTestResult | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<McpTestResult>("test_mcp_server", {
+    transport,
+    target,
+    localPort: localPort ?? null,
+  });
+}
+
+/**
+ * Imports existing MCP server definitions from Claude Desktop, Claude Code, Cursor, VS Code, and Windsurf.
+ */
+export async function importLocalMcpConfigs(): Promise<ImportedMcpServer[] | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<ImportedMcpServer[]>("import_local_mcp_configs");
+}

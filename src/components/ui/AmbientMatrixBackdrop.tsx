@@ -203,7 +203,8 @@ export function AmbientMatrixBackdrop({
       const cursorR = 120 * dpr;
 
       if (variant === "world") {
-        const step = Math.max(5, Math.round(6.8 * dpr));
+        const WORLD_CODE_GLYPHS = "01:.-+xX/#<>[]{}*=~";
+        const step = Math.max(8, Math.round(9.5 * dpr));
         const cols = Math.ceil(bw / step);
         const rows = Math.ceil(bh / step);
 
@@ -211,15 +212,27 @@ export function AmbientMatrixBackdrop({
         const padY = bh * 0.08;
         const drawW = bw - padX * 2;
         const drawH = bh - padY * 2;
-        const scanU = ((t * 0.14) % 1.4) - 0.2;
+        const scanU = ((t * 0.13) % 1.4) - 0.2;
+
+        const fontSize = Math.max(7, Math.round(8.2 * dpr));
+        ctx.font = `600 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        // Precompute per-column vertical Matrix code cascade positions
+        const colRainPos = new Float32Array(cols);
+        for (let c = 0; c < cols; c++) {
+          const speed = 2.2 + hash(c * 1.7, 4.1) * 3.4;
+          colRainPos[c] = ((t * speed + hash(c * 2.3, 9.7) * (rows + 18)) % (rows + 18)) - 8;
+        }
 
         for (let r = 0; r < rows; r++) {
-          const baseY = r * step;
+          const baseY = r * step + step * 0.5;
           const v = (baseY - padY) / drawH;
           if (v < 0 || v >= 1) continue;
 
           for (let c = 0; c < cols; c++) {
-            const baseX = c * step;
+            const baseX = c * step + step * 0.5;
             const u = (baseX - padX) / drawW;
             if (u < 0 || u >= 1) continue;
 
@@ -227,27 +240,30 @@ export function AmbientMatrixBackdrop({
             const cellSeed = hash(c * 1.31, r * 2.17);
 
             if (land) {
-              // Digitizing entrance: pieces fly/snap in from scattered offsets
+              // Digitizing entrance: glyphs snap into continent coordinates
               const assemble = Math.min(
                 1,
-                Math.max(0, (mountEase * 1.35 - cellSeed * 0.35)),
+                Math.max(0, mountEase * 1.35 - cellSeed * 0.35),
               );
               const scatter = (1 - assemble) * 18 * dpr;
 
-              // Living digitizing scanline: pieces briefly displace & lock back into place
+              // Living horizontal scanline + vertical per-column Matrix code rain
               const scanDist = Math.abs(u - scanU);
               const scanEnergy = Math.max(0, 1 - scanDist / 0.11);
+              const rainDist = colRainPos[c] - r;
+              const rainEnergy =
+                rainDist >= 0 && rainDist < 5.5 ? 1 - rainDist / 5.5 : 0;
               const digitizeOffset =
                 scanEnergy > 0.05
-                  ? Math.sin(t * 14 + cellSeed * 25) * scanEnergy * 2.8 * dpr
+                  ? Math.sin(t * 14 + cellSeed * 25) * scanEnergy * 2.4 * dpr
                   : 0;
 
-              // Cursor magnetic digitizing glow
+              // Cursor magnetic code excitement
               const cdx = baseX - ptrX;
               const cdy = baseY - ptrY;
               const cDist = Math.hypot(cdx, cdy);
               const cGlow = cDist < cursorR ? 1 - cDist / cursorR : 0;
-              const push = cGlow * 3.5 * dpr;
+              const push = cGlow * 3.0 * dpr;
               const ang = cDist > 0.01 ? Math.atan2(cdy, cdx) : 0;
 
               const px =
@@ -260,20 +276,36 @@ export function AmbientMatrixBackdrop({
                 (hash(r, c) - 0.5) * scatter +
                 Math.sin(ang) * push;
 
-              const shimmer = smoothNoise(c * 0.14 - t * 0.28, r * 0.14);
-              const isAccent = scanEnergy > 0.45 || cGlow > 0.32;
-              const size = dot * (1 + scanEnergy * 0.45 + cGlow * 0.5);
+              // Each cell cycles its own code character independently
+              const cadence =
+                1.2 + cellSeed * 2.4 + rainEnergy * 7.5 + scanEnergy * 8.0 + cGlow * 10.0;
+              const charTick = Math.floor(t * cadence + cellSeed * 41);
+              const glyphIdx = Math.floor(
+                hash(c * 1.13 + charTick * 0.71, r * 1.79 + charTick * 0.37) *
+                  WORLD_CODE_GLYPHS.length,
+              );
+              const glyph = WORLD_CODE_GLYPHS[glyphIdx] ?? "0";
+
+              const shimmer = smoothNoise(c * 0.16 - t * 0.32, r * 0.16);
+              const isAccent = rainEnergy > 0.55 || scanEnergy > 0.45 || cGlow > 0.3;
 
               ctx.fillStyle = isAccent ? accent : ink;
-              ctx.globalAlpha =
-                (0.14 + shimmer * 0.2 + scanEnergy * 0.34 + cGlow * 0.42) *
-                assemble;
-              ctx.fillRect(px, py, size, size);
-            } else if (cellSeed > 0.996) {
-              const twinkle = 0.5 + 0.5 * Math.sin(t * 1.5 + c + r);
+              ctx.globalAlpha = Math.min(
+                0.82,
+                (0.14 +
+                  shimmer * 0.16 +
+                  rainEnergy * 0.36 +
+                  scanEnergy * 0.28 +
+                  cGlow * 0.42) *
+                  assemble,
+              );
+              ctx.fillText(glyph, px, py);
+            } else if (cellSeed > 0.993) {
+              const twinkle = 0.5 + 0.5 * Math.sin(t * 1.8 + c + r);
+              const bit = Math.floor(t * 1.5 + cellSeed * 19) % 2 === 0 ? "0" : "1";
               ctx.fillStyle = ink;
-              ctx.globalAlpha = (0.07 + twinkle * 0.14) * mountEase;
-              ctx.fillRect(baseX, baseY, dot, dot);
+              ctx.globalAlpha = (0.06 + twinkle * 0.11) * mountEase;
+              ctx.fillText(bit, baseX, baseY);
             }
           }
         }

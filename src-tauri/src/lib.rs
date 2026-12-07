@@ -1,7 +1,8 @@
 use serde::Serialize;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -794,6 +795,341 @@ async fn open_data_folder() -> Result<String, String> {
     .map_err(|e| format!("Task join error: {e}"))?
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpTestResult {
+    pub ok: bool,
+    pub summary: String,
+    pub tools: Vec<String>,
+    pub bridge_reachable: Option<bool>,
+    pub stderr: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportedMcpServer {
+    pub name: String,
+    pub transport: String,
+    pub target: String,
+    pub source: String,
+}
+
+fn check_executable_on_path(bin: &str) -> bool {
+    let mut cmd = if cfg!(target_os = "windows") {
+        let mut c = Command::new("where.exe");
+        c.arg(bin);
+        c
+    } else {
+        let mut c = Command::new("which");
+        c.arg(bin);
+        c
+    };
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd.output().map(|o| o.status.success()).unwrap_or(false)
+}
+
+/// Tests an MCP server live: checks PATH prerequisites, pings optional local app bridges
+/// (e.g. Blender :9876), and runs a real JSON-RPC `initialize` + `tools/list` handshake for stdio.
+#[tauri::command]
+async fn test_mcp_server(
+    transport: String,
+    target: String,
+    local_port: Option<u16>,
+) -> Result<McpTestResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let bridge_reachable = local_port.map(|port| {
+            let addr = SocketAddr::from(([127, 0, 0, 1], port));
+            TcpStream::connect_timeout(&addr, Duration::from_millis(350)).is_ok()
+        });
+
+        let trimmed = target.trim().to_string();
+        if trimmed.is_empty() {
+            return Ok(McpTestResult {
+                ok: false,
+                summary: "Empty MCP command or URL".to_string(),
+                tools: vec![],
+                bridge_reachable,
+                stderr: None,
+            });
+        }
+
+        if transport == "http" {
+            let mut curl = Command::new("curl");
+            curl.args(["-sS", "-o", if cfg!(target_os = "windows") { "NUL" } else { "/dev/null" }, "-w", "%{http_code}", "--max-time", "5", &trimmed]);
+            #[cfg(target_os = "windows")]
+            curl.creation_flags(CREATE_NO_WINDOW);
+            match curl.output() {
+                Ok(out) => {
+                    let code = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                    let err_txt = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                    let reachable = !code.is_empty() && code != "000";
+                    return Ok(McpTestResult {
+                        ok: reachable,
+                        summary: if reachable {
+                            format!("HTTPS endpoint reachable (HTTP {code})")
+                        } else {
+                            "Could not reach HTTPS endpoint".to_string()
+                        },
+                        tools: vec![],
+                        bridge_reachable,
+                        stderr: if err_txt.is_empty() { None } else { Some(err_txt) },
+                    });
+                }
+                Err(e) => {
+                    return Ok(McpTestResult {
+                        ok: false,
+                        summary: format!("HTTP check failed: {e}"),
+                        tools: vec![],
+                        bridge_reachable,
+                        stderr: Some(e.to_string()),
+                    });
+                }
+            }
+        }
+
+        // stdio transport: validate executable first
+        let first_bin = trimmed.split_whitespace().next().unwrap_or("");
+        if !first_bin.is_empty() && !Path::new(first_bin).exists() && !check_executable_on_path(first_bin) {
+            let hint = if first_bin == "uvx" || first_bin == "uv" {
+                "Executable 'uvx' not found in PATH. Install uv: powershell -c \"irm https://astral.sh/uv/install.ps1 | iex\""
+            } else if first_bin == "npx" {
+                "Executable 'npx' not found in PATH. Install Node.js LTS or Bun first."
+            } else {
+                "Executable not found in system PATH."
+            };
+            return Ok(McpTestResult {
+                ok: false,
+                summary: format!("Missing binary: {first_bin}"),
+                tools: vec![],
+                bridge_reachable,
+                stderr: Some(hint.to_string()),
+            });
+        }
+
+        let mut cmd = if cfg!(target_os = "windows") {
+            let mut c = Command::new("cmd");
+            c.args(["/C", &trimmed]);
+            c
+        } else {
+            let mut c = Command::new("sh");
+            c.args(["-lc", &trimmed]);
+            c
+        };
+        #[cfg(target_os = "windows")]
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        cmd.stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+
+        let mut child = match cmd.spawn() {
+            Ok(c) => c,
+            Err(e) => {
+                return Ok(McpTestResult {
+                    ok: false,
+                    summary: format!("Failed to start server: {e}"),
+                    tools: vec![],
+                    bridge_reachable,
+                    stderr: Some(e.to_string()),
+                });
+            }
+        };
+
+        if let Some(mut stdin) = child.stdin.take() {
+            let init_msg = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{},\"clientInfo\":{\"name\":\"ZetaCode\",\"version\":\"0.1.0\"}}}\n";
+            let notif_msg = "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n";
+            let list_msg = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}\n";
+            let _ = stdin.write_all(init_msg.as_bytes());
+            let _ = stdin.write_all(notif_msg.as_bytes());
+            let _ = stdin.write_all(list_msg.as_bytes());
+            let _ = stdin.flush();
+        }
+
+        let stdout = child.stdout.take();
+        let stderr = child.stderr.take();
+
+        let (tx, rx) = std::sync::mpsc::channel::<(Vec<String>, bool)>();
+        if let Some(out) = stdout {
+            std::thread::spawn(move || {
+                let reader = BufReader::new(out);
+                let mut found_tools: Vec<String> = Vec::new();
+                let mut initialized = false;
+                for line in reader.lines().flatten() {
+                    if let Ok(val) = serde_json::from_str::<serde_json::Value>(&line) {
+                        if val.get("id").and_then(|v| v.as_i64()) == Some(1) && val.get("result").is_some() {
+                            initialized = true;
+                        }
+                        if val.get("id").and_then(|v| v.as_i64()) == Some(2) {
+                            if let Some(arr) = val
+                                .get("result")
+                                .and_then(|r| r.get("tools"))
+                                .and_then(|t| t.as_array())
+                            {
+                                for item in arr {
+                                    if let Some(name) = item.get("name").and_then(|n| n.as_str()) {
+                                        found_tools.push(name.to_string());
+                                    }
+                                }
+                            }
+                            let _ = tx.send((found_tools, true));
+                            return;
+                        }
+                    }
+                }
+                let _ = tx.send((found_tools, initialized));
+            });
+        }
+
+        let (tools, handshake_ok) = rx
+            .recv_timeout(Duration::from_secs(6))
+            .unwrap_or((Vec::new(), false));
+
+        let _ = child.kill();
+        let _ = child.wait();
+
+        let mut stderr_buf = String::new();
+        if let Some(mut err_stream) = stderr {
+            let _ = err_stream.read_to_string(&mut stderr_buf);
+        }
+        let stderr_clean = stderr_buf.trim().to_string();
+        let stderr_opt = if stderr_clean.is_empty() {
+            None
+        } else {
+            Some(stderr_clean.chars().take(600).collect())
+        };
+
+        let summary = if handshake_ok {
+            if let Some(false) = bridge_reachable {
+                format!(
+                    "MCP ready ({} tools) · Open local app bridge on :{}",
+                    tools.len(),
+                    local_port.unwrap_or(0)
+                )
+            } else {
+                format!("Connected · {} tools ready", tools.len())
+            }
+        } else if let Some(true) = bridge_reachable {
+            format!(
+                "Local app bridge :{} is open, but stdio MCP timed out",
+                local_port.unwrap_or(0)
+            )
+        } else {
+            "MCP handshake timed out or exited early".to_string()
+        };
+
+        Ok(McpTestResult {
+            ok: handshake_ok,
+            summary,
+            tools,
+            bridge_reachable,
+            stderr: stderr_opt,
+        })
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// Scans standard Claude Desktop, Claude Code, Cursor, VS Code, and Windsurf MCP configs on this PC.
+#[tauri::command]
+async fn import_local_mcp_configs() -> Result<Vec<ImportedMcpServer>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let home = std::env::var("USERPROFILE")
+            .or_else(|_| std::env::var("HOME"))
+            .unwrap_or_default();
+        let appdata = std::env::var("APPDATA").unwrap_or_default();
+
+        let mut candidates: Vec<(String, PathBuf)> = Vec::new();
+        if !appdata.is_empty() {
+            candidates.push((
+                "Claude Desktop".to_string(),
+                PathBuf::from(&appdata).join("Claude").join("claude_desktop_config.json"),
+            ));
+            candidates.push((
+                "VS Code".to_string(),
+                PathBuf::from(&appdata).join("Code").join("User").join("mcp.json"),
+            ));
+        }
+        if !home.is_empty() {
+            candidates.push((
+                "Claude Code".to_string(),
+                PathBuf::from(&home).join(".claude.json"),
+            ));
+            candidates.push((
+                "Cursor".to_string(),
+                PathBuf::from(&home).join(".cursor").join("mcp.json"),
+            ));
+            candidates.push((
+                "Windsurf".to_string(),
+                PathBuf::from(&home)
+                    .join(".codeium")
+                    .join("windsurf")
+                    .join("mcp_config.json"),
+            ));
+        }
+
+        let mut results: Vec<ImportedMcpServer> = Vec::new();
+        let mut seen = std::collections::HashSet::<String>::new();
+
+        for (source, path) in candidates {
+            let Ok(raw) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+                continue;
+            };
+            let map = val
+                .get("mcpServers")
+                .or_else(|| val.get("servers"))
+                .and_then(|v| v.as_object());
+            let Some(servers) = map else {
+                continue;
+            };
+
+            for (name, cfg) in servers {
+                let (transport, target) = if let Some(url) = cfg
+                    .get("url")
+                    .or_else(|| cfg.get("serverUrl"))
+                    .and_then(|u| u.as_str())
+                {
+                    ("http".to_string(), url.to_string())
+                } else if let Some(cmd) = cfg.get("command").and_then(|c| c.as_str()) {
+                    let args: Vec<String> = cfg
+                        .get("args")
+                        .and_then(|a| a.as_array())
+                        .map(|arr| {
+                            arr.iter()
+                                .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let full = if args.is_empty() {
+                        cmd.to_string()
+                    } else {
+                        format!("{cmd} {}", args.join(" "))
+                    };
+                    ("stdio".to_string(), full)
+                } else {
+                    continue;
+                };
+
+                let dedup = format!("{}::{}", name.to_lowercase(), target.to_lowercase());
+                if seen.insert(dedup) {
+                    results.push(ImportedMcpServer {
+                        name: name.clone(),
+                        transport,
+                        target,
+                        source: source.clone(),
+                    });
+                }
+            }
+        }
+
+        Ok(results)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -882,7 +1218,9 @@ pub fn run() {
             remove_git_worktree,
             ensure_daemon_running,
             quit_app,
-            open_data_folder
+            open_data_folder,
+            test_mcp_server,
+            import_local_mcp_configs
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

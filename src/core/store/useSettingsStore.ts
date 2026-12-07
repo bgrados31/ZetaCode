@@ -13,9 +13,13 @@ export interface McpServerConfig {
   id: string;
   name: string;
   transport: "stdio" | "http";
-  target: string; // command (e.g. "npx -y @modelcontextprotocol/server-github") or https URL
+  target: string; // command (e.g. "uvx blender-mcp") or https URL
   enabled: boolean;
   sharedAcrossProviders: boolean;
+  /** Optional local app bridge port to health-ping (e.g. 9876 for Blender MCP). */
+  localPort?: number;
+  /** Short setup hint shown when testing or configuring local app bridges. */
+  guideNote?: string;
 }
 
 const DEFAULT_MCP_SERVERS: McpServerConfig[] = [
