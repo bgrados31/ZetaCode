@@ -87,7 +87,7 @@ export function ModelReasoningPopover({
   const setThreadReasoning = useZetaStore((s) => s.setThreadReasoning);
   const setInspectorTab = useZetaStore((s) => s.setInspectorTab);
   const setInspectorOpen = useZetaStore((s) => s.setInspectorOpen);
-  const setActiveView = useZetaStore((s) => s.setActiveView);
+  const openSettings = useZetaStore((s) => s.openSettings);
   const showToast = useZetaStore((s) => s.showToast);
 
   const runtimes = useProvidersStore((s) => s.runtimes);
@@ -181,7 +181,7 @@ export function ModelReasoningPopover({
         <button
           type="button"
           onClick={() => {
-            setActiveView("settings");
+            openSettings("providers");
             onClose();
           }}
           title="Manage providers & accounts in Settings"

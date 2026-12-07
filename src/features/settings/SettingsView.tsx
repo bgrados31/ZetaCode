@@ -1,42 +1,55 @@
 import { useState } from "react";
 import {
   ArrowLeft,
+  Blocks,
   Cpu,
   FolderCode,
   FolderGit2,
+  FolderOpen,
   FolderPlus,
   GitBranch,
+  Info,
   Keyboard,
+  Monitor,
   MoreHorizontal,
   Palette,
+  Play,
+  RotateCcw,
   Search,
   Sliders,
   Smartphone,
   Upload,
 } from "lucide-react";
-import { Badge, Button, Card, HoverGlideList, Input, Kbd } from "../../components/ui";
+import {
+  AsciiMatrixSurface,
+  BACKDROP_VARIANTS,
+  Badge,
+  Button,
+  Card,
+  DecodeText,
+  HoverGlideList,
+  Input,
+  Kbd,
+  ZetaLogo,
+} from "../../components/ui";
 import { probeT3Server, type T3ProbeResult } from "../../core/adapters/t3";
 import {
   useSettingsStore,
   type AccentPreset,
+  type BackdropPreference,
   type DensityMode,
   type ExternalEditor,
   type FontSizeMode,
   type ThemeMode,
 } from "../../core/store/useSettingsStore";
-import { useZetaStore } from "../../core/store/useZetaStore";
+import { useZetaStore, type SettingsSectionId } from "../../core/store/useZetaStore";
 import { BUILT_IN_THEMES, type BuiltInThemePreset } from "../../core/themes/presets";
 import { cn } from "../../lib/cn";
+import { ensureLocalDaemon, openZetaDataFolder } from "../../lib/tauri";
+import { McpServersPanel } from "./McpServersPanel";
 import { ProvidersPanel } from "./ProvidersPanel";
 
-type SettingsSection =
-  | "themes"
-  | "appearance"
-  | "projects"
-  | "providers"
-  | "workspace"
-  | "remote"
-  | "shortcuts";
+type SettingsSection = SettingsSectionId;
 
 const ACCENTS: { id: AccentPreset; label: string }[] = [
   { id: "teal", label: "Phosphor Teal" },
@@ -55,8 +68,9 @@ interface NavGroup {
 const NAV_GROUPS: NavGroup[] = [
   {
     items: [
-      { id: "shortcuts", label: "Shortcuts", icon: Keyboard },
+      { id: "general", label: "General & Desktop", icon: Monitor },
       { id: "appearance", label: "Appearance", icon: Sliders },
+      { id: "shortcuts", label: "Shortcuts", icon: Keyboard },
     ],
   },
   {
@@ -70,12 +84,16 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Engine & Agents",
     items: [
       { id: "providers", label: "Providers & Handoff", icon: Cpu },
+      { id: "mcp", label: "MCP Servers", icon: Blocks },
       { id: "remote", label: "Remote / iOS", icon: Smartphone },
     ],
   },
   {
     label: "Customize",
-    items: [{ id: "themes", label: "Themes", icon: Palette }],
+    items: [
+      { id: "themes", label: "Themes", icon: Palette },
+      { id: "about", label: "About & Data", icon: Info },
+    ],
   },
 ];
 
@@ -165,7 +183,9 @@ function ThemePreviewSwatch({ preset }: { preset: BuiltInThemePreset }) {
 }
 
 export function SettingsView() {
-  const [section, setSection] = useState<SettingsSection>("themes");
+  const section = useZetaStore((s) => s.settingsSection);
+  const openSettings = useZetaStore((s) => s.openSettings);
+  const setSection = (next: SettingsSection) => openSettings(next);
   const [navSearch, setNavSearch] = useState("");
   const [themeSearch, setThemeSearch] = useState("");
   const [themeTab, setThemeTab] = useState<"all" | "built-in" | "yours">("all");
@@ -193,11 +213,18 @@ export function SettingsView() {
   const backendMode = useSettingsStore((s) => s.backendMode);
   const t3AuthToken = useSettingsStore((s) => s.t3AuthToken);
   const soundEffects = useSettingsStore((s) => s.soundEffects);
+  const closeToTray = useSettingsStore((s) => s.closeToTray);
+  const matrixEffects = useSettingsStore((s) => s.matrixEffects);
+  const backdropPreference = useSettingsStore((s) => s.backdropPreference);
 
   const setTheme = useSettingsStore((s) => s.setTheme);
   const setBackendMode = useSettingsStore((s) => s.setBackendMode);
   const setT3AuthToken = useSettingsStore((s) => s.setT3AuthToken);
   const setSoundEffects = useSettingsStore((s) => s.setSoundEffects);
+  const setCloseToTray = useSettingsStore((s) => s.setCloseToTray);
+  const setMatrixEffects = useSettingsStore((s) => s.setMatrixEffects);
+  const setBackdropPreference = useSettingsStore((s) => s.setBackdropPreference);
+  const resetSettings = useSettingsStore((s) => s.resetSettings);
   const setThemePresetId = useSettingsStore((s) => s.setThemePresetId);
   const setAccent = useSettingsStore((s) => s.setAccent);
   const setDensity = useSettingsStore((s) => s.setDensity);
@@ -583,8 +610,129 @@ export function SettingsView() {
               </div>
             )}
 
+            {/* GENERAL & DESKTOP */}
+            {section === "general" && (
+              <div className="space-y-5">
+                <div>
+                  <h1 className="text-xl font-semibold text-ink">General &amp; Desktop</h1>
+                  <p className="text-xs text-muted mt-1">
+                    System tray behavior, detached daemon control, ambient Matrix backdrops, and audio cues.
+                  </p>
+                </div>
+
+                <Card className="p-4 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-medium text-ink">
+                        Detached Local ZetaDaemon (:3774)
+                      </div>
+                      <div className="text-[11px] text-faint">
+                        Keeps agent sessions &amp; SQLite event journal alive even when the window is closed.
+                      </div>
+                    </div>
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      onClick={() => {
+                        void ensureLocalDaemon(3774)
+                          .then((started) =>
+                            showToast(
+                              started
+                                ? "Started detached ZetaDaemon on :3774"
+                                : "ZetaDaemon is already running on :3774",
+                            ),
+                          )
+                          .catch((err) => showToast(`Daemon launch: ${String(err)}`));
+                      }}
+                    >
+                      <Play className="h-3 w-3 text-accent" />
+                      <span>Ensure Daemon Running</span>
+                    </Button>
+                  </div>
+
+                  <label className="flex items-center justify-between gap-3 pt-3 border-t border-edge cursor-pointer">
+                    <div>
+                      <div className="text-xs font-medium text-ink">
+                        Hide to Windows System Tray on Close (✕)
+                      </div>
+                      <div className="text-[11px] text-faint">
+                        Keeps ZetaCode tucked in the taskbar tray so running agents never stop. Use Quit from tray or ⋯ menu to exit.
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={closeToTray}
+                      onChange={(e) => setCloseToTray(e.target.checked)}
+                      className="h-4 w-4 accent-[var(--zc-accent)]"
+                    />
+                  </label>
+
+                  <label className="flex items-center justify-between gap-3 pt-3 border-t border-edge cursor-pointer">
+                    <div>
+                      <div className="text-xs font-medium text-ink">
+                        Tactile Signal Sounds
+                      </div>
+                      <div className="text-[11px] text-faint">
+                        Subtle harmonic audio cue on turn completion, approval requests, and provider handoff.
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={soundEffects}
+                      onChange={(e) => setSoundEffects(e.target.checked)}
+                      className="h-4 w-4 accent-[var(--zc-accent)]"
+                    />
+                  </label>
+
+                  <label className="flex items-center justify-between gap-3 pt-3 border-t border-edge cursor-pointer">
+                    <div>
+                      <div className="text-xs font-medium text-ink">
+                        60 FPS Matrix Signal Effects
+                      </div>
+                      <div className="text-[11px] text-faint">
+                        Disable for ultra-low battery mode on laptops.
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={matrixEffects}
+                      onChange={(e) => setMatrixEffects(e.target.checked)}
+                      className="h-4 w-4 accent-[var(--zc-accent)]"
+                    />
+                  </label>
+
+                  <div className="space-y-2 pt-3 border-t border-edge">
+                    <label className="text-xs font-medium text-muted">
+                      New Chat Ambient Backdrop
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        [
+                          ...BACKDROP_VARIANTS,
+                          { id: "auto", label: "Auto" },
+                          { id: "off", label: "Off" },
+                        ] as { id: BackdropPreference; label: string }[]
+                      ).map((opt) => (
+                        <Button
+                          key={opt.id}
+                          variant={backdropPreference === opt.id ? "primary" : "secondary"}
+                          size="xs"
+                          onClick={() => setBackdropPreference(opt.id)}
+                        >
+                          {opt.label}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                </Card>
+              </div>
+            )}
+
             {/* PROVIDERS & MULTI-ACCOUNT */}
             {section === "providers" && <ProvidersPanel />}
+
+            {/* MCP SERVERS */}
+            {section === "mcp" && <McpServersPanel />}
 
             {/* WORKSPACE & EDITOR */}
             {section === "workspace" && (
@@ -822,18 +970,106 @@ export function SettingsView() {
                 <Card className="p-4">
                   <div className="divide-y divide-edge text-xs">
                     {[
-                      ["Open Command Palette", "Ctrl + K"],
+                      ["Open Matrix Command Palette", "Ctrl + K"],
+                      ["Navigate Command Palette", "↑ / ↓ + Enter"],
                       ["Toggle Sidebar", "Ctrl + B"],
                       ["Toggle Diff / Context Inspector", "Ctrl + J"],
                       ["New Thread", "Ctrl + N"],
-                      ["Send Message", "Enter"],
+                      ["Slash Commands in Composer", "/"],
+                      ["Mention Workspace File", "@"],
+                      ["Close Thread or File Tab", "Middle Click"],
+                      ["Send or Queue Message (while streaming)", "Enter"],
                       ["Insert Newline", "Shift + Enter"],
+                      ["Close Modal / Cancel Edit", "Esc"],
                     ].map(([label, keys]) => (
                       <div key={label} className="flex items-center justify-between py-2.5">
                         <span className="text-muted">{label}</span>
                         <Kbd>{keys}</Kbd>
                       </div>
                     ))}
+                  </div>
+                </Card>
+              </div>
+            )}
+
+            {/* ABOUT & DATA */}
+            {section === "about" && (
+              <div className="space-y-5">
+                <div>
+                  <h1 className="text-xl font-semibold text-ink">About &amp; Local Data</h1>
+                  <p className="text-xs text-muted mt-1">
+                    Local-first storage paths, build metadata, and configuration reset.
+                  </p>
+                </div>
+
+                <div className="relative overflow-hidden rounded-2xl border border-edge-strong bg-terminal p-5">
+                  <AsciiMatrixSurface mode="continuous" opacity={0.18} />
+                  <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center gap-3.5">
+                      <div className="flex items-center justify-center h-11 w-11 rounded-2xl bg-accent-soft border border-accent/35 text-accent">
+                        <ZetaLogo size={24} />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-base font-semibold text-ink">
+                            <DecodeText text="ZetaCode" durationMs={320} />
+                          </span>
+                          <Badge variant="accent">v0.1.0</Badge>
+                        </div>
+                        <div className="font-mono text-[11px] text-faint mt-0.5">
+                          Tauri v2 (Rust) · React 19 · Tailwind v4 · SQLite WAL
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <Card className="p-4 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-ink">Local Data Directory</div>
+                      <div className="font-mono text-[11px] text-faint truncate mt-0.5">
+                        ~/.zetacode/ (zetacode.sqlite, runtimes/, profiles/)
+                      </div>
+                    </div>
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      onClick={() => {
+                        void openZetaDataFolder()
+                          .then((dir) =>
+                            showToast(
+                              dir
+                                ? `Opened ${dir}`
+                                : "Run in Tauri desktop to open ~/.zetacode",
+                            ),
+                          )
+                          .catch((err) => showToast(`Failed: ${String(err)}`));
+                      }}
+                    >
+                      <FolderOpen className="h-3.5 w-3.5 text-accent" />
+                      <span>Open Data Folder</span>
+                    </Button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-edge">
+                    <div>
+                      <div className="text-xs font-medium text-ink">Reset Settings</div>
+                      <div className="text-[11px] text-faint">
+                        Restores theme, editor, backdrop, and MCP defaults without deleting your chats.
+                      </div>
+                    </div>
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      onClick={() => {
+                        resetSettings();
+                        showToast("Settings restored to defaults");
+                      }}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>Reset to Defaults</span>
+                    </Button>
                   </div>
                 </Card>
               </div>

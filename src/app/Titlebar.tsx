@@ -7,7 +7,9 @@ import {
   ArrowRight,
   CheckCircle2,
   Copy,
+  Cpu,
   Gauge,
+  GitBranch,
   GitFork,
   Maximize2,
   Menu,
@@ -18,6 +20,7 @@ import {
   PanelRight,
   Pin,
   Plus,
+  Power,
   Search,
   Settings,
   Square,
@@ -32,6 +35,7 @@ import {
 } from "../components/ui";
 import { useZetaStore } from "../core/store/useZetaStore";
 import { cn } from "../lib/cn";
+import { quitZetaApp } from "../lib/tauri";
 
 function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -70,6 +74,8 @@ export function Titlebar() {
   const togglePinThread = useZetaStore((s) => s.togglePinThread);
   const toggleArchiveThread = useZetaStore((s) => s.toggleArchiveThread);
   const forkThread = useZetaStore((s) => s.forkThread);
+  const syncThreadGitDiffs = useZetaStore((s) => s.syncThreadGitDiffs);
+  const openSettings = useZetaStore((s) => s.openSettings);
   const setActiveView = useZetaStore((s) => s.setActiveView);
 
   useEffect(() => {
@@ -167,11 +173,36 @@ export function Titlebar() {
           dividerBefore: true,
           onSelect: toggleInspector,
         },
+        ...(activeThreadId
+          ? [
+              {
+                id: "sync-git",
+                label: "Sync live Git diffs",
+                icon: <GitBranch className="h-3.5 w-3.5" />,
+                onSelect: () => void syncThreadGitDiffs(activeThreadId),
+              },
+            ]
+          : []),
+        {
+          id: "open-providers",
+          label: "Providers & Accounts",
+          icon: <Cpu className="h-3.5 w-3.5" />,
+          dividerBefore: true,
+          onSelect: () => openSettings("providers"),
+        },
         {
           id: "open-settings",
           label: "Settings",
           icon: <Settings className="h-3.5 w-3.5" />,
-          onSelect: () => setActiveView("settings"),
+          onSelect: () => openSettings("general"),
+        },
+        {
+          id: "quit-app",
+          label: "Quit ZetaCode",
+          icon: <Power className="h-3.5 w-3.5" />,
+          danger: true,
+          dividerBefore: true,
+          onSelect: () => void quitZetaApp(),
         },
       ];
     }

@@ -31,6 +31,7 @@ export function ChatWorkspace() {
   const pointerRef = useRef({ x: 0, y: 0, active: false });
   const backdropPreference = useSettingsStore((s) => s.backdropPreference);
   const setBackdropPreference = useSettingsStore((s) => s.setBackdropPreference);
+  const matrixEffects = useSettingsStore((s) => s.matrixEffects);
 
   const activeThreadId = useZetaStore((s) => s.activeThreadId);
   const activeProvider = useZetaStore((s) =>
@@ -43,16 +44,18 @@ export function ChatWorkspace() {
   const setAddProjectModalOpen = useZetaStore((s) => s.setAddProjectModalOpen);
 
   // Resolve "auto" mode deterministically per thread so each New Chat gets a fresh figure
-  const resolvedBackdrop: BackdropVariant =
-    backdropPreference === "auto"
-      ? BACKDROP_VARIANTS[
-          Math.abs(
-            (activeThreadId ?? "default")
-              .split("")
-              .reduce((acc, ch) => acc + ch.charCodeAt(0), 0),
-          ) % BACKDROP_VARIANTS.length
-        ].id
-      : backdropPreference;
+  const resolvedBackdrop: BackdropVariant | null =
+    backdropPreference === "off"
+      ? null
+      : backdropPreference === "auto"
+        ? BACKDROP_VARIANTS[
+            Math.abs(
+              (activeThreadId ?? "default")
+                .split("")
+                .reduce((acc, ch) => acc + ch.charCodeAt(0), 0),
+            ) % BACKDROP_VARIANTS.length
+          ].id
+        : backdropPreference;
 
   const prevProviderRef = useRef<{ threadId: string | null; provider: string | undefined }>({
     threadId: activeThreadId,
@@ -210,19 +213,27 @@ export function ChatWorkspace() {
       {/* Architectural 60fps dot-matrix ambient backdrop + radial shockwave on New Chat */}
       {messages.length === 0 && (
         <>
-          <AmbientMatrixBackdrop
-            variant={resolvedBackdrop}
-            pointerRef={pointerRef}
-          />
-          <AsciiMatrixSurface
-            key={`${activeThreadId ?? "empty"}-${resolvedBackdrop}`}
-            mode="radial-reveal"
-            revealDurationMs={1250}
-            opacity={0.32}
-          />
-          {/* Discreet top-right variant switcher (World / Neural / Earth 3D / Topology / Auto) */}
+          {matrixEffects && resolvedBackdrop && (
+            <AmbientMatrixBackdrop
+              variant={resolvedBackdrop}
+              pointerRef={pointerRef}
+            />
+          )}
+          {matrixEffects && (
+            <AsciiMatrixSurface
+              key={`${activeThreadId ?? "empty"}-${resolvedBackdrop ?? "off"}`}
+              mode="radial-reveal"
+              revealDurationMs={1250}
+              opacity={0.32}
+            />
+          )}
+          {/* Discreet top-right variant switcher (World / Neural / Earth 3D / Topology / Auto / Off) */}
           <div className="absolute top-3 right-3 sm:right-5 z-20 flex items-center gap-0.5 p-0.5 rounded-lg border border-edge bg-overlay/90 backdrop-blur-md">
-            {[...BACKDROP_VARIANTS, { id: "auto" as const, label: "Auto" }].map((v) => {
+            {[
+              ...BACKDROP_VARIANTS,
+              { id: "auto" as const, label: "Auto" },
+              { id: "off" as const, label: "Off" },
+            ].map((v) => {
               const active = backdropPreference === v.id;
               return (
                 <button

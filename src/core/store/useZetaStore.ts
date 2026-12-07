@@ -19,6 +19,17 @@ import type {
 
 export type AppView = "chat" | "settings" | "gallery";
 export type InspectorTab = "launcher" | "diff" | "files" | "terminal" | "context";
+export type SettingsSectionId =
+  | "general"
+  | "themes"
+  | "appearance"
+  | "projects"
+  | "providers"
+  | "mcp"
+  | "workspace"
+  | "remote"
+  | "shortcuts"
+  | "about";
 
 export interface QueuedPrompt {
   id: string;
@@ -37,6 +48,7 @@ interface ZetaState {
   messagesByThread: Record<string, Message[]>;
 
   activeView: AppView;
+  settingsSection: SettingsSectionId;
   activeThreadId: string | null;
   openTabIds: string[];
   searchQuery: string;
@@ -65,6 +77,7 @@ interface ZetaState {
     authToken?: string,
   ) => Promise<boolean>;
   setActiveView: (view: AppView) => void;
+  openSettings: (section?: SettingsSectionId) => void;
   selectThread: (threadId: string) => Promise<void>;
   closeTab: (threadId: string) => void;
   closeOtherTabs: (threadId: string) => void;
@@ -131,6 +144,7 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
   messagesByThread: {},
 
   activeView: "chat",
+  settingsSection: "themes",
   activeThreadId: null,
   openTabIds: [],
   searchQuery: "",
@@ -260,6 +274,12 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
   },
 
   setActiveView: (activeView) => set({ activeView, mobileSidebarOpen: false }),
+  openSettings: (section) =>
+    set((s) => ({
+      activeView: "settings",
+      settingsSection: section ?? s.settingsSection,
+      mobileSidebarOpen: false,
+    })),
 
   selectThread: async (threadId) => {
     const state = get();

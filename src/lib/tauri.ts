@@ -84,6 +84,30 @@ export async function removeLocalGitWorktree(
 }
 
 /**
+ * Ensures the detached local `ZetaDaemon` is running on the given port (default 3774).
+ */
+export async function ensureLocalDaemon(port = 3774): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  return invoke<boolean>("ensure_daemon_running", { port });
+}
+
+/**
+ * Exits ZetaCode completely (bypasses hide-to-tray on close).
+ */
+export async function quitZetaApp(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("quit_app");
+}
+
+/**
+ * Opens `~/.zetacode` in the native OS file explorer.
+ */
+export async function openZetaDataFolder(): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<string>("open_data_folder");
+}
+
+/**
  * Opens a local file or folder in the user's configured external editor via Rust.
  */
 export async function openInExternalEditor(

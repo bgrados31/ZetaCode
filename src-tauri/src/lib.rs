@@ -782,6 +782,36 @@ async fn ensure_daemon_running(port: Option<u16>) -> Result<bool, String> {
         .map_err(|e| format!("Task join error: {e}"))?
 }
 
+/// Exits ZetaCode completely (bypassing the hide-to-tray CloseRequested interceptor).
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
+/// Opens `~/.zetacode` (SQLite DB, managed runtimes, isolated profiles) in the OS file manager.
+#[tauri::command]
+async fn open_data_folder() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let home = std::env::var("USERPROFILE")
+            .or_else(|_| std::env::var("HOME"))
+            .unwrap_or_else(|_| ".".to_string());
+        let dir = PathBuf::from(home).join(".zetacode");
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| format!("Failed to prepare ~/.zetacode folder: {e}"))?;
+
+        #[cfg(target_os = "windows")]
+        let _ = Command::new("explorer").arg(&dir).spawn();
+        #[cfg(target_os = "macos")]
+        let _ = Command::new("open").arg(&dir).spawn();
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let _ = Command::new("xdg-open").arg(&dir).spawn();
+
+        Ok(dir.to_string_lossy().replace('\\', "/"))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -868,7 +898,9 @@ pub fn run() {
             uninstall_managed_provider,
             create_git_worktree,
             remove_git_worktree,
-            ensure_daemon_running
+            ensure_daemon_running,
+            quit_app,
+            open_data_folder
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

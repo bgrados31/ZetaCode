@@ -6,8 +6,44 @@ export type AccentPreset = "teal" | "violet" | "sky" | "emerald" | "amber" | "ro
 export type DensityMode = "comfortable" | "compact";
 export type FontSizeMode = "sm" | "md" | "lg";
 export type ExternalEditor = "vscode" | "cursor" | "antigravity" | "zed";
-export type BackdropPreference = "world" | "neural" | "globe" | "topo" | "auto";
+export type BackdropPreference = "world" | "neural" | "globe" | "topo" | "auto" | "off";
 export type BackendMode = "mock" | "daemon" | "t3";
+
+export interface McpServerConfig {
+  id: string;
+  name: string;
+  transport: "stdio" | "http";
+  target: string; // command (e.g. "npx -y @modelcontextprotocol/server-github") or https URL
+  enabled: boolean;
+  sharedAcrossProviders: boolean;
+}
+
+const DEFAULT_MCP_SERVERS: McpServerConfig[] = [
+  {
+    id: "mcp-filesystem",
+    name: "Filesystem",
+    transport: "stdio",
+    target: "npx -y @modelcontextprotocol/server-filesystem",
+    enabled: true,
+    sharedAcrossProviders: true,
+  },
+  {
+    id: "mcp-github",
+    name: "GitHub",
+    transport: "http",
+    target: "https://api.githubcopilot.com/mcp/",
+    enabled: true,
+    sharedAcrossProviders: true,
+  },
+  {
+    id: "mcp-linear",
+    name: "Linear",
+    transport: "http",
+    target: "https://mcp.linear.app/sse",
+    enabled: false,
+    sharedAcrossProviders: true,
+  },
+];
 
 interface SettingsState {
   theme: ThemeMode;
@@ -26,6 +62,9 @@ interface SettingsState {
   customThemeName: string | null;
   backdropPreference: BackdropPreference;
   soundEffects: boolean;
+  closeToTray: boolean;
+  matrixEffects: boolean;
+  mcpServers: McpServerConfig[];
 
   setTheme: (theme: ThemeMode) => void;
   setThemePresetId: (presetId: string) => void;
@@ -43,27 +82,40 @@ interface SettingsState {
   setCustomThemeName: (name: string | null) => void;
   setBackdropPreference: (pref: BackdropPreference) => void;
   setSoundEffects: (enabled: boolean) => void;
+  setCloseToTray: (enabled: boolean) => void;
+  setMatrixEffects: (enabled: boolean) => void;
+  addMcpServer: (input: Omit<McpServerConfig, "id">) => void;
+  toggleMcpServer: (id: string) => void;
+  removeMcpServer: (id: string) => void;
+  resetSettings: () => void;
 }
+
+const DEFAULTS = {
+  theme: "dark" as ThemeMode,
+  themePresetId: "zetacode",
+  accent: "teal" as AccentPreset,
+  density: "comfortable" as DensityMode,
+  fontSize: "md" as FontSizeMode,
+  defaultEditor: "vscode" as ExternalEditor,
+  autoOpenDiffs: true,
+  defaultWorktrees: true,
+  handoffTokenBudget: 2400,
+  t3IosPairingEnabled: true,
+  tailscaleAddress: "http://127.0.0.1:3773",
+  backendMode: "mock" as BackendMode,
+  t3AuthToken: "",
+  customThemeName: null as string | null,
+  backdropPreference: "world" as BackdropPreference,
+  soundEffects: true,
+  closeToTray: true,
+  matrixEffects: true,
+  mcpServers: DEFAULT_MCP_SERVERS,
+};
 
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
-      theme: "dark",
-      themePresetId: "zetacode",
-      accent: "teal",
-      density: "comfortable",
-      fontSize: "md",
-      defaultEditor: "vscode",
-      autoOpenDiffs: true,
-      defaultWorktrees: true,
-      handoffTokenBudget: 2400,
-      t3IosPairingEnabled: true,
-      tailscaleAddress: "http://127.0.0.1:3773",
-      backendMode: "mock",
-      t3AuthToken: "",
-      customThemeName: null,
-      backdropPreference: "world",
-      soundEffects: true,
+      ...DEFAULTS,
 
       setTheme: (theme) => set({ theme }),
       setThemePresetId: (themePresetId) => set({ themePresetId }),
@@ -81,6 +133,30 @@ export const useSettingsStore = create<SettingsState>()(
       setCustomThemeName: (customThemeName) => set({ customThemeName }),
       setBackdropPreference: (backdropPreference) => set({ backdropPreference }),
       setSoundEffects: (soundEffects) => set({ soundEffects }),
+      setCloseToTray: (closeToTray) => set({ closeToTray }),
+      setMatrixEffects: (matrixEffects) => set({ matrixEffects }),
+
+      addMcpServer: (input) =>
+        set((s) => ({
+          mcpServers: [
+            ...s.mcpServers,
+            { ...input, id: `mcp-${Date.now()}` },
+          ],
+        })),
+
+      toggleMcpServer: (id) =>
+        set((s) => ({
+          mcpServers: s.mcpServers.map((m) =>
+            m.id === id ? { ...m, enabled: !m.enabled } : m,
+          ),
+        })),
+
+      removeMcpServer: (id) =>
+        set((s) => ({
+          mcpServers: s.mcpServers.filter((m) => m.id !== id),
+        })),
+
+      resetSettings: () => set({ ...DEFAULTS }),
     }),
     {
       name: "zetacode-settings-v1",
