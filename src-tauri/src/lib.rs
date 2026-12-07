@@ -2850,6 +2850,111 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
     .map_err(|e| format!("Task join error: {e}"))?
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppUpdateInfo {
+    pub current_version: String,
+    pub latest_version: String,
+    pub update_available: bool,
+    pub release_url: String,
+    pub release_notes: Option<String>,
+    pub published_at: Option<String>,
+    pub message: String,
+}
+
+fn parse_semver_tuple(raw: &str) -> Option<(u64, u64, u64)> {
+    let clean = raw.trim().trim_start_matches(['v', 'V']);
+    let core = clean.split('-').next().unwrap_or(clean);
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse::<u64>().ok()?;
+    let minor = parts.next().unwrap_or("0").parse::<u64>().ok()?;
+    let patch = parts.next().unwrap_or("0").parse::<u64>().ok()?;
+    Some((major, minor, patch))
+}
+
+/// Checks GitHub Releases for a newer ZetaCode version asynchronously without blocking the UI thread.
+#[tauri::command]
+async fn check_app_update() -> Result<AppUpdateInfo, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let current = env!("CARGO_PKG_VERSION").to_string();
+        let releases_page = "https://github.com/bgrados31/ZetaCode/releases".to_string();
+
+        let mut cmd = Command::new("curl");
+        cmd.args([
+            "-fsSL",
+            "--max-time",
+            "6",
+            "-H",
+            "Accept: application/vnd.github+json",
+            "-H",
+            &format!("User-Agent: ZetaCode/{current}"),
+            "https://api.github.com/repos/bgrados31/ZetaCode/releases/latest",
+        ]);
+        #[cfg(target_os = "windows")]
+        cmd.creation_flags(CREATE_NO_WINDOW);
+
+        let out = cmd.output().map_err(|e| format!("Failed to check updates: {e}"))?;
+        if !out.status.success() {
+            return Ok(AppUpdateInfo {
+                current_version: current.clone(),
+                latest_version: current,
+                update_available: false,
+                release_url: releases_page,
+                release_notes: None,
+                published_at: None,
+                message: "You are on the latest available build (no published GitHub release yet)."
+                    .to_string(),
+            });
+        }
+
+        let body = String::from_utf8_lossy(&out.stdout);
+        let parsed: serde_json::Value =
+            serde_json::from_str(&body).map_err(|e| format!("Invalid release metadata: {e}"))?;
+        let tag = parsed
+            .get("tag_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or(&current)
+            .trim_start_matches(['v', 'V'])
+            .to_string();
+        let release_url = parsed
+            .get("html_url")
+            .and_then(|v| v.as_str())
+            .map(str::to_string)
+            .unwrap_or(releases_page);
+        let release_notes = parsed
+            .get("body")
+            .and_then(|v| v.as_str())
+            .map(|s| s.chars().take(600).collect::<String>());
+        let published_at = parsed
+            .get("published_at")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+
+        let update_available = match (parse_semver_tuple(&current), parse_semver_tuple(&tag)) {
+            (Some(cur), Some(lat)) => lat > cur,
+            _ => tag != current,
+        };
+
+        let message = if update_available {
+            format!("ZetaCode v{tag} is available (installed: v{current}).")
+        } else {
+            format!("ZetaCode v{current} is up to date.")
+        };
+
+        Ok(AppUpdateInfo {
+            current_version: current,
+            latest_version: tag,
+            update_available,
+            release_url,
+            release_notes,
+            published_at,
+            message,
+        })
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -2959,7 +3064,8 @@ pub fn run() {
             detect_local_ports,
             create_git_checkpoint,
             restore_git_checkpoint,
-            send_os_notification
+            send_os_notification,
+            check_app_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

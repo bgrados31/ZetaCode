@@ -1,8 +1,10 @@
 [package]
 name = "zetacode"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
+description = "Local-first high-performance Agent Development Environment (ADE)"
+authors = ["Bryan Grados <bgrados31>"]
+repository = "https://github.com/bgrados31/ZetaCode"
+license = "MIT"
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

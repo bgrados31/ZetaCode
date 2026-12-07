@@ -28,6 +28,17 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": true,
+    "publisher": "ZetaCode",
+    "category": "DeveloperTool",
+    "shortDescription": "Local-first multi-agent development environment",
+    "longDescription": "ZetaCode is a local-first, high-performance Agent Development Environment (ADE) built with Tauri v2, Rust, and React 19.",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      }
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

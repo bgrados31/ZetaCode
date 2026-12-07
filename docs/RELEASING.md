@@ -1,0 +1,59 @@
+# ZetaCode — Production Release, Signing & Deployment Guide
+
+This document explains how to version, sign, build, and publish production releases of **ZetaCode** for Windows, macOS, and Linux.
+
+---
+
+## 1. One-Time Setup: Signing Keys & GitHub Secrets
+
+Tauri v2 signs updater artifacts (`.sig` + `latest.json`) using an Ed25519 keypair so users can verify updates cryptographically.
+
+1. Generate your signing keypair locally (do **not** commit the private key):
+   ```powershell
+   bun run tauri signer generate -w "$env:USERPROFILE\.tauri\zetacode.key"
+   ```
+2. Copy the **public key** (`zetacode.key.pub`) if you later enable `tauri-plugin-updater` automatic in-app binary replacement in `src-tauri/tauri.conf.json`.
+3. Add the following **GitHub Repository Secrets** (`Settings → Secrets and variables → Actions`):
+   - `TAURI_SIGNING_PRIVATE_KEY`: full contents of `~/.tauri/zetacode.key`
+   - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: password used when generating the key (empty if none)
+
+*(Optional — OS-level code signing to remove Windows SmartScreen / macOS Gatekeeper warnings):*
+- **Windows**: configure `WINDOWS_CERTIFICATE` (base64 PFX) + `WINDOWS_CERTIFICATE_PASSWORD` or Azure Trusted Signing.
+- **macOS**: configure `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`.
+
+---
+
+## 2. Cutting a Release (Automated Versioning + Changelog)
+
+Preview the next version and auto-generated `CHANGELOG.md` entry without touching files:
+```powershell
+bun run release:dry -- minor
+```
+
+Bump version across `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, and `daemon/src/index.ts`, update `CHANGELOG.md`, run full verification (`bun test`, `bun run build`, `cargo check`), commit, tag `vX.Y.Z`, and push to trigger GitHub Actions:
+```powershell
+bun run release -- minor --tag --push
+```
+
+Supported bump arguments: `patch`, `minor`, `major`, or an explicit semver like `0.2.0`.
+
+---
+
+## 3. Automated CI & Multi-Platform Releases (GitHub Actions)
+
+- **`.github/workflows/ci.yml`**: Runs on every push/PR to `main` (`bun test`, `tsc && vite build`, daemon bundle check, and `cargo check`).
+- **`.github/workflows/release.yml`**: Runs automatically when a `v*` tag is pushed (or manually via **Actions → Release → Run workflow**):
+  1. Executes pre-flight tests and TypeScript build.
+  2. Builds native installers across **Windows (`.msi`, `.exe`)**, **macOS (`aarch64` & `x64` `.dmg`)**, and **Linux (`.AppImage`, `.deb`)**.
+  3. Creates a **draft GitHub Release** with all installers and updater artifacts attached. Review the notes and click **Publish release**.
+
+---
+
+## 4. In-App Update Checks & Local Windows Builds
+
+- **In-App**: Open **Settings → About & Local Data** and click **Check for Updates** (`check_app_update` queries GitHub Releases asynchronously and compares semver against the installed version).
+- **Local 1-command Windows installer build**:
+  ```powershell
+  .\scripts\update-zetacode.ps1
+  ```
+  Produces native `.exe` / `.msi` installers in `src-tauri\target\release\bundle\`.

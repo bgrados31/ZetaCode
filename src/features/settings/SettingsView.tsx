@@ -17,7 +17,9 @@ import {
   WidgetIcon as Blocks,
 } from "@solar-icons/react/Linear";
 import {
+  ExternalLink,
   Play,
+  RefreshCw,
   RotateCcw,
   Search,
 } from "lucide-react";
@@ -47,7 +49,13 @@ import {
 import { useZetaStore, type SettingsSectionId } from "../../core/store/useZetaStore";
 import { BUILT_IN_THEMES, type BuiltInThemePreset } from "../../core/themes/presets";
 import { cn } from "../../lib/cn";
-import { ensureLocalDaemon, openZetaDataFolder, setKeepAwakeNative } from "../../lib/tauri";
+import {
+  checkAppUpdateNative,
+  ensureLocalDaemon,
+  openZetaDataFolder,
+  setKeepAwakeNative,
+  type AppUpdateInfo,
+} from "../../lib/tauri";
 import { McpServersPanel } from "./McpServersPanel";
 import { ProvidersPanel } from "./ProvidersPanel";
 
@@ -242,6 +250,24 @@ export function SettingsView() {
   const setTailscaleAddress = useSettingsStore((s) => s.setTailscaleAddress);
 
   const navQuery = navSearch.trim().toLowerCase();
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
+
+  const handleCheckUpdate = async () => {
+    setCheckingUpdate(true);
+    try {
+      const info = await checkAppUpdateNative();
+      setUpdateInfo(info);
+      showToast(info.message);
+    } catch (err) {
+      showToast(
+        `Update check failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
   const filteredThemes = BUILT_IN_THEMES.filter((t) => {
     if (themeTab === "yours") return t.source === "custom";
     const q = themeSearch.trim().toLowerCase();
@@ -1073,6 +1099,7 @@ export function SettingsView() {
                       ["Navigate Command Palette", "↑ / ↓ + Enter"],
                       ["Toggle Sidebar", "Ctrl + B"],
                       ["Toggle Diff / Context Inspector", "Ctrl + J"],
+                      ["Global Project Search", "Ctrl + Shift + F"],
                       ["New Thread", "Ctrl + N"],
                       ["Slash Commands in Composer", "/"],
                       ["Mention Workspace File", "@"],
@@ -1113,14 +1140,52 @@ export function SettingsView() {
                           <span className="text-base font-semibold text-ink">
                             <DecodeText text="ZetaCode" durationMs={320} />
                           </span>
-                          <Badge variant="accent">v0.1.0</Badge>
+                          <Badge variant="accent">
+                            v{updateInfo?.currentVersion ?? "0.1.0"}
+                          </Badge>
                         </div>
                         <div className="font-mono text-[11px] text-faint mt-0.5">
                           Tauri v2 (Rust) · React 19 · Tailwind v4 · SQLite WAL
                         </div>
                       </div>
                     </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="secondary"
+                        size="xs"
+                        disabled={checkingUpdate}
+                        onClick={() => void handleCheckUpdate()}
+                      >
+                        <RefreshCw
+                          className={cn("h-3.5 w-3.5 text-accent", checkingUpdate && "animate-spin")}
+                        />
+                        <span>{checkingUpdate ? "Checking…" : "Check for Updates"}</span>
+                      </Button>
+                      {updateInfo?.updateAvailable && (
+                        <a
+                          href={updateInfo.releaseUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-accent text-accent-ink text-xs font-medium hover:opacity-90 transition-opacity"
+                        >
+                          <span>Download v{updateInfo.latestVersion}</span>
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                    </div>
                   </div>
+                  {updateInfo && (
+                    <div
+                      className={cn(
+                        "relative z-10 mt-3 px-3 py-2 rounded-xl border text-xs",
+                        updateInfo.updateAvailable
+                          ? "bg-accent/12 border-accent/35 text-ink"
+                          : "bg-raised/60 border-edge text-muted",
+                      )}
+                    >
+                      {updateInfo.message}
+                    </div>
+                  )}
                 </div>
 
                 <Card className="p-4 space-y-4">

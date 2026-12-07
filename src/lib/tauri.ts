@@ -470,3 +470,28 @@ export async function sendOsNotificationNative(
   if (!isTauriRuntime()) return;
   await invoke<void>("send_os_notification", { title, body });
 }
+
+export interface AppUpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  updateAvailable: boolean;
+  releaseUrl: string;
+  releaseNotes: string | null;
+  publishedAt: string | null;
+  message: string;
+}
+
+export async function checkAppUpdateNative(): Promise<AppUpdateInfo> {
+  if (isTauriRuntime()) {
+    return invoke<AppUpdateInfo>("check_app_update");
+  }
+  return {
+    currentVersion: "0.1.0",
+    latestVersion: "0.1.0",
+    updateAvailable: false,
+    releaseUrl: "https://github.com/bgrados31/ZetaCode/releases",
+    releaseNotes: null,
+    publishedAt: null,
+    message: "Update check runs natively in the ZetaCode desktop app.",
+  };
+}

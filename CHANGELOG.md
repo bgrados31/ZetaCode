@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to **ZetaCode** are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ZetaCode adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- Unified CLI driver registry and automatic skill/command discovery for 10 providers (`claude-code`, `codex`, `opencode`, `gemini`, `antigravity`, `devin`, `cursor`, `grok`, `aider`, `ollama`).
+- Real per-provider `/` slash command autocomplete (live `system/init` capture, recursive `SKILL.md` scanning, Gemini `.toml` & Markdown template expansion, OpenCode `--command` flag) and real workspace `@` file mentions in `Composer`.
+- 7-item ADE developer pack: native Rust commands (`write_project_file`, `search_project_files`, `detect_local_ports`, `create/restore_git_checkpoint`, `send_os_notification`), inline `Ctrl+S` file editor, global `Ctrl+Shift+F` project search, live local ports detector, visual Git worktrees manager, automatic pre-turn Git checkpoints, OS notifications, and backend-connected Side Chat with active file attachment.
+- Automated release pipeline (`scripts/release.ts`), GitHub Actions CI (`ci.yml`) and multi-platform Tauri v2 release workflow (`release.yml`), plus in-app GitHub release update checker in Settings → About.
+
+### Performance & Security
+- Long-chat optimizations: `requestAnimationFrame` delta batching with O(1) tail updates, progressive 40-message transcript windowing with `content-visibility: auto`, isolated streaming timer, memoized `CodeFence`, daemon 35ms SQLite delta coalescing + automatic `event_journal` pruning, and cache-friendly local context compaction (`0 extra LLM tokens`).
+- Code-split Vite production bundle (-78% main chunk), memoized `DiffViewer`, and hardened daemon CORS / CSWSH origin validation + internal browser URL normalization.
+
+## [0.1.0] - 2026-12-07
+
+### Added
+- Initial local-first **ZetaCode** Agent Development Environment built with Tauri v2 (Rust), React 19, TypeScript, Tailwind CSS v4, and detached Bun `ZetaDaemon` with SQLite WAL persistence.
+- Multi-agent workspace with compact/delta context handoff, integrated terminal, Git & GitHub PR/Issue panel, syntax-highlighted file explorer, internal responsive browser preview, theme presets, and T3 protocol compatibility.

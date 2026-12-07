@@ -6,9 +6,15 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "check:rust": "cargo check --manifest-path src-tauri/Cargo.toml",
+    "verify": "bun test && bun run build && bun run check:rust",
     "preview": "vite preview",
     "daemon": "bun run daemon/src/index.ts",
     "build:daemon": "bun build --compile daemon/src/index.ts --outfile src-tauri/bin/zeta-daemon.exe",
+    "release": "bun run scripts/release.ts",
+    "release:dry": "bun run scripts/release.ts --dry-run",
     "tauri": "tauri"
   },
   "dependencies": {
