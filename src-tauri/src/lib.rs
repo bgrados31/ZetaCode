@@ -1,7 +1,17 @@
 use serde::Serialize;
+use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use tauri::Manager;
+use std::time::Duration;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{Manager, WindowEvent};
+
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
+
+#[cfg(target_os = "windows")]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -719,18 +729,131 @@ async fn remove_git_worktree(repo_path: String, worktree_path: String) -> Result
     .map_err(|e| format!("Task join error: {e}"))?
 }
 
+fn is_daemon_alive(port: u16) -> bool {
+    let addr: SocketAddr = ([127, 0, 0, 1], port).into();
+    TcpStream::connect_timeout(&addr, Duration::from_millis(250)).is_ok()
+}
+
+fn spawn_detached_daemon(port: u16) -> Result<bool, String> {
+    if is_daemon_alive(port) {
+        return Ok(false);
+    }
+
+    // Locate daemon/src/index.ts relative to current working dir or exe parent
+    let mut candidates = Vec::new();
+    if let Ok(cwd) = std::env::current_dir() {
+        candidates.push(cwd.join("daemon").join("src").join("index.ts"));
+        if let Some(parent) = cwd.parent() {
+            candidates.push(parent.join("daemon").join("src").join("index.ts"));
+        }
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join("daemon").join("src").join("index.ts"));
+        }
+    }
+
+    let entry = candidates
+        .into_iter()
+        .find(|p| p.exists())
+        .ok_or_else(|| "daemon/src/index.ts not found".to_string())?;
+
+    let mut cmd = Command::new("bun");
+    cmd.arg("run")
+        .arg(&entry)
+        .env("ZETA_PORT", port.to_string());
+
+    #[cfg(target_os = "windows")]
+    {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    cmd.spawn()
+        .map_err(|e| format!("Failed to launch detached ZetaDaemon: {e}"))?;
+    Ok(true)
+}
+
+/// Ensures the detached local `ZetaDaemon` is running on the given port (default 3774).
+#[tauri::command]
+async fn ensure_daemon_running(port: Option<u16>) -> Result<bool, String> {
+    let target_port = port.unwrap_or(3774);
+    tauri::async_runtime::spawn_blocking(move || spawn_detached_daemon(target_port))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            // Best-effort silent background start of detached ZetaDaemon
+            let _ = spawn_detached_daemon(3774);
+
             if let Some(window) = app.get_webview_window("main") {
                 #[cfg(target_os = "windows")]
                 {
                     let _ = window_vibrancy::apply_acrylic(&window, Some((10, 10, 12, 210)));
                 }
             }
+
+            // Native System Tray icon so closing the window keeps ZetaCode alive in the taskbar tray
+            let show_item = MenuItem::with_id(app, "show", "Open ZetaCode", true, None::<&str>)?;
+            let hide_item = MenuItem::with_id(app, "hide", "Hide to Tray", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", "Quit ZetaCode", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show_item, &hide_item, &quit_item])?;
+
+            let mut tray_builder = TrayIconBuilder::with_id("zetacode-tray")
+                .tooltip("ZetaCode — Running in background")
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => {
+                        if let Some(win) = app.get_webview_window("main") {
+                            let _ = win.unminimize();
+                            let _ = win.show();
+                            let _ = win.set_focus();
+                        }
+                    }
+                    "hide" => {
+                        if let Some(win) = app.get_webview_window("main") {
+                            let _ = win.hide();
+                        }
+                    }
+                    "quit" => {
+                        app.exit(0);
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        let app = tray.app_handle();
+                        if let Some(win) = app.get_webview_window("main") {
+                            let _ = win.unminimize();
+                            let _ = win.show();
+                            let _ = win.set_focus();
+                        }
+                    }
+                });
+
+            if let Some(icon) = app.default_window_icon() {
+                tray_builder = tray_builder.icon(icon.clone());
+            }
+            let _ = tray_builder.build(app)?;
+
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Closing with X hides to the Windows System Tray instead of killing running agents
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
         })
         .invoke_handler(tauri::generate_handler![
             inspect_local_folder,
@@ -744,7 +867,8 @@ pub fn run() {
             install_managed_provider,
             uninstall_managed_provider,
             create_git_worktree,
-            remove_git_worktree
+            remove_git_worktree,
+            ensure_daemon_running
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
