@@ -355,7 +355,7 @@ export function Composer() {
           onDragLeave={() => setIsDraggingFile(false)}
           onDrop={handleDrop}
           className={cn(
-            "relative overflow-hidden rounded-[26px] border bg-raised backdrop-blur-[16px] transition-colors focus-within:border-edge-strong",
+            "relative overflow-hidden rounded-[26px] border bg-card/95 transition-colors focus-within:border-edge-strong",
             isDraggingFile
               ? "border-accent bg-accent-soft/30"
               : isWorking

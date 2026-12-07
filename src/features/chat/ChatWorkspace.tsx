@@ -18,6 +18,7 @@ import {
   type BackdropVariant,
 } from "../../components/ui";
 import { cn } from "../../lib/cn";
+import { isUiInteracting } from "../../lib/perfMode";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { Composer } from "./Composer";
@@ -121,15 +122,15 @@ export function ChatWorkspace() {
     if (!contentEl) return;
 
     const observer = new ResizeObserver(() => {
-      if (!pinnedToBottomRef.current) return;
+      if (isUiInteracting() || !pinnedToBottomRef.current) return;
       if (rafScrollRef.current !== null) return;
       rafScrollRef.current = window.requestAnimationFrame(() => {
         rafScrollRef.current = null;
         const scroller = scrollRef.current;
-        if (!scroller || !pinnedToBottomRef.current) return;
+        if (!scroller || isUiInteracting() || !pinnedToBottomRef.current) return;
         scroller.scrollTo({
           top: scroller.scrollHeight,
-          behavior: "smooth",
+          behavior: "auto",
         });
       });
     });
@@ -198,6 +199,7 @@ export function ChatWorkspace() {
   return (
     <section
       onPointerMove={(e) => {
+        if (messages.length > 0 || isUiInteracting()) return;
         const rect = e.currentTarget.getBoundingClientRect();
         pointerRef.current = {
           x: e.clientX - rect.left,
@@ -208,7 +210,7 @@ export function ChatWorkspace() {
       onPointerLeave={() => {
         pointerRef.current.active = false;
       }}
-      className="relative flex flex-col flex-1 min-w-0 h-full bg-transparent overflow-hidden"
+      className="zc-pane relative flex flex-col flex-1 min-w-0 h-full bg-transparent overflow-hidden"
     >
       {/* Architectural 60fps dot-matrix ambient backdrop + radial shockwave on New Chat */}
       {messages.length === 0 && (
@@ -228,7 +230,7 @@ export function ChatWorkspace() {
             />
           )}
           {/* Discreet top-right variant switcher (World / Neural / Earth 3D / Topology / Auto / Off) */}
-          <div className="absolute top-3 right-3 sm:right-5 z-20 flex items-center gap-0.5 p-0.5 rounded-lg border border-edge bg-overlay/90 backdrop-blur-md">
+          <div className="absolute top-3 right-3 sm:right-5 z-20 flex items-center gap-0.5 p-0.5 rounded-lg border border-edge bg-overlay/95">
             {[
               ...BACKDROP_VARIANTS,
               { id: "auto" as const, label: "Auto" },
@@ -311,7 +313,7 @@ export function ChatWorkspace() {
                         data-glide-item
                         onClick={act.run}
                         style={{ animationDelay: `${80 + idx * 55}ms` }}
-                        className="group flex flex-col justify-between gap-2 p-3.5 rounded-xl border border-edge-strong/80 bg-overlay/92 backdrop-blur-xl hover:border-accent/40 text-left transition-colors duration-150 cursor-pointer shadow-md animate-[deckReveal_420ms_cubic-bezier(0.22,1,0.36,1)_both]"
+                        className="group flex flex-col justify-between gap-2 p-3.5 rounded-xl border border-edge-strong/80 bg-overlay/95 hover:border-accent/40 text-left transition-colors duration-150 cursor-pointer shadow-md animate-[deckReveal_420ms_cubic-bezier(0.22,1,0.36,1)_both]"
                       >
                         <div className="flex items-center justify-between w-full">
                           <span className="flex items-center gap-2">
@@ -363,7 +365,7 @@ export function ChatWorkspace() {
           <button
             type="button"
             onClick={() => scrollToLatest(true)}
-            className="pointer-events-auto inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-edge-strong bg-overlay backdrop-blur-xl text-xs font-medium text-ink shadow-lg hover:bg-raised-hover transition-colors cursor-pointer"
+            className="pointer-events-auto inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-edge-strong bg-overlay text-xs font-medium text-ink shadow-lg hover:bg-raised-hover transition-colors cursor-pointer"
           >
             <span>Jump to latest</span>
             <ArrowDown className="h-3.5 w-3.5 text-muted" />

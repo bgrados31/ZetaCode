@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "../../lib/cn";
+import { isUiInteracting } from "../../lib/perfMode";
 
 const MICRO_GLYPHS: readonly (readonly number[])[] = [
   [0, 0, 0, 0, 0, 0, 0], // space
@@ -141,7 +142,7 @@ export function AsciiSignalBar({
 
     const frame = (now: number) => {
       rafId = window.requestAnimationFrame(frame);
-      if (document.hidden || now - lastDraw < 33) return; // ~30fps
+      if (document.hidden || isUiInteracting() || now - lastDraw < 33) return; // ~30fps
       lastDraw = now;
 
       const t = (now - startTime) * 0.001;
@@ -282,6 +283,7 @@ export function AsciiMatrixSurface({
     let atlas = buildGlyphAtlas(ink, px);
 
     const ro = new ResizeObserver((entries) => {
+      if (isUiInteracting()) return;
       const entry = entries[0];
       if (!entry) return;
       dpr = window.devicePixelRatio || 1;
@@ -326,7 +328,9 @@ export function AsciiMatrixSurface({
       }
 
       rafId = window.requestAnimationFrame(frame);
-      if (document.hidden || now - lastDraw < minFrameMs) return;
+      if (document.hidden || (!isOneShot && isUiInteracting()) || now - lastDraw < minFrameMs) {
+        return;
+      }
       lastDraw = now;
 
       ctx.clearRect(0, 0, bw, bh);

@@ -49,6 +49,15 @@
   line-height: 1.6;
 }
 
+/* Isolate layout & paint invalidations inside panes so panel resize never repaints the entire window */
+.zc-pane {
+  contain: layout paint style;
+}
+
+.zc-scroll-pane {
+  contain: layout paint;
+}
+
 .pb-safe {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }

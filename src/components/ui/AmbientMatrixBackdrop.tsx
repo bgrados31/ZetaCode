@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { cn } from "../../lib/cn";
+import { isUiInteracting } from "../../lib/perfMode";
 
 export type BackdropVariant = "world" | "neural" | "globe" | "topo";
 
@@ -171,22 +172,53 @@ export function AmbientMatrixBackdrop({
       ctx.restore();
     };
 
-    const frame = (now: number) => {
-      rafId = window.requestAnimationFrame(frame);
+    let dpr = Math.min(1.25, window.devicePixelRatio || 1);
+    let bw = Math.max(1, Math.round(canvas.clientWidth * dpr));
+    let bh = Math.max(1, Math.round(canvas.clientHeight * dpr));
+    canvas.width = bw;
+    canvas.height = bh;
 
-      const cssW = Math.max(1, canvas.clientWidth);
-      const cssH = Math.max(1, canvas.clientHeight);
-      const dpr = window.devicePixelRatio || 1;
-      const bw = Math.round(cssW * dpr);
-      const bh = Math.round(cssH * dpr);
-      if (canvas.width !== bw || canvas.height !== bh) {
+    const readThemeColors = () => {
+      const styles = getComputedStyle(document.documentElement);
+      return {
+        ink: styles.getPropertyValue("--zc-ink").trim() || "#ededef",
+        accent: styles.getPropertyValue("--zc-accent").trim() || "#2dd4bf",
+      };
+    };
+    let { ink, accent } = readThemeColors();
+
+    const ro = new ResizeObserver((entries) => {
+      if (isUiInteracting()) return;
+      const entry = entries[0];
+      if (!entry) return;
+      dpr = Math.min(1.25, window.devicePixelRatio || 1);
+      const nextW = Math.max(1, Math.round(entry.contentRect.width * dpr));
+      const nextH = Math.max(1, Math.round(entry.contentRect.height * dpr));
+      if (nextW !== bw || nextH !== bh) {
+        bw = nextW;
+        bh = nextH;
         canvas.width = bw;
         canvas.height = bh;
       }
+    });
+    ro.observe(canvas);
 
-      const styles = getComputedStyle(document.documentElement);
-      const ink = styles.getPropertyValue("--zc-ink").trim() || "#ededef";
-      const accent = styles.getPropertyValue("--zc-accent").trim() || "#2dd4bf";
+    const mo = new MutationObserver(() => {
+      const next = readThemeColors();
+      ink = next.ink;
+      accent = next.accent;
+    });
+    mo.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["style", "data-theme", "data-accent", "class"],
+    });
+
+    let lastDraw = 0;
+
+    const frame = (now: number) => {
+      rafId = window.requestAnimationFrame(frame);
+      if (document.hidden || isUiInteracting() || now - lastDraw < 42) return;
+      lastDraw = now;
 
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, bw, bh);
@@ -537,7 +569,11 @@ export function AmbientMatrixBackdrop({
     };
 
     rafId = window.requestAnimationFrame(frame);
-    return () => window.cancelAnimationFrame(rafId);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      ro.disconnect();
+      mo.disconnect();
+    };
   }, [variant, pointerRef]);
 
   return (

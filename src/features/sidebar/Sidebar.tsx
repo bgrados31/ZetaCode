@@ -1,7 +1,12 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Drawer } from "../../components/ui";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
+import {
+  beginUiInteraction,
+  endUiInteraction,
+  pulseUiInteraction,
+} from "../../lib/perfMode";
 import { SidebarContent } from "./SidebarContent";
 
 const MIN_SIDEBAR_W = 220;
@@ -16,41 +21,69 @@ export function Sidebar() {
   const setSidebarWidth = useZetaStore((s) => s.setSidebarWidth);
 
   const asideRef = useRef<HTMLElement>(null);
-  const innerRef = useRef<HTMLDivElement>(null);
   const draggingRef = useRef(false);
   const liveWidthRef = useRef(sidebarWidth);
+  const prevCollapsedRef = useRef(desktopSidebarCollapsed);
   const [isDragging, setIsDragging] = useState(false);
+
+  // Pause decorative canvases during sidebar open/close glide
+  useEffect(() => {
+    if (desktopSidebarCollapsed !== prevCollapsedRef.current) {
+      prevCollapsedRef.current = desktopSidebarCollapsed;
+      pulseUiInteraction(240);
+    }
+  }, [desktopSidebarCollapsed]);
 
   const onResizePointerDown = (e: PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
-    const target = e.currentTarget;
-    target.setPointerCapture(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
 
     draggingRef.current = true;
     setIsDragging(true);
+    beginUiInteraction();
+
     const startX = e.clientX;
     const startW = sidebarWidth;
     liveWidthRef.current = startW;
+    let latestX = startX;
+    let rafId: number | null = null;
+
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
 
-    const onMove = (ev: globalThis.PointerEvent) => {
+    const flushWidth = () => {
+      rafId = null;
       if (!draggingRef.current) return;
       const clamped = Math.max(
         MIN_SIDEBAR_W,
-        Math.min(MAX_SIDEBAR_W, Math.round(startW + (ev.clientX - startX))),
+        Math.min(MAX_SIDEBAR_W, Math.round(startW + (latestX - startX))),
       );
+      if (clamped === liveWidthRef.current) return;
       liveWidthRef.current = clamped;
-      if (asideRef.current) asideRef.current.style.width = `${clamped}px`;
-      if (innerRef.current) innerRef.current.style.width = `${clamped}px`;
+      if (asideRef.current) {
+        asideRef.current.style.width = `${clamped}px`;
+      }
+    };
+
+    const onMove = (ev: globalThis.PointerEvent) => {
+      if (!draggingRef.current) return;
+      latestX = ev.clientX;
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(flushWidth);
+      }
     };
 
     const onUp = () => {
       draggingRef.current = false;
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
       setIsDragging(false);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
       setSidebarWidth(liveWidthRef.current);
+      endUiInteraction(80);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
@@ -63,25 +96,21 @@ export function Sidebar() {
 
   return (
     <>
-      {/* Desktop persistent resizable inset card (lg+) — zero-rerender Zeron drag-resize */}
+      {/* Desktop persistent resizable inset card (lg+) — rAF-coalesced, CSS-contained */}
       <aside
         ref={asideRef}
         aria-hidden={desktopSidebarCollapsed}
         style={{ width: desktopSidebarCollapsed ? "0px" : `${sidebarWidth}px` }}
         className={cn(
-          "hidden lg:flex relative shrink-0 h-full rounded-xl overflow-hidden will-change-[width]",
+          "zc-pane hidden lg:flex relative shrink-0 h-full rounded-xl overflow-hidden",
           !isDragging &&
-            "transition-[width,opacity,margin] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)]",
+            "transition-[width,opacity,margin] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
           desktopSidebarCollapsed
             ? "opacity-0 pointer-events-none mr-0"
             : "opacity-100 mr-1",
         )}
       >
-        <div
-          ref={innerRef}
-          style={{ width: `${sidebarWidth}px` }}
-          className="h-full shrink-0 flex"
-        >
+        <div className="w-full min-w-[220px] h-full flex">
           <SidebarContent />
         </div>
         {/* Wide 16px invisible seam handle with crisp 1px hover/drag rail + double-click reset */}

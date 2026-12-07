@@ -75,7 +75,7 @@ export function App() {
           {activeView === "chat" && (
             <>
               <div
-                className={`flex min-w-0 h-full overflow-hidden transition-[flex-grow,width,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                className={`zc-pane flex min-w-0 h-full overflow-hidden transition-opacity duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   inspectorOpen && inspectorExpanded
                     ? "flex-[0_0_0%] w-0 opacity-0 pointer-events-none"
                     : "flex-1 opacity-100"

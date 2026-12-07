@@ -40,6 +40,11 @@ import {
   type ToolInspectorTab,
 } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
+import {
+  beginUiInteraction,
+  endUiInteraction,
+  pulseUiInteraction,
+} from "../../lib/perfMode";
 import { detectLanguageLabel, highlightCodeLine } from "../../lib/syntaxHighlight";
 import { openInExternalEditor } from "../../lib/tauri";
 import { BrowserPanel } from "./BrowserPanel";
@@ -634,7 +639,6 @@ function InspectorBody() {
     context: { label: "History", icon: HistoryIcon },
   };
 
-  const swapKey = `${inspectorTab}-${activeFile?.path ?? ""}`;
   const isFullHeightTab =
     inspectorTab === "terminal" ||
     inspectorTab === "git" ||
@@ -780,11 +784,10 @@ function InspectorBody() {
         </div>
       )}
 
-      {/* Animated Tab Content */}
+      {/* Tab Content (kept mounted without key-remounting to prevent DOM/canvas churn) */}
       <div
-        key={swapKey}
         className={cn(
-          "relative z-10 flex-1 min-h-0 p-3 animate-[panelSwap_200ms_cubic-bezier(0.22,1,0.36,1)_both]",
+          "relative z-10 flex-1 min-h-0 p-3",
           isFullHeightTab ? "flex flex-col overflow-hidden" : "overflow-y-auto space-y-3.5",
         )}
       >
@@ -930,45 +933,76 @@ export function RightInspector() {
   const [isDragging, setIsDragging] = useState(false);
   const [expandBurstKey, setExpandBurstKey] = useState(0);
   const prevExpandedRef = useRef(inspectorExpanded);
+  const prevOpenRef = useRef(inspectorOpen);
 
   useEffect(() => {
-    if (inspectorExpanded && !prevExpandedRef.current) {
-      setExpandBurstKey((k) => k + 1);
+    if (inspectorOpen !== prevOpenRef.current) {
+      prevOpenRef.current = inspectorOpen;
+      pulseUiInteraction(220);
+    }
+  }, [inspectorOpen]);
+
+  useEffect(() => {
+    if (inspectorExpanded !== prevExpandedRef.current) {
+      if (inspectorExpanded) {
+        // Trigger Matrix shockwave right after width transition settles (no simultaneous overlap)
+        window.setTimeout(() => setExpandBurstKey((k) => k + 1), 180);
+      }
+      pulseUiInteraction(220);
     }
     prevExpandedRef.current = inspectorExpanded;
   }, [inspectorExpanded]);
 
   const onResizePointerDown = (e: PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
-    const target = e.currentTarget;
-    target.setPointerCapture(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
 
     draggingRef.current = true;
     setIsDragging(true);
+    beginUiInteraction();
+
     const startX = e.clientX;
     const startW = inspectorWidth;
     liveWidthRef.current = startW;
+    let latestX = startX;
+    let rafId: number | null = null;
+
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
 
     const maxW = Math.max(420, window.innerWidth - 360);
 
-    const onMove = (ev: globalThis.PointerEvent) => {
+    const flushWidth = () => {
+      rafId = null;
       if (!draggingRef.current) return;
       const clamped = Math.max(
         300,
-        Math.min(maxW, Math.round(startW - (ev.clientX - startX))),
+        Math.min(maxW, Math.round(startW - (latestX - startX))),
       );
+      if (clamped === liveWidthRef.current) return;
       liveWidthRef.current = clamped;
       if (asideRef.current) asideRef.current.style.width = `${clamped}px`;
     };
 
+    const onMove = (ev: globalThis.PointerEvent) => {
+      if (!draggingRef.current) return;
+      latestX = ev.clientX;
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(flushWidth);
+      }
+    };
+
     const onUp = () => {
       draggingRef.current = false;
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
       setIsDragging(false);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
       setInspectorWidth(liveWidthRef.current);
+      endUiInteraction(80);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
@@ -981,7 +1015,7 @@ export function RightInspector() {
 
   return (
     <>
-      {/* Desktop resizable inset card — zero-rerender Zeron drag-resize + Matrix expand shockwave */}
+      {/* Desktop resizable inset card — rAF-coalesced, CSS-contained, zero drag lag */}
       <aside
         ref={asideRef}
         aria-hidden={!inspectorOpen}
@@ -993,13 +1027,13 @@ export function RightInspector() {
               : { width: `${inspectorWidth}px` }
         }
         className={cn(
-          "hidden lg:flex relative shrink-0 h-full rounded-xl overflow-hidden will-change-[width]",
+          "zc-pane hidden lg:flex relative shrink-0 h-full rounded-xl overflow-hidden",
           !isDragging &&
-            "transition-[width,flex,opacity,margin,border-color,box-shadow] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)]",
+            "transition-[width,flex,opacity,margin] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
           !inspectorOpen
             ? "opacity-0 pointer-events-none border-0 ml-0"
             : inspectorExpanded
-              ? "flex-1 w-full min-w-0 opacity-100 ml-0 border border-accent/35 shadow-[0_0_28px_-14px_var(--zc-accent)]"
+              ? "flex-1 w-full min-w-0 opacity-100 ml-0 border border-accent/35"
               : "opacity-100 ml-1 border border-edge",
         )}
       >
