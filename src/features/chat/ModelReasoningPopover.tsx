@@ -54,10 +54,16 @@ function saveFavorites(list: string[]) {
   }
 }
 
-function estimateAccountWeekPct(accountId: string, isDefault?: boolean): number {
+function estimateAccountUsage(accountId: string, isDefault?: boolean): {
+  sessionPct: number;
+  weekPct: number;
+} {
   let h = 0;
   for (let i = 0; i < accountId.length; i++) h = (h * 31 + accountId.charCodeAt(i)) % 97;
-  return isDefault ? 18 + (h % 45) : 2 + (h % 19);
+  return {
+    sessionPct: isDefault ? 4 + (h % 28) : h % 12,
+    weekPct: isDefault ? 18 + (h % 45) : 2 + (h % 19),
+  };
 }
 
 interface ModelReasoningPopoverProps {
@@ -144,9 +150,10 @@ export function ModelReasoningPopover({
     accounts.find((a) => a.isDefault) ??
     accounts[0];
 
-  const accountUsagePct = activeAccount
-    ? estimateAccountWeekPct(activeAccount.id, activeAccount.isDefault)
+  const activeUsage = activeAccount
+    ? estimateAccountUsage(activeAccount.id, activeAccount.isDefault)
     : null;
+  const accountUsagePct = activeUsage?.weekPct ?? null;
 
   const toggleFavorite = (providerId: ProviderId, modelId: string) => {
     const key = `${providerId}:${modelId}`;
@@ -334,83 +341,85 @@ export function ModelReasoningPopover({
             />
           </div>
 
-          {/* Clean Single-Line Model List with Hover ★ Star */}
-          <div className="max-h-56 overflow-y-auto p-1.5">
-            {listedModels.length === 0 ? (
-              <div className="py-6 text-center text-[12px] text-faint">
-                {activeTab === "favorites"
-                  ? "Star any model to pin it here."
-                  : "No matching models."}
-              </div>
-            ) : (
-              <HoverGlideList>
-                <div className="space-y-0.5">
-                  {listedModels.map((m) => {
-                    const key = `${m.providerId}:${m.modelId}`;
-                    const isFav = favorites.includes(key);
-                    const selected =
-                      thread.activeProvider === m.providerId &&
-                      thread.activeModel === m.modelId;
-                    return (
-                      <div
-                        key={key}
-                        data-glide-item
-                        className={cn(
-                          "group relative overflow-hidden flex items-center justify-between gap-1 rounded-lg border transition-colors",
-                          selected
-                            ? "bg-accent-soft/80 border-accent/40 text-ink"
-                            : "border-transparent text-muted hover:text-ink",
-                        )}
-                      >
-                        {selected && <AsciiMatrixSurface mode="continuous" opacity={0.26} />}
-                        <button
-                          type="button"
-                          onClick={() => handleSelectModel(m.providerId, m.modelId)}
-                          className="relative z-10 flex-1 min-w-0 flex items-center gap-2.5 px-2.5 h-8 text-left cursor-pointer"
-                        >
-                          <ProviderBrandIcon
-                            providerId={m.providerId}
-                            bare
-                            size={14}
-                            active={selected}
-                          />
-                          <span
-                            className={cn(
-                              "text-[13px] truncate",
-                              selected ? "font-medium text-ink" : "text-ink/90",
-                            )}
-                          >
-                            {m.label}
-                          </span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleFavorite(m.providerId, m.modelId);
-                          }}
-                          title={isFav ? "Remove from favorites" : "Add to favorites"}
+          {/* Fixed-Height Model List (prevents layout jump when switching providers) */}
+          <div className="flex flex-col h-[256px]">
+            <div className="flex-1 overflow-y-auto p-1.5">
+              {listedModels.length === 0 ? (
+                <div className="h-full flex items-center justify-center text-[12px] text-faint">
+                  {activeTab === "favorites"
+                    ? "Star any model to pin it here."
+                    : "No matching models."}
+                </div>
+              ) : (
+                <HoverGlideList>
+                  <div className="space-y-0.5">
+                    {listedModels.map((m) => {
+                      const key = `${m.providerId}:${m.modelId}`;
+                      const isFav = favorites.includes(key);
+                      const selected =
+                        thread.activeProvider === m.providerId &&
+                        thread.activeModel === m.modelId;
+                      return (
+                        <div
+                          key={key}
+                          data-glide-item
                           className={cn(
-                            "relative z-10 flex items-center justify-center h-6 w-6 mr-1 rounded-md transition-opacity cursor-pointer shrink-0",
-                            isFav
-                              ? "opacity-100 text-accent"
-                              : "opacity-0 group-hover:opacity-100 text-faint hover:text-ink hover:bg-raised",
+                            "group relative overflow-hidden flex items-center justify-between gap-1 rounded-lg border transition-colors",
+                            selected
+                              ? "bg-accent-soft/80 border-accent/40 text-ink"
+                              : "border-transparent text-muted hover:text-ink",
                           )}
                         >
-                          <Star className={cn("h-3 w-3", isFav && "fill-current")} />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </HoverGlideList>
-            )}
+                          {selected && <AsciiMatrixSurface mode="continuous" opacity={0.26} />}
+                          <button
+                            type="button"
+                            onClick={() => handleSelectModel(m.providerId, m.modelId)}
+                            className="relative z-10 flex-1 min-w-0 flex items-center gap-2.5 px-2.5 h-8 text-left cursor-pointer"
+                          >
+                            <ProviderBrandIcon
+                              providerId={m.providerId}
+                              bare
+                              size={14}
+                              active={selected}
+                            />
+                            <span
+                              className={cn(
+                                "text-[13px] truncate",
+                                selected ? "font-medium text-ink" : "text-ink/90",
+                              )}
+                            >
+                              {m.label}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleFavorite(m.providerId, m.modelId);
+                            }}
+                            title={isFav ? "Remove from favorites" : "Add to favorites"}
+                            className={cn(
+                              "relative z-10 flex items-center justify-center h-6 w-6 mr-1 rounded-md transition-opacity cursor-pointer shrink-0",
+                              isFav
+                                ? "opacity-100 text-accent"
+                                : "opacity-0 group-hover:opacity-100 text-faint hover:text-ink hover:bg-raised",
+                            )}
+                          >
+                            <Star className={cn("h-3 w-3", isFav && "fill-current")} />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </HoverGlideList>
+              )}
+            </div>
 
             {willHandoff && (
-              <div className="flex items-center gap-1.5 px-2.5 pt-1.5 pb-0.5 text-[10.5px] text-faint">
+              <div className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 border-t border-edge/50 bg-shell/40 text-[10.5px] text-faint">
                 <ArrowRightLeft className="h-3 w-3 text-accent shrink-0" />
-                <span>Handoff runs when you send your next prompt</span>
+                <span>Handoff runs on your next prompt</span>
               </div>
             )}
           </div>
@@ -460,7 +469,7 @@ export function ModelReasoningPopover({
             {accounts.map((acc) => {
               const isSelected = activeAccount?.id === acc.id;
               const isEmailRevealed = Boolean(revealedEmails[acc.id]);
-              const pct = estimateAccountWeekPct(acc.id, acc.isDefault);
+              const { sessionPct, weekPct } = estimateAccountUsage(acc.id, acc.isDefault);
               return (
                 <div
                   key={acc.id}
@@ -473,7 +482,7 @@ export function ModelReasoningPopover({
                     showToast(`Account switched to ${acc.label}`);
                   }}
                   className={cn(
-                    "relative overflow-hidden flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border transition-colors cursor-pointer",
+                    "relative overflow-hidden flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border transition-colors cursor-pointer",
                     isSelected
                       ? "bg-accent-soft/80 border-accent/40 text-ink"
                       : "border-transparent hover:bg-raised text-muted hover:text-ink",
@@ -498,7 +507,7 @@ export function ModelReasoningPopover({
                       }}
                       title={isEmailRevealed ? "Click to blur email" : "Click to reveal email"}
                       className={cn(
-                        "block font-mono text-[10.5px] text-faint hover:text-ink transition-all cursor-pointer select-none truncate max-w-[165px]",
+                        "block font-mono text-[10.5px] text-faint hover:text-ink transition-all cursor-pointer select-none truncate max-w-[140px]",
                         isEmailRevealed ? "blur-0" : "blur-[3.5px] hover:blur-[2px]",
                       )}
                     >
@@ -506,11 +515,29 @@ export function ModelReasoningPopover({
                     </button>
                   </div>
 
-                  {typeof pct === "number" && (
-                    <span className="relative z-10 font-mono text-[11px] tabular-nums text-muted shrink-0">
-                      {pct}%
-                    </span>
-                  )}
+                  {/* Aligned 5h session & weekly usage meters */}
+                  <div className="relative z-10 w-[86px] space-y-1 shrink-0">
+                    <div className="grid grid-cols-[18px_1fr_24px] items-center gap-1 text-[9.5px] font-mono tabular-nums">
+                      <span className="text-faint">5h</span>
+                      <span className="h-1 rounded-full bg-raised-hover overflow-hidden">
+                        <span
+                          className="block h-full rounded-full bg-accent/85"
+                          style={{ width: `${Math.max(4, sessionPct)}%` }}
+                        />
+                      </span>
+                      <span className="text-right text-muted">{sessionPct}%</span>
+                    </div>
+                    <div className="grid grid-cols-[18px_1fr_24px] items-center gap-1 text-[9.5px] font-mono tabular-nums">
+                      <span className="text-faint">Wk</span>
+                      <span className="h-1 rounded-full bg-raised-hover overflow-hidden">
+                        <span
+                          className="block h-full rounded-full bg-accent/65"
+                          style={{ width: `${Math.max(4, weekPct)}%` }}
+                        />
+                      </span>
+                      <span className="text-right text-muted">{weekPct}%</span>
+                    </div>
+                  </div>
                 </div>
               );
             })}
