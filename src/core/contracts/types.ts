@@ -1,0 +1,332 @@
+/**
+ * Core typed contracts for ZetaCode.
+ * UI components depend strictly on these interfaces—never on vendor CLI formats.
+ */
+
+export type ProviderId = string;
+
+export type AccessMode = "supervised" | "auto-accept-edits" | "auto" | "full-access";
+
+export type ThreadStatus =
+  | "idle"
+  | "working"
+  | "waiting"
+  | "awaiting_input"
+  | "rate_limited"
+  | "completed"
+  | "error";
+
+export type FileChangeKind = "created" | "modified" | "deleted";
+
+export interface ModelOption {
+  id: string;
+  label: string;
+  contextWindow: number;
+}
+
+/**
+ * Capability-driven UI contract: UI features inspect these flags
+ * instead of hardcoding `if (provider === 'claude')`.
+ */
+export interface HarnessCapabilities {
+  id: ProviderId;
+  displayName: string;
+  shortName: string;
+  connected: boolean;
+  supportsSteering: boolean;
+  supportsPlan: boolean;
+  supportsWorktrees: boolean;
+  reasoningLevels: string[];
+  accessModes: AccessMode[];
+  models: ModelOption[];
+  defaultModel: string;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  path: string;
+  gitBranch: string;
+  hasWorktrees: boolean;
+}
+
+export interface LiveSessionRef {
+  provider: ProviderId;
+  sessionId: string;
+  lastSeq: number;
+  updatedAt: string;
+}
+
+/**
+ * Compact structured state (~1.5k–3k tokens) transferred when switching
+ * agents in the same thread without replaying raw 100k+ token transcripts.
+ */
+export interface CompactContextState {
+  goal: string;
+  decisions: string[];
+  touchedFiles: string[];
+  nextStep: string;
+  estimatedTokens: number;
+  updatedAt: string;
+}
+
+export interface FileChange {
+  id: string;
+  path: string;
+  kind: FileChangeKind;
+  additions: number;
+  deletions: number;
+  diff: string;
+}
+
+export interface ApprovalOption {
+  id: string;
+  label: string;
+  description?: string;
+  recommended?: boolean;
+  variant?: "primary" | "secondary" | "danger";
+}
+
+export interface ApprovalRequest {
+  requestId: string;
+  kind?: "approval" | "question";
+  title: string;
+  description: string;
+  commandPreview?: string;
+  options: ApprovalOption[];
+  allowCustomInput?: boolean;
+  status: "pending" | "resolved";
+  selectedOptionId?: string;
+}
+
+export interface ContextUsage {
+  usedTokens: number;
+  maxTokens: number;
+  cachedTokens: number;
+}
+
+export type MessageBlock =
+  | {
+      id: string;
+      type: "text";
+      content: string;
+    }
+  | {
+      id: string;
+      type: "reasoning";
+      content: string;
+      durationMs?: number;
+    }
+  | {
+      id: string;
+      type: "tool";
+      callId: string;
+      name: string;
+      summary: string;
+      status: "running" | "success" | "error";
+      exitCode?: number;
+      output?: string;
+    }
+  | {
+      id: string;
+      type: "file_change";
+      file: FileChange;
+    }
+  | {
+      id: string;
+      type: "approval";
+      approval: ApprovalRequest;
+    }
+  | {
+      id: string;
+      type: "handoff";
+      fromProvider: ProviderId;
+      toProvider: ProviderId;
+      mode: "compact" | "delta";
+      tokensSent: number;
+    }
+  | {
+      id: string;
+      type: "rate_limit";
+      provider: ProviderId;
+      model: string;
+      resetLabel: string;
+      resolved?: boolean;
+      resumedWith?: ProviderId;
+    };
+
+export interface Message {
+  id: string;
+  threadId: string;
+  role: "user" | "assistant" | "system";
+  provider?: ProviderId;
+  model?: string;
+  createdAt: string;
+  blocks: MessageBlock[];
+}
+
+export interface Thread {
+  id: string;
+  projectId: string;
+  title: string;
+  pinned?: boolean;
+  archived?: boolean;
+  status: ThreadStatus;
+  branch: string;
+  worktreePath?: string;
+  activeProvider: ProviderId;
+  activeModel: string;
+  reasoningLevel: string;
+  accessMode: AccessMode;
+  planMode: boolean;
+  updatedAt: string;
+  contextUsage: ContextUsage;
+  providerSessions: Record<ProviderId, LiveSessionRef>;
+  compactState: CompactContextState;
+  changedFiles: FileChange[];
+}
+
+/**
+ * Normalized AgentEvent discriminated union.
+ * Every backend adapter translates its wire format into these events.
+ */
+export type AgentEvent =
+  | {
+      type: "session_started";
+      threadId: string;
+      provider: ProviderId;
+      sessionId: string;
+      seq: number;
+    }
+  | {
+      type: "text_delta";
+      threadId: string;
+      messageId: string;
+      blockId: string;
+      delta: string;
+      seq: number;
+    }
+  | {
+      type: "reasoning_delta";
+      threadId: string;
+      messageId: string;
+      blockId: string;
+      delta: string;
+      seq: number;
+    }
+  | {
+      type: "tool_call";
+      threadId: string;
+      messageId: string;
+      callId: string;
+      name: string;
+      summary: string;
+      status: "running" | "success" | "error";
+      seq: number;
+    }
+  | {
+      type: "tool_result";
+      threadId: string;
+      messageId: string;
+      callId: string;
+      exitCode: number;
+      output: string;
+      seq: number;
+    }
+  | {
+      type: "file_changed";
+      threadId: string;
+      messageId: string;
+      file: FileChange;
+      seq: number;
+    }
+  | {
+      type: "approval_requested";
+      threadId: string;
+      messageId: string;
+      approval: ApprovalRequest;
+      seq: number;
+    }
+  | {
+      type: "context_usage";
+      threadId: string;
+      usedTokens: number;
+      maxTokens: number;
+      cachedTokens: number;
+      seq: number;
+    }
+  | {
+      type: "handoff_completed";
+      threadId: string;
+      fromProvider: ProviderId;
+      toProvider: ProviderId;
+      mode: "compact" | "delta";
+      tokensSent: number;
+      compactState: CompactContextState;
+      seq: number;
+    }
+  | {
+      type: "rate_limited";
+      threadId: string;
+      messageId: string;
+      provider: ProviderId;
+      model: string;
+      resetLabel: string;
+      seq: number;
+    }
+  | {
+      type: "turn_completed";
+      threadId: string;
+      status: "completed" | "interrupted" | "error";
+      error?: string;
+      seq: number;
+    };
+
+export interface SendMessageInput {
+  threadId: string;
+  content: string;
+  provider: ProviderId;
+  model: string;
+  reasoningLevel: string;
+  accessMode: AccessMode;
+  planMode: boolean;
+}
+
+export interface CreateThreadInput {
+  projectId: string;
+  title?: string;
+  provider: ProviderId;
+  model: string;
+  useWorktree?: boolean;
+}
+
+export interface AddProjectInput {
+  name: string;
+  path: string;
+  gitBranch: string;
+  hasWorktrees?: boolean;
+}
+
+/**
+ * Swappable backend contract: implemented by MockAdapter (Phase 1),
+ * T3ProtocolAdapter (Phase 2), and ZetaDaemonAdapter (Phase 3).
+ */
+export interface AgentBackendAdapter {
+  readonly id: string;
+  readonly name: string;
+  listHarnesses(): Promise<HarnessCapabilities[]>;
+  listProjects(): Promise<Project[]>;
+  addProject(input: AddProjectInput): Promise<Project>;
+  listThreads(): Promise<Thread[]>;
+  getThreadMessages(threadId: string): Promise<Message[]>;
+  createThread(input: CreateThreadInput): Promise<Thread>;
+  sendMessage(input: SendMessageInput): Promise<{ userMessage: Message; assistantMessage: Message }>;
+  interruptThread(threadId: string): Promise<void>;
+  respondToApproval(threadId: string, requestId: string, optionId: string): Promise<void>;
+  switchProvider(
+    threadId: string,
+    toProvider: ProviderId,
+    toModel: string,
+  ): Promise<{ mode: "compact" | "delta"; tokensSent: number }>;
+  subscribe(listener: (event: AgentEvent) => void): () => void;
+}

@@ -1,0 +1,782 @@
+import { useState } from "react";
+import {
+  ArrowLeft,
+  Cpu,
+  FolderCode,
+  FolderGit2,
+  FolderPlus,
+  GitBranch,
+  Keyboard,
+  MoreHorizontal,
+  Palette,
+  Search,
+  Sliders,
+  Smartphone,
+  Sparkles,
+  Upload,
+} from "lucide-react";
+import { Badge, Button, Card, HoverGlideList, Input, Kbd } from "../../components/ui";
+import {
+  useSettingsStore,
+  type AccentPreset,
+  type DensityMode,
+  type ExternalEditor,
+  type FontSizeMode,
+  type ThemeMode,
+} from "../../core/store/useSettingsStore";
+import { useZetaStore } from "../../core/store/useZetaStore";
+import { BUILT_IN_THEMES, type BuiltInThemePreset } from "../../core/themes/presets";
+import { cn } from "../../lib/cn";
+
+type SettingsSection =
+  | "themes"
+  | "appearance"
+  | "projects"
+  | "providers"
+  | "workspace"
+  | "remote"
+  | "shortcuts";
+
+const ACCENTS: { id: AccentPreset; label: string }[] = [
+  { id: "teal", label: "Phosphor Teal" },
+  { id: "emerald", label: "Matrix Emerald" },
+  { id: "violet", label: "Violet" },
+  { id: "sky", label: "Sky" },
+  { id: "amber", label: "Amber" },
+  { id: "rose", label: "Rose" },
+];
+
+interface NavGroup {
+  label?: string;
+  items: { id: SettingsSection; label: string; icon: typeof Palette }[];
+}
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    items: [
+      { id: "shortcuts", label: "Shortcuts", icon: Keyboard },
+      { id: "appearance", label: "Appearance", icon: Sliders },
+    ],
+  },
+  {
+    label: "Workspace",
+    items: [
+      { id: "projects", label: "Projects", icon: FolderGit2 },
+      { id: "workspace", label: "Editor & Git", icon: FolderCode },
+    ],
+  },
+  {
+    label: "Engine & Agents",
+    items: [
+      { id: "providers", label: "Providers & Handoff", icon: Cpu },
+      { id: "remote", label: "Remote / iOS", icon: Smartphone },
+    ],
+  },
+  {
+    label: "Customize",
+    items: [{ id: "themes", label: "Themes", icon: Palette }],
+  },
+];
+
+function ThemePreviewSwatch({ preset }: { preset: BuiltInThemePreset }) {
+  const hasLight = Boolean(preset.light);
+  return (
+    <div className="flex h-9 w-14 rounded-lg border border-edge overflow-hidden shrink-0">
+      {hasLight && preset.light ? (
+        <>
+          <div
+            className="w-1/2 h-full p-1 flex flex-col justify-between"
+            style={{ backgroundColor: preset.light.bg }}
+          >
+            <div className="space-y-0.5">
+              <div
+                className="h-1 w-4 rounded-full"
+                style={{ backgroundColor: preset.light.ink }}
+              />
+              <div
+                className="h-1 w-3 rounded-full opacity-50"
+                style={{ backgroundColor: preset.light.muted }}
+              />
+            </div>
+            <div className="flex gap-0.5">
+              {preset.previewDots.slice(0, 3).map((c, i) => (
+                <span
+                  key={i}
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: c }}
+                />
+              ))}
+            </div>
+          </div>
+          <div
+            className="w-1/2 h-full p-1 flex flex-col justify-between"
+            style={{ backgroundColor: preset.dark.bg }}
+          >
+            <div className="space-y-0.5">
+              <div
+                className="h-1 w-4 rounded-full"
+                style={{ backgroundColor: preset.dark.ink }}
+              />
+              <div
+                className="h-1 w-3 rounded-full opacity-50"
+                style={{ backgroundColor: preset.dark.muted }}
+              />
+            </div>
+            <div className="flex gap-0.5">
+              {preset.previewDots.slice(0, 3).map((c, i) => (
+                <span
+                  key={i}
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: c }}
+                />
+              ))}
+            </div>
+          </div>
+        </>
+      ) : (
+        <div
+          className="w-full h-full p-1.5 flex flex-col justify-between"
+          style={{ backgroundColor: preset.dark.bg }}
+        >
+          <div className="space-y-1">
+            <div
+              className="h-1 w-7 rounded-full"
+              style={{ backgroundColor: preset.dark.ink }}
+            />
+            <div
+              className="h-1 w-5 rounded-full opacity-50"
+              style={{ backgroundColor: preset.dark.muted }}
+            />
+          </div>
+          <div className="flex gap-1">
+            {preset.previewDots.map((c, i) => (
+              <span
+                key={i}
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: c }}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function SettingsView() {
+  const [section, setSection] = useState<SettingsSection>("themes");
+  const [navSearch, setNavSearch] = useState("");
+  const [themeSearch, setThemeSearch] = useState("");
+  const [themeTab, setThemeTab] = useState<"all" | "built-in" | "yours">("all");
+
+  const setActiveView = useZetaStore((s) => s.setActiveView);
+  const setAddProjectModalOpen = useZetaStore((s) => s.setAddProjectModalOpen);
+  const createThread = useZetaStore((s) => s.createThread);
+  const projects = useZetaStore((s) => s.projects);
+  const harnesses = useZetaStore((s) => s.harnesses);
+  const showToast = useZetaStore((s) => s.showToast);
+
+  const theme = useSettingsStore((s) => s.theme);
+  const themePresetId = useSettingsStore((s) => s.themePresetId);
+  const accent = useSettingsStore((s) => s.accent);
+  const density = useSettingsStore((s) => s.density);
+  const fontSize = useSettingsStore((s) => s.fontSize);
+  const defaultEditor = useSettingsStore((s) => s.defaultEditor);
+  const autoOpenDiffs = useSettingsStore((s) => s.autoOpenDiffs);
+  const defaultWorktrees = useSettingsStore((s) => s.defaultWorktrees);
+  const handoffTokenBudget = useSettingsStore((s) => s.handoffTokenBudget);
+  const t3IosPairingEnabled = useSettingsStore((s) => s.t3IosPairingEnabled);
+  const tailscaleAddress = useSettingsStore((s) => s.tailscaleAddress);
+
+  const setTheme = useSettingsStore((s) => s.setTheme);
+  const setThemePresetId = useSettingsStore((s) => s.setThemePresetId);
+  const setAccent = useSettingsStore((s) => s.setAccent);
+  const setDensity = useSettingsStore((s) => s.setDensity);
+  const setFontSize = useSettingsStore((s) => s.setFontSize);
+  const setDefaultEditor = useSettingsStore((s) => s.setDefaultEditor);
+  const setAutoOpenDiffs = useSettingsStore((s) => s.setAutoOpenDiffs);
+  const setDefaultWorktrees = useSettingsStore((s) => s.setDefaultWorktrees);
+  const setHandoffTokenBudget = useSettingsStore((s) => s.setHandoffTokenBudget);
+  const setT3IosPairingEnabled = useSettingsStore((s) => s.setT3IosPairingEnabled);
+  const setTailscaleAddress = useSettingsStore((s) => s.setTailscaleAddress);
+
+  const navQuery = navSearch.trim().toLowerCase();
+  const filteredThemes = BUILT_IN_THEMES.filter((t) => {
+    if (themeTab === "yours") return t.source === "custom";
+    const q = themeSearch.trim().toLowerCase();
+    return !q || t.name.toLowerCase().includes(q) || t.subtitle.toLowerCase().includes(q);
+  });
+
+  return (
+    <section className="flex flex-1 min-w-0 h-full bg-bg overflow-hidden">
+      {/* Zeron-style Left Settings Sidebar */}
+      <aside className="hidden md:flex flex-col w-[240px] shrink-0 border-r border-edge bg-shell h-full select-none">
+        <div className="p-2.5 space-y-2 border-b border-edge/70">
+          <button
+            type="button"
+            onClick={() => setActiveView("chat")}
+            className="w-full flex items-center gap-2 px-2 h-8 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-raised transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Back to chats</span>
+          </button>
+
+          <Input
+            value={navSearch}
+            onChange={(e) => setNavSearch(e.target.value)}
+            placeholder="Search settings"
+            leadingIcon={<Search className="h-3.5 w-3.5" />}
+            trailing={<Kbd>Ctrl F</Kbd>}
+            className="h-8 bg-bg/60"
+          />
+        </div>
+
+        <nav className="flex-1 overflow-y-auto p-2">
+          <HoverGlideList className="space-y-4">
+            {NAV_GROUPS.map((group, gi) => {
+              const visibleItems = group.items.filter(
+                (item) => !navQuery || item.label.toLowerCase().includes(navQuery),
+              );
+              if (visibleItems.length === 0) return null;
+              return (
+                <div key={gi} className="space-y-0.5 mb-4 last:mb-0">
+                  {group.label && (
+                    <div className="px-2.5 py-1 text-[11px] font-medium text-faint">
+                      {group.label}
+                    </div>
+                  )}
+                  {visibleItems.map((item) => {
+                    const Icon = item.icon;
+                    const active = section === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        data-glide-item
+                        onClick={() => setSection(item.id)}
+                        className={cn(
+                          "w-full flex items-center gap-2.5 px-2.5 h-8 rounded-lg text-xs font-medium transition-colors cursor-pointer",
+                          active
+                            ? "bg-raised-hover text-ink"
+                            : "text-muted hover:text-ink",
+                        )}
+                      >
+                        <Icon className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </HoverGlideList>
+        </nav>
+
+        <div className="flex items-center justify-between px-3 py-2.5 border-t border-edge">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="flex items-center justify-center h-6 w-6 rounded-full bg-accent-soft text-accent text-[11px] font-semibold">
+              B
+            </span>
+            <span className="text-xs font-medium text-ink truncate">Bryan</span>
+          </div>
+          <Badge variant="muted" className="text-[10px]">
+            Local
+          </Badge>
+        </div>
+      </aside>
+
+      {/* Right Settings Content */}
+      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+        {/* Mobile section switcher (< md) */}
+        <div className="flex md:hidden items-center gap-1.5 px-3 py-2 border-b border-edge bg-shell overflow-x-auto shrink-0">
+          <Button variant="ghost" size="xs" onClick={() => setActiveView("chat")}>
+            <ArrowLeft className="h-3.5 w-3.5" />
+          </Button>
+          {NAV_GROUPS.flatMap((g) => g.items).map((item) => (
+            <Button
+              key={item.id}
+              variant={section === item.id ? "secondary" : "ghost"}
+              size="xs"
+              onClick={() => setSection(item.id)}
+            >
+              {item.label}
+            </Button>
+          ))}
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6">
+          <div className="mx-auto max-w-3xl space-y-6">
+            {/* THEMES (Zeron-style list with live preview & Use button) */}
+            {section === "themes" && (
+              <div className="space-y-5">
+                <div>
+                  <h1 className="text-xl font-semibold text-ink">Themes</h1>
+                  <p className="text-xs text-muted mt-1">
+                    Colours for ZetaCode. Switch palettes live or import any VS Code JSON theme.
+                  </p>
+                </div>
+
+                {/* Filter tabs + Import button */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge pb-2">
+                  <div className="flex items-center gap-4 text-xs">
+                    {(
+                      [
+                        ["all", `All ${BUILT_IN_THEMES.length}`],
+                        ["built-in", `Built in ${BUILT_IN_THEMES.length}`],
+                        ["yours", "Yours 0"],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setThemeTab(id)}
+                        className={cn(
+                          "pb-2 -mb-2.5 border-b-2 transition-colors cursor-pointer",
+                          themeTab === id
+                            ? "border-ink text-ink font-medium"
+                            : "border-transparent text-muted hover:text-ink",
+                        )}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      showToast("Drop a VS Code .json theme file to import with WCAG contrast check")
+                    }
+                    className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-ink transition-colors cursor-pointer"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>Import theme</span>
+                  </button>
+                </div>
+
+                <Input
+                  value={themeSearch}
+                  onChange={(e) => setThemeSearch(e.target.value)}
+                  placeholder="Search themes"
+                  leadingIcon={<Search className="h-3.5 w-3.5" />}
+                  className="bg-shell/70"
+                />
+
+                {/* Theme rows */}
+                <div className="divide-y divide-edge rounded-xl border border-edge bg-card/50 overflow-hidden">
+                  {filteredThemes.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-faint">
+                      No custom themes imported yet. Click &ldquo;Import theme&rdquo; to add one.
+                    </div>
+                  ) : (
+                    filteredThemes.map((preset) => {
+                      const isActive = themePresetId === preset.id;
+                      return (
+                        <div
+                          key={preset.id}
+                          className="flex items-center justify-between gap-3 px-4 py-3.5 hover:bg-raised/40 transition-colors"
+                        >
+                          <div className="flex items-center gap-3.5 min-w-0">
+                            <ThemePreviewSwatch preset={preset} />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="text-sm font-medium text-ink truncate">
+                                  {preset.name}
+                                </span>
+                                {isActive && <Badge variant="accent">In use</Badge>}
+                              </div>
+                              <div className="text-[11px] text-faint mt-0.5">
+                                Built in · {preset.subtitle}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            {!isActive && (
+                              <Button
+                                variant="secondary"
+                                size="xs"
+                                onClick={() => {
+                                  setThemePresetId(preset.id);
+                                  showToast(`Theme switched to ${preset.name}`);
+                                }}
+                              >
+                                Use
+                              </Button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setThemePresetId(preset.id)}
+                              className="p-1 text-faint hover:text-ink transition-colors cursor-pointer"
+                              title="Apply theme"
+                            >
+                              <MoreHorizontal className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* PROJECTS (Local + GitHub) */}
+            {section === "projects" && (
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h1 className="text-xl font-semibold text-ink">Projects</h1>
+                    <p className="text-xs text-muted mt-1">
+                      Open local folders on this PC or clone repositories directly from GitHub.
+                    </p>
+                  </div>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => setAddProjectModalOpen(true)}
+                  >
+                    <FolderPlus className="h-3.5 w-3.5" />
+                    <span>Open / Import Project</span>
+                  </Button>
+                </div>
+
+                <div className="divide-y divide-edge rounded-xl border border-edge bg-card/50 overflow-hidden">
+                  {projects.map((proj) => (
+                    <div
+                      key={proj.id}
+                      className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 py-3.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <FolderGit2 className="h-4 w-4 text-accent shrink-0" />
+                          <span className="text-sm font-medium text-ink truncate">
+                            {proj.name}
+                          </span>
+                          <Badge variant="muted">
+                            <GitBranch className="h-3 w-3" />
+                            {proj.gitBranch}
+                          </Badge>
+                        </div>
+                        <div className="font-mono text-[11px] text-faint mt-1 truncate">
+                          {proj.path}
+                        </div>
+                      </div>
+                      <Button
+                        variant="secondary"
+                        size="xs"
+                        onClick={() => void createThread(proj.id)}
+                      >
+                        New chat
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* APPEARANCE */}
+            {section === "appearance" && (
+              <div className="space-y-5">
+                <div>
+                  <h1 className="text-xl font-semibold text-ink">Appearance</h1>
+                  <p className="text-xs text-muted mt-1">
+                    Color scheme, accent override, spacing density, and typography scale.
+                  </p>
+                </div>
+
+                <Card className="p-4 space-y-4">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-medium text-muted">Color Scheme</label>
+                      {!BUILT_IN_THEMES.find((t) => t.id === themePresetId)?.light && (
+                        <Badge variant="muted">Active theme is Dark only</Badge>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {(["dark", "light", "system"] as ThemeMode[]).map((m) => {
+                        const activePreset = BUILT_IN_THEMES.find(
+                          (t) => t.id === themePresetId,
+                        );
+                        const lightUnsupported = m === "light" && !activePreset?.light;
+                        return (
+                          <Button
+                            key={m}
+                            variant={theme === m ? "primary" : "secondary"}
+                            size="sm"
+                            disabled={lightUnsupported}
+                            onClick={() => setTheme(m)}
+                            className="capitalize"
+                          >
+                            {m}
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-xs font-medium text-muted">
+                      Accent (ZetaCode default theme)
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {ACCENTS.map((a) => (
+                        <Button
+                          key={a.id}
+                          variant={accent === a.id ? "primary" : "secondary"}
+                          size="xs"
+                          onClick={() => {
+                            setThemePresetId("zetacode");
+                            setAccent(a.id);
+                          }}
+                        >
+                          {a.label}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                    <div className="space-y-2">
+                      <label className="text-xs font-medium text-muted">Density</label>
+                      <div className="flex gap-2">
+                        {(["comfortable", "compact"] as DensityMode[]).map((d) => (
+                          <Button
+                            key={d}
+                            variant={density === d ? "primary" : "secondary"}
+                            size="xs"
+                            onClick={() => setDensity(d)}
+                            className="capitalize flex-1"
+                          >
+                            {d}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <label className="text-xs font-medium text-muted">Chat Font Size</label>
+                      <div className="flex gap-2">
+                        {(["sm", "md", "lg"] as FontSizeMode[]).map((f) => (
+                          <Button
+                            key={f}
+                            variant={fontSize === f ? "primary" : "secondary"}
+                            size="xs"
+                            onClick={() => setFontSize(f)}
+                            className="uppercase flex-1"
+                          >
+                            {f}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </Card>
+              </div>
+            )}
+
+            {/* PROVIDERS & HANDOFF */}
+            {section === "providers" && (
+              <div className="space-y-5">
+                <div>
+                  <h1 className="text-xl font-semibold text-ink">Providers &amp; Handoff</h1>
+                  <p className="text-xs text-muted mt-1">
+                    Capability-driven agent harnesses and compact delta handoff budget.
+                  </p>
+                </div>
+
+                <Card className="p-4 space-y-2.5">
+                  {harnesses.map((h) => (
+                    <div
+                      key={h.id}
+                      className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-edge bg-shell/60"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <Sparkles className="h-3.5 w-3.5 text-accent" />
+                          <span className="text-xs font-semibold text-ink">
+                            {h.displayName}
+                          </span>
+                          <Badge variant={h.connected ? "success" : "muted"}>
+                            {h.connected ? "Connected" : "Offline"}
+                          </Badge>
+                        </div>
+                        <div className="text-[11px] text-faint mt-0.5 font-mono">
+                          {h.defaultModel} · {h.models.length} models
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {h.supportsPlan && <Badge variant="muted">Plan</Badge>}
+                        {h.supportsSteering && <Badge variant="muted">Steering</Badge>}
+                        {h.supportsWorktrees && <Badge variant="muted">Worktrees</Badge>}
+                      </div>
+                    </div>
+                  ))}
+                </Card>
+
+                <Card className="p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-semibold text-ink">
+                      Compact Handoff Token Budget
+                    </label>
+                    <span className="font-mono text-xs text-accent">
+                      {handoffTokenBudget.toLocaleString()} tokens
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={1200}
+                    max={4000}
+                    step={200}
+                    value={handoffTokenBudget}
+                    onChange={(e) => setHandoffTokenBudget(Number(e.target.value))}
+                    className="w-full accent-[var(--zc-accent)] cursor-pointer"
+                  />
+                </Card>
+              </div>
+            )}
+
+            {/* WORKSPACE & EDITOR */}
+            {section === "workspace" && (
+              <div className="space-y-5">
+                <div>
+                  <h1 className="text-xl font-semibold text-ink">Editor &amp; Git</h1>
+                  <p className="text-xs text-muted mt-1">
+                    Default external editor and Git worktree isolation per thread.
+                  </p>
+                </div>
+
+                <Card className="p-4 space-y-4">
+                  <div className="space-y-2">
+                    <label className="text-xs font-medium text-muted">External Editor</label>
+                    <div className="flex flex-wrap gap-2">
+                      {(["vscode", "cursor", "antigravity", "zed"] as ExternalEditor[]).map(
+                        (ed) => (
+                          <Button
+                            key={ed}
+                            variant={defaultEditor === ed ? "primary" : "secondary"}
+                            size="xs"
+                            onClick={() => setDefaultEditor(ed)}
+                            className="capitalize"
+                          >
+                            {ed}
+                          </Button>
+                        ),
+                      )}
+                    </div>
+                  </div>
+
+                  <label className="flex items-center justify-between gap-3 pt-2 border-t border-edge cursor-pointer">
+                    <div>
+                      <div className="text-xs font-medium text-ink">
+                        Auto-open Diff Inspector on file click
+                      </div>
+                      <div className="text-[11px] text-faint">
+                        Opens the right inspector split view when clicking a File Change Card.
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={autoOpenDiffs}
+                      onChange={(e) => setAutoOpenDiffs(e.target.checked)}
+                      className="h-4 w-4 accent-[var(--zc-accent)]"
+                    />
+                  </label>
+
+                  <label className="flex items-center justify-between gap-3 pt-2 border-t border-edge cursor-pointer">
+                    <div>
+                      <div className="text-xs font-medium text-ink">
+                        Create isolated Git worktree per new thread
+                      </div>
+                      <div className="text-[11px] text-faint">
+                        Prevents parallel agents from colliding on the same working tree.
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={defaultWorktrees}
+                      onChange={(e) => setDefaultWorktrees(e.target.checked)}
+                      className="h-4 w-4 accent-[var(--zc-accent)]"
+                    />
+                  </label>
+                </Card>
+              </div>
+            )}
+
+            {/* REMOTE / iOS */}
+            {section === "remote" && (
+              <div className="space-y-5">
+                <div>
+                  <h1 className="text-xl font-semibold text-ink">Remote / Mobile</h1>
+                  <p className="text-xs text-muted mt-1">
+                    Local daemon address and native T3 iOS companion pairing over Tailscale.
+                  </p>
+                </div>
+
+                <Card className="p-4 space-y-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-muted">
+                      Tailscale / Local Server Address
+                    </label>
+                    <Input
+                      value={tailscaleAddress}
+                      onChange={(e) => setTailscaleAddress(e.target.value)}
+                      placeholder="100.x.y.z:3773"
+                    />
+                  </div>
+
+                  <label className="flex items-center justify-between gap-3 pt-2 border-t border-edge cursor-pointer">
+                    <div>
+                      <div className="text-xs font-medium text-ink">
+                        T3 Protocol Compatibility Bridge
+                      </div>
+                      <div className="text-[11px] text-faint">
+                        Preserves T3 WebSocket frames while isolating ZetaCode under /api/zeta/*.
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={t3IosPairingEnabled}
+                      onChange={(e) => setT3IosPairingEnabled(e.target.checked)}
+                      className="h-4 w-4 accent-[var(--zc-accent)]"
+                    />
+                  </label>
+                </Card>
+              </div>
+            )}
+
+            {/* SHORTCUTS */}
+            {section === "shortcuts" && (
+              <div className="space-y-5">
+                <div>
+                  <h1 className="text-xl font-semibold text-ink">Shortcuts</h1>
+                  <p className="text-xs text-muted mt-1">
+                    Keyboard-first navigation across ZetaCode.
+                  </p>
+                </div>
+
+                <Card className="p-4">
+                  <div className="divide-y divide-edge text-xs">
+                    {[
+                      ["Open Command Palette", "Ctrl + K"],
+                      ["Toggle Sidebar", "Ctrl + B"],
+                      ["Toggle Diff / Context Inspector", "Ctrl + J"],
+                      ["New Thread", "Ctrl + N"],
+                      ["Send Message", "Enter"],
+                      ["Insert Newline", "Shift + Enter"],
+                    ].map(([label, keys]) => (
+                      <div key={label} className="flex items-center justify-between py-2.5">
+                        <span className="text-muted">{label}</span>
+                        <Kbd>{keys}</Kbd>
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
