@@ -40,6 +40,50 @@ export async function createProviderProfileDir(
 }
 
 /**
+ * Installs a provider CLI cleanly into `~/.zetacode/runtimes/<provider>` via Rust.
+ */
+export async function installManagedProviderCli(
+  providerId: string,
+): Promise<DetectedProviderCli | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<DetectedProviderCli>("install_managed_provider", { providerId });
+}
+
+/**
+ * Cleanly removes `~/.zetacode/runtimes/<provider>` via Rust.
+ */
+export async function uninstallManagedProviderCli(
+  providerId: string,
+): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  await invoke("uninstall_managed_provider", { providerId });
+  return true;
+}
+
+/**
+ * Creates a real isolated Git worktree for parallel agent execution via Rust.
+ */
+export async function createLocalGitWorktree(
+  repoPath: string,
+  branchName: string,
+): Promise<GitWorktreeInfo | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<GitWorktreeInfo>("create_git_worktree", { repoPath, branchName });
+}
+
+/**
+ * Removes an isolated Git worktree cleanly via Rust.
+ */
+export async function removeLocalGitWorktree(
+  repoPath: string,
+  worktreePath: string,
+): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  await invoke("remove_git_worktree", { repoPath, worktreePath });
+  return true;
+}
+
+/**
  * Opens a local file or folder in the user's configured external editor via Rust.
  */
 export async function openInExternalEditor(

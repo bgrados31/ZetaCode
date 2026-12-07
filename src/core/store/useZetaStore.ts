@@ -1,7 +1,9 @@
 import { create } from "zustand";
 import { playSignalCue } from "../../lib/sound";
+import { getLocalGitDiffs } from "../../lib/tauri";
 import { defaultAdapter } from "../adapters/mock";
 import { T3ProtocolAdapter } from "../adapters/t3";
+import { buildCompactHandoff } from "../handoff/deltaBuilder";
 import type {
   AccessMode,
   AddProjectInput,
@@ -88,6 +90,7 @@ interface ZetaState {
 
   // Thread composer actions
   sendMessage: (content: string) => Promise<void>;
+  syncThreadGitDiffs: (threadId: string) => Promise<number>;
   enqueuePrompt: (threadId: string, content: string) => void;
   removeQueuedPrompt: (threadId: string, queueId: string) => void;
   sendQueuedPromptNow: (threadId: string, queueId: string) => Promise<void>;
@@ -896,6 +899,9 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
     if (!thread || !harness || thread.activeProvider === providerId) return;
 
     const toModel = harness.defaultModel;
+    const msgs = state.messagesByThread[threadId] ?? [];
+    const handoff = buildCompactHandoff(thread, msgs, providerId);
+
     set((s) => ({
       threads: {
         ...s.threads,
@@ -903,6 +909,7 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
           ...s.threads[threadId],
           activeProvider: providerId,
           activeModel: toModel,
+          compactState: handoff.state,
           reasoningLevel: harness.reasoningLevels.includes(thread.reasoningLevel)
             ? thread.reasoningLevel
             : harness.reasoningLevels[0] ?? "medium",
@@ -915,6 +922,42 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
     }));
 
     await state.adapter.switchProvider(threadId, providerId, toModel);
+  },
+
+  syncThreadGitDiffs: async (threadId) => {
+    const state = get();
+    const thread = state.threads[threadId];
+    if (!thread) return 0;
+    const project = state.projects.find((p) => p.id === thread.projectId);
+    const repoPath = thread.worktreePath ?? project?.path;
+    if (!repoPath) return 0;
+
+    try {
+      const diffs = await getLocalGitDiffs(repoPath);
+      if (diffs.length === 0) {
+        state.showToast("Working tree is clean (no uncommitted Git diffs)");
+        return 0;
+      }
+      set((s) => {
+        const cur = s.threads[threadId];
+        if (!cur) return s;
+        return {
+          threads: {
+            ...s.threads,
+            [threadId]: { ...cur, changedFiles: diffs },
+          },
+          openInspectorFiles: diffs.slice(0, 4).map((d) => d.path),
+          selectedFilePath: diffs[0]?.path ?? s.selectedFilePath,
+          inspectorTab: "diff",
+          inspectorOpen: true,
+        };
+      });
+      state.showToast(`Synced ${diffs.length} live Git diffs from ${project?.name ?? "repo"}`);
+      return diffs.length;
+    } catch (err) {
+      state.showToast(`Git diff sync failed: ${err instanceof Error ? err.message : String(err)}`);
+      return 0;
+    }
   },
 
   setThreadAccount: (threadId, accountId) =>

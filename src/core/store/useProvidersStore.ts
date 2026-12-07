@@ -3,6 +3,8 @@ import { persist } from "zustand/middleware";
 import {
   createProviderProfileDir,
   detectInstalledProviders,
+  installManagedProviderCli,
+  uninstallManagedProviderCli,
 } from "../../lib/tauri";
 import type { ProviderAccount, ProviderId } from "../contracts/types";
 
@@ -228,24 +230,38 @@ export const useProvidersStore = create<ProvidersState>()(
             [providerId]: { ...s.runtimes[providerId], busyAction: "installing" },
           },
         }));
-        await new Promise((r) => window.setTimeout(r, 850));
-        set((s) => {
-          const cur = s.runtimes[providerId];
-          if (!cur) return s;
-          return {
+        try {
+          const nativeRes = await installManagedProviderCli(providerId);
+          if (!nativeRes) {
+            await new Promise((r) => window.setTimeout(r, 700));
+          }
+          set((s) => {
+            const cur = s.runtimes[providerId];
+            if (!cur) return s;
+            return {
+              runtimes: {
+                ...s.runtimes,
+                [providerId]: {
+                  ...cur,
+                  installed: true,
+                  source: "managed",
+                  version: nativeRes?.version ?? cur.latestVersion,
+                  executablePath:
+                    nativeRes?.executablePath ?? `~/.zetacode/runtimes/${providerId}`,
+                  busyAction: null,
+                },
+              },
+            };
+          });
+        } catch (err) {
+          set((s) => ({
             runtimes: {
               ...s.runtimes,
-              [providerId]: {
-                ...cur,
-                installed: true,
-                source: "managed",
-                version: cur.latestVersion,
-                executablePath: `~/.zetacode/runtimes/${providerId}`,
-                busyAction: null,
-              },
+              [providerId]: { ...s.runtimes[providerId], busyAction: null },
             },
-          };
-        });
+          }));
+          throw err;
+        }
       },
 
       updateProvider: async (providerId) => {
@@ -279,24 +295,37 @@ export const useProvidersStore = create<ProvidersState>()(
             [providerId]: { ...s.runtimes[providerId], busyAction: "uninstalling" },
           },
         }));
-        await new Promise((r) => window.setTimeout(r, 500));
-        set((s) => {
-          const cur = s.runtimes[providerId];
-          if (!cur) return s;
-          return {
+        try {
+          const removed = await uninstallManagedProviderCli(providerId);
+          if (!removed) {
+            await new Promise((r) => window.setTimeout(r, 450));
+          }
+          set((s) => {
+            const cur = s.runtimes[providerId];
+            if (!cur) return s;
+            return {
+              runtimes: {
+                ...s.runtimes,
+                [providerId]: {
+                  ...cur,
+                  installed: false,
+                  source: "none",
+                  version: null,
+                  executablePath: null,
+                  busyAction: null,
+                },
+              },
+            };
+          });
+        } catch (err) {
+          set((s) => ({
             runtimes: {
               ...s.runtimes,
-              [providerId]: {
-                ...cur,
-                installed: false,
-                source: "none",
-                version: null,
-                executablePath: null,
-                busyAction: null,
-              },
+              [providerId]: { ...s.runtimes[providerId], busyAction: null },
             },
-          };
-        });
+          }));
+          throw err;
+        }
       },
 
       addAccount: async (providerId, label, email) => {

@@ -531,6 +531,194 @@ async fn create_provider_profile(provider_id: String, profile_id: String) -> Res
     .map_err(|e| format!("Task join error: {e}"))?
 }
 
+/// Installs a provider CLI cleanly into `~/.zetacode/runtimes/<provider>` without touching global PATH.
+#[tauri::command]
+async fn install_managed_provider(provider_id: String) -> Result<DetectedProviderCli, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let pkg = match provider_id.as_str() {
+            "claude-code" | "claude" => "@anthropic-ai/claude-code",
+            "codex" => "@openai/codex",
+            "opencode" => "opencode-ai",
+            "gemini" => "@google/gemini-cli",
+            "antigravity" => {
+                return Err(
+                    "Antigravity (agy) uses its native installer; install it via agy and click Scan PC."
+                        .to_string(),
+                );
+            }
+            _ => return Err(format!("Unsupported managed provider: {provider_id}")),
+        };
+
+        let home = std::env::var("USERPROFILE")
+            .or_else(|_| std::env::var("HOME"))
+            .unwrap_or_else(|_| ".".to_string());
+        let runtime_dir = PathBuf::from(home)
+            .join(".zetacode")
+            .join("runtimes")
+            .join(&provider_id);
+
+        std::fs::create_dir_all(&runtime_dir)
+            .map_err(|e| format!("Failed to create runtime directory: {e}"))?;
+
+        #[cfg(target_os = "windows")]
+        let output = Command::new("cmd")
+            .args(["/C", "bun", "add", pkg])
+            .current_dir(&runtime_dir)
+            .output()
+            .or_else(|_| {
+                Command::new("cmd")
+                    .args(["/C", "npm", "install", "--no-audit", "--no-fund", pkg])
+                    .current_dir(&runtime_dir)
+                    .output()
+            })
+            .map_err(|e| format!("Failed to run bun/npm installer: {e}"))?;
+
+        #[cfg(not(target_os = "windows"))]
+        let output = Command::new("bun")
+            .args(["add", pkg])
+            .current_dir(&runtime_dir)
+            .output()
+            .or_else(|_| {
+                Command::new("npm")
+                    .args(["install", "--no-audit", "--no-fund", pkg])
+                    .current_dir(&runtime_dir)
+                    .output()
+            })
+            .map_err(|e| format!("Failed to run bun/npm installer: {e}"))?;
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(if stderr.is_empty() {
+                format!("Failed to install {pkg}")
+            } else {
+                stderr.chars().take(240).collect()
+            });
+        }
+
+        Ok(DetectedProviderCli {
+            id: provider_id,
+            installed: true,
+            source: "managed".to_string(),
+            version: Some("latest".to_string()),
+            executable_path: Some(runtime_dir.to_string_lossy().replace('\\', "/")),
+        })
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// Cleanly deletes an isolated `~/.zetacode/runtimes/<provider>` folder.
+#[tauri::command]
+async fn uninstall_managed_provider(provider_id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let safe_id: String = provider_id
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+            .collect();
+        if safe_id.is_empty() {
+            return Err("Invalid provider id".to_string());
+        }
+
+        let home = std::env::var("USERPROFILE")
+            .or_else(|_| std::env::var("HOME"))
+            .unwrap_or_else(|_| ".".to_string());
+        let runtime_dir = PathBuf::from(home)
+            .join(".zetacode")
+            .join("runtimes")
+            .join(&safe_id);
+
+        if runtime_dir.exists() {
+            std::fs::remove_dir_all(&runtime_dir)
+                .map_err(|e| format!("Failed to remove managed runtime: {e}"))?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// Creates an isolated Git worktree for parallel agent execution on a dedicated branch.
+#[tauri::command]
+async fn create_git_worktree(
+    repo_path: String,
+    branch_name: String,
+) -> Result<GitWorktreeInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let canonical = Path::new(repo_path.trim())
+            .canonicalize()
+            .map_err(|e| format!("Invalid repository path: {e}"))?;
+        let safe_branch: String = branch_name
+            .trim()
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_' || *c == '/')
+            .collect();
+        if safe_branch.is_empty() {
+            return Err("Branch name is required".to_string());
+        }
+
+        let slug = safe_branch.replace('/', "-");
+        let worktrees_root = canonical
+            .parent()
+            .unwrap_or(&canonical)
+            .join(".zetacode-worktrees");
+        std::fs::create_dir_all(&worktrees_root)
+            .map_err(|e| format!("Failed to prepare worktrees folder: {e}"))?;
+        let target = worktrees_root.join(&slug);
+
+        let output = Command::new("git")
+            .args(["worktree", "add", "-b", &safe_branch])
+            .arg(&target)
+            .current_dir(&canonical)
+            .output()
+            .map_err(|e| format!("Failed to execute git worktree add: {e}"))?;
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(if stderr.is_empty() {
+                "git worktree add failed".to_string()
+            } else {
+                stderr
+            });
+        }
+
+        Ok(GitWorktreeInfo {
+            path: target.to_string_lossy().replace('\\', "/"),
+            branch: safe_branch,
+            is_main: false,
+        })
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// Removes an isolated Git worktree cleanly.
+#[tauri::command]
+async fn remove_git_worktree(repo_path: String, worktree_path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let canonical = Path::new(repo_path.trim())
+            .canonicalize()
+            .map_err(|e| format!("Invalid repository path: {e}"))?;
+
+        let output = Command::new("git")
+            .args(["worktree", "remove", "--force", worktree_path.trim()])
+            .current_dir(&canonical)
+            .output()
+            .map_err(|e| format!("Failed to execute git worktree remove: {e}"))?;
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(if stderr.is_empty() {
+                "git worktree remove failed".to_string()
+            } else {
+                stderr
+            });
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -552,7 +740,11 @@ pub fn run() {
             get_git_diffs,
             list_git_worktrees,
             detect_installed_providers,
-            create_provider_profile
+            create_provider_profile,
+            install_managed_provider,
+            uninstall_managed_provider,
+            create_git_worktree,
+            remove_git_worktree
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

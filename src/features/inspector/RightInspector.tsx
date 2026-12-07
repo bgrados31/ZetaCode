@@ -361,6 +361,7 @@ function InspectorBody() {
   const setInspectorTab = useZetaStore((s) => s.setInspectorTab);
   const openFileInInspector = useZetaStore((s) => s.openFileInInspector);
   const closeInspectorFile = useZetaStore((s) => s.closeInspectorFile);
+  const syncThreadGitDiffs = useZetaStore((s) => s.syncThreadGitDiffs);
   const setInspectorOpen = useZetaStore((s) => s.setInspectorOpen);
 
   const project = projects.find((p) => p.id === thread?.projectId) ?? projects[0];
@@ -512,34 +513,51 @@ function InspectorBody() {
         )}
 
         {inspectorTab === "files" && (
-          <HoverGlideList pillClassName="rounded-xl">
-            <div className="space-y-1">
-              {files.length === 0 ? (
-                <p className="text-xs text-faint py-8 text-center">
-                  No modified files tracked yet.
-                </p>
-              ) : (
-                files.map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    data-glide-item
-                    onClick={() => openFileInInspector(f.path)}
-                    className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-edge bg-card/50 text-left transition-colors duration-150 cursor-pointer"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-mono text-xs text-ink truncate">{f.path}</div>
-                      <div className="text-[11px] text-faint capitalize mt-0.5">{f.kind}</div>
-                    </div>
-                    <div className="flex items-center gap-1.5 font-mono text-xs shrink-0">
-                      <span className="text-success">+{f.additions}</span>
-                      <span className="text-danger">-{f.deletions}</span>
-                    </div>
-                  </button>
-                ))
-              )}
-            </div>
-          </HoverGlideList>
+          <div className="space-y-2">
+            {thread && (
+              <div className="flex items-center justify-between gap-2 px-1">
+                <span className="font-mono text-[10.5px] uppercase tracking-wider text-faint">
+                  Working tree ({files.length})
+                </span>
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  onClick={() => void syncThreadGitDiffs(thread.id)}
+                >
+                  <GitBranch className="h-3 w-3 text-accent" />
+                  <span>Sync Git</span>
+                </Button>
+              </div>
+            )}
+            <HoverGlideList pillClassName="rounded-xl">
+              <div className="space-y-1">
+                {files.length === 0 ? (
+                  <p className="text-xs text-faint py-8 text-center">
+                    No modified files tracked yet.
+                  </p>
+                ) : (
+                  files.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      data-glide-item
+                      onClick={() => openFileInInspector(f.path)}
+                      className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-edge bg-card/50 text-left transition-colors duration-150 cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-mono text-xs text-ink truncate">{f.path}</div>
+                        <div className="text-[11px] text-faint capitalize mt-0.5">{f.kind}</div>
+                      </div>
+                      <div className="flex items-center gap-1.5 font-mono text-xs shrink-0">
+                        <span className="text-success">+{f.additions}</span>
+                        <span className="text-danger">-{f.deletions}</span>
+                      </div>
+                    </button>
+                  ))
+                )}
+              </div>
+            </HoverGlideList>
+          </div>
         )}
 
         {inspectorTab === "context" && thread && (

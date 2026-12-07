@@ -38,16 +38,17 @@
 
 ---
 
-## Phase 2 — `t3code` SubQ Audit & Live Backend Bridge
+## Phase 2 — `t3code` SubQ Audit & Live Backend Bridge (IN PROGRESS — Ready for Live PC + iOS Pairing)
 **Goal:** Connect real "organs" without rewriting the UI, unlocking native iPhone support.
-1. Launch **OpenCode (SubQ Savant)** subagent to inspect `pingdotgg/t3code`:
-   - Map its exact WebSocket/HTTP protocol, event types, diff endpoints, and iOS pairing flow.
-2. Implement `T3ProtocolAdapter` (`src/core/adapters/t3.ts`) translating T3 events into ZetaCode's normalized `AgentEvent` stream.
-3. Wire Tauri v2 Rust commands (`src-tauri/src/`) for:
-   - Opening files/folders in user's preferred editor (`code`, `cursor`, etc.).
-   - Native folder picker for adding projects.
-   - Launching/attaching to the detached local daemon.
-4. Test end-to-end on PC + **T3 Code iOS app** over Tailscale.
+1. [x] Launch **OpenCode (SubQ Savant)** subagent to inspect `pingdotgg/t3code` → saved full spec in `docs/T3_PROTOCOL.md`.
+2. [x] Implement `T3ProtocolAdapter` (`src/core/adapters/t3.ts`) translating Effect RPC v2 wire events into ZetaCode's normalized `AgentEvent` stream + live backend switcher & server probe in Settings.
+3. [x] Wire Tauri v2 Rust commands (`src-tauri/src/lib.rs`) for:
+   - Opening files/folders in user's preferred editor (`code`, `cursor`, `antigravity`, `zed`).
+   - Native folder picker & GitHub clone for adding projects.
+   - Live `git diff` sync & isolated Git worktree create/remove.
+   - Automatic System PATH CLI scanner (`detect_installed_providers`), isolated `~/.zetacode/runtimes/` install/uninstall, and multi-account `~/.zetacode/profiles/` isolation.
+4. [x] Build real deterministic `CompactContextState` + Delta Handoff builder (`src/core/handoff/deltaBuilder.ts`).
+5. [ ] Test end-to-end on PC + **T3 Code iOS app** over Tailscale (pairing walkthrough ready whenever user connects).
 
 ---
 
