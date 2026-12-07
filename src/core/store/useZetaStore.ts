@@ -621,6 +621,32 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
     const trimmed = content.trim();
     if (!trimmed) return;
 
+    // Deferred cross-provider handoff: only generate & emit a compact/delta handoff
+    // when the user actually sends a prompt to a different provider than the last
+    // assistant turn (never on idle model/provider browsing or on an empty new chat).
+    const existingMsgs = state.messagesByThread[threadId] ?? [];
+    const lastAssistant = [...existingMsgs]
+      .reverse()
+      .find((m) => m.role === "assistant" && m.provider);
+
+    if (lastAssistant?.provider && lastAssistant.provider !== thread.activeProvider) {
+      const handoff = buildCompactHandoff(thread, existingMsgs, thread.activeProvider);
+      set((s) => ({
+        threads: {
+          ...s.threads,
+          [threadId]: {
+            ...s.threads[threadId],
+            compactState: handoff.state,
+          },
+        },
+      }));
+      await state.adapter.switchProvider(
+        threadId,
+        thread.activeProvider,
+        thread.activeModel,
+      );
+    }
+
     const nextTitle =
       thread.title === "New thread" ? trimmed.slice(0, 48) : thread.title;
 
@@ -927,9 +953,10 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
     if (!thread || !harness || thread.activeProvider === providerId) return;
 
     const toModel = harness.defaultModel;
-    const msgs = state.messagesByThread[threadId] ?? [];
-    const handoff = buildCompactHandoff(thread, msgs, providerId);
 
+    // Only update the pending provider/model selection in UI state.
+    // The actual compact/delta handoff is deferred until `sendMessage` runs,
+    // so browsing providers never spams handoff pills or wastes context tokens.
     set((s) => ({
       threads: {
         ...s.threads,
@@ -937,7 +964,6 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
           ...s.threads[threadId],
           activeProvider: providerId,
           activeModel: toModel,
-          compactState: handoff.state,
           reasoningLevel: harness.reasoningLevels.includes(thread.reasoningLevel)
             ? thread.reasoningLevel
             : harness.reasoningLevels[0] ?? "medium",
@@ -948,8 +974,6 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
         },
       },
     }));
-
-    await state.adapter.switchProvider(threadId, providerId, toModel);
   },
 
   syncThreadGitDiffs: async (threadId) => {
