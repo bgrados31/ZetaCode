@@ -376,18 +376,18 @@ export function ProvidersPanel() {
             <span>{scanning ? "Scanning…" : "Scan PC"}</span>
           </button>
 
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="sm"
             onClick={() => {
               setCatalogTab("catalog");
               setCatalogSearch("");
               setAddProviderOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-edge-strong bg-raised hover:bg-raised-hover text-xs font-medium text-ink transition-colors cursor-pointer"
           >
-            <Plus className="h-3.5 w-3.5 text-muted" />
+            <Plus className="h-3.5 w-3.5" />
             <span>Add provider</span>
-          </button>
+          </Button>
         </div>
       </div>
 
