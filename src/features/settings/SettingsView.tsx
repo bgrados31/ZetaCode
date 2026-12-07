@@ -11,12 +11,10 @@ import {
   Info,
   Keyboard,
   Monitor,
-  MoreHorizontal,
   Palette,
   Play,
   RotateCcw,
   Search,
-  Sliders,
   Smartphone,
   Upload,
 } from "lucide-react";
@@ -52,13 +50,13 @@ import { ProvidersPanel } from "./ProvidersPanel";
 
 type SettingsSection = SettingsSectionId;
 
-const ACCENTS: { id: AccentPreset; label: string }[] = [
-  { id: "teal", label: "Phosphor Teal" },
-  { id: "emerald", label: "Matrix Emerald" },
-  { id: "violet", label: "Violet" },
-  { id: "sky", label: "Sky" },
-  { id: "amber", label: "Amber" },
-  { id: "rose", label: "Rose" },
+const ACCENTS: { id: AccentPreset; label: string; dot: string }[] = [
+  { id: "teal", label: "Phosphor", dot: "#2dd4bf" },
+  { id: "emerald", label: "Emerald", dot: "#34d399" },
+  { id: "violet", label: "Violet", dot: "#9e86c8" },
+  { id: "sky", label: "Sky", dot: "#38bdf8" },
+  { id: "amber", label: "Amber", dot: "#fbbf24" },
+  { id: "rose", label: "Rose", dot: "#fb7185" },
 ];
 
 interface NavGroup {
@@ -69,8 +67,8 @@ interface NavGroup {
 const NAV_GROUPS: NavGroup[] = [
   {
     items: [
-      { id: "general", label: "General & Desktop", icon: Monitor },
-      { id: "appearance", label: "Appearance", icon: Sliders },
+      { id: "general", label: "General", icon: Monitor },
+      { id: "appearance", label: "Appearance", icon: Palette },
       { id: "shortcuts", label: "Shortcuts", icon: Keyboard },
     ],
   },
@@ -82,19 +80,16 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    label: "Engine & Agents",
+    label: "Agents",
     items: [
-      { id: "providers", label: "Providers & Handoff", icon: Cpu },
+      { id: "providers", label: "Providers", icon: Cpu },
       { id: "mcp", label: "MCP Servers", icon: Blocks },
       { id: "remote", label: "Remote / iOS", icon: Smartphone },
     ],
   },
   {
-    label: "Customize",
-    items: [
-      { id: "themes", label: "Themes", icon: Palette },
-      { id: "about", label: "About & Data", icon: Info },
-    ],
+    label: "System",
+    items: [{ id: "about", label: "About & Data", icon: Info }],
   },
 ];
 
@@ -215,7 +210,6 @@ export function SettingsView() {
   const t3AuthToken = useSettingsStore((s) => s.t3AuthToken);
   const soundEffects = useSettingsStore((s) => s.soundEffects);
   const closeToTray = useSettingsStore((s) => s.closeToTray);
-  const matrixEffects = useSettingsStore((s) => s.matrixEffects);
   const backdropPreference = useSettingsStore((s) => s.backdropPreference);
 
   const setTheme = useSettingsStore((s) => s.setTheme);
@@ -223,7 +217,6 @@ export function SettingsView() {
   const setT3AuthToken = useSettingsStore((s) => s.setT3AuthToken);
   const setSoundEffects = useSettingsStore((s) => s.setSoundEffects);
   const setCloseToTray = useSettingsStore((s) => s.setCloseToTray);
-  const setMatrixEffects = useSettingsStore((s) => s.setMatrixEffects);
   const setBackdropPreference = useSettingsStore((s) => s.setBackdropPreference);
   const resetSettings = useSettingsStore((s) => s.resetSettings);
   const setThemePresetId = useSettingsStore((s) => s.setThemePresetId);
@@ -342,121 +335,6 @@ export function SettingsView() {
 
         <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6">
           <div className="mx-auto max-w-3xl space-y-6">
-            {/* THEMES (Zeron-style list with live preview & Use button) */}
-            {section === "themes" && (
-              <div className="space-y-5">
-                <div>
-                  <h1 className="text-xl font-semibold text-ink">Themes</h1>
-                  <p className="text-xs text-muted mt-1">
-                    Colours for ZetaCode. Switch palettes live or import any VS Code JSON theme.
-                  </p>
-                </div>
-
-                {/* Filter tabs + Import button */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge pb-2">
-                  <div className="flex items-center gap-4 text-xs">
-                    {(
-                      [
-                        ["all", `All ${BUILT_IN_THEMES.length}`],
-                        ["built-in", `Built in ${BUILT_IN_THEMES.length}`],
-                        ["yours", "Yours 0"],
-                      ] as const
-                    ).map(([id, label]) => (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => setThemeTab(id)}
-                        className={cn(
-                          "pb-2 -mb-2.5 border-b-2 transition-colors cursor-pointer",
-                          themeTab === id
-                            ? "border-ink text-ink font-medium"
-                            : "border-transparent text-muted hover:text-ink",
-                        )}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      showToast("Drop a VS Code .json theme file to import with WCAG contrast check")
-                    }
-                    className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-ink transition-colors cursor-pointer"
-                  >
-                    <Upload className="h-3.5 w-3.5" />
-                    <span>Import theme</span>
-                  </button>
-                </div>
-
-                <Input
-                  value={themeSearch}
-                  onChange={(e) => setThemeSearch(e.target.value)}
-                  placeholder="Search themes"
-                  leadingIcon={<Search className="h-3.5 w-3.5" />}
-                  className="bg-shell/70"
-                />
-
-                {/* Theme rows */}
-                <div className="divide-y divide-edge rounded-xl border border-edge bg-card/50 overflow-hidden">
-                  {filteredThemes.length === 0 ? (
-                    <div className="p-8 text-center text-xs text-faint">
-                      No custom themes imported yet. Click &ldquo;Import theme&rdquo; to add one.
-                    </div>
-                  ) : (
-                    filteredThemes.map((preset) => {
-                      const isActive = themePresetId === preset.id;
-                      return (
-                        <div
-                          key={preset.id}
-                          className="flex items-center justify-between gap-3 px-4 py-3.5 hover:bg-raised/40 transition-colors"
-                        >
-                          <div className="flex items-center gap-3.5 min-w-0">
-                            <ThemePreviewSwatch preset={preset} />
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2">
-                                <span className="text-sm font-medium text-ink truncate">
-                                  {preset.name}
-                                </span>
-                                {isActive && <Badge variant="accent">In use</Badge>}
-                              </div>
-                              <div className="text-[11px] text-faint mt-0.5">
-                                Built in · {preset.subtitle}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2 shrink-0">
-                            {!isActive && (
-                              <Button
-                                variant="secondary"
-                                size="xs"
-                                onClick={() => {
-                                  setThemePresetId(preset.id);
-                                  showToast(`Theme switched to ${preset.name}`);
-                                }}
-                              >
-                                Use
-                              </Button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => setThemePresetId(preset.id)}
-                              className="p-1 text-faint hover:text-ink transition-colors cursor-pointer"
-                              title="Apply theme"
-                            >
-                              <MoreHorizontal className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            )}
-
             {/* PROJECTS (Local + GitHub) */}
             {section === "projects" && (
               <div className="space-y-5">
@@ -511,123 +389,292 @@ export function SettingsView() {
               </div>
             )}
 
-            {/* APPEARANCE */}
+            {/* APPEARANCE & THEMES (Unified calm monochrome controls + theme gallery) */}
             {section === "appearance" && (
-              <div className="space-y-5">
+              <div className="space-y-6">
                 <div>
                   <h1 className="text-xl font-semibold text-ink">Appearance</h1>
                   <p className="text-xs text-muted mt-1">
-                    Color scheme, accent override, spacing density, and typography scale.
+                    Colour palette, accent, New Chat backdrop, spacing density, and typography.
                   </p>
                 </div>
 
-                <Card className="p-4 space-y-4">
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <label className="text-xs font-medium text-muted">Color Scheme</label>
-                      {!BUILT_IN_THEMES.find((t) => t.id === themePresetId)?.light && (
-                        <Badge variant="muted">Active theme is Dark only</Badge>
-                      )}
+                <Card className="p-4 divide-y divide-edge/60 space-y-0">
+                  {/* Color Scheme */}
+                  <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 pb-3.5">
+                    <div>
+                      <div className="text-xs font-medium text-ink">Color scheme</div>
+                      <div className="text-[11px] text-faint mt-0.5">
+                        {!BUILT_IN_THEMES.find((t) => t.id === themePresetId)?.light
+                          ? "Active theme is Dark only"
+                          : "Match your OS or lock Dark / Light"}
+                      </div>
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="inline-flex items-center p-0.5 rounded-lg border border-edge bg-shell">
                       {(["dark", "light", "system"] as ThemeMode[]).map((m) => {
                         const activePreset = BUILT_IN_THEMES.find(
                           (t) => t.id === themePresetId,
                         );
                         const lightUnsupported = m === "light" && !activePreset?.light;
+                        const active = theme === m;
                         return (
-                          <Button
+                          <button
                             key={m}
-                            variant={theme === m ? "primary" : "secondary"}
-                            size="sm"
+                            type="button"
                             disabled={lightUnsupported}
                             onClick={() => setTheme(m)}
-                            className="capitalize"
+                            className={cn(
+                              "h-7 px-3 rounded-md text-xs capitalize transition-colors cursor-pointer disabled:opacity-35 disabled:pointer-events-none",
+                              active
+                                ? "bg-raised-hover text-ink font-medium shadow-xs"
+                                : "text-faint hover:text-ink",
+                            )}
                           >
                             {m}
-                          </Button>
+                          </button>
                         );
                       })}
                     </div>
                   </div>
 
-                  <div className="space-y-2">
-                    <label className="text-xs font-medium text-muted">
-                      Accent (ZetaCode default theme)
-                    </label>
-                    <div className="flex flex-wrap gap-2">
-                      {ACCENTS.map((a) => (
-                        <Button
-                          key={a.id}
-                          variant={accent === a.id ? "primary" : "secondary"}
-                          size="xs"
-                          onClick={() => {
-                            setThemePresetId("zetacode");
-                            setAccent(a.id);
-                          }}
-                        >
-                          {a.label}
-                        </Button>
-                      ))}
+                  {/* Accent */}
+                  <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 py-3.5">
+                    <div>
+                      <div className="text-xs font-medium text-ink">Accent colour</div>
+                      <div className="text-[11px] text-faint mt-0.5">
+                        Single phosphor accent for ZetaCode&apos;s default theme
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {ACCENTS.map((a) => {
+                        const selected = themePresetId === "zetacode" && accent === a.id;
+                        return (
+                          <button
+                            key={a.id}
+                            type="button"
+                            onClick={() => {
+                              setThemePresetId("zetacode");
+                              setAccent(a.id);
+                            }}
+                            className={cn(
+                              "inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-[11.5px] border transition-colors cursor-pointer",
+                              selected
+                                ? "bg-raised-hover border-edge-strong text-ink font-medium"
+                                : "bg-shell/60 border-edge text-muted hover:text-ink hover:bg-raised",
+                            )}
+                          >
+                            <span
+                              className="h-2 w-2 rounded-full shrink-0"
+                              style={{ backgroundColor: a.dot }}
+                            />
+                            <span>{a.label}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-                    <div className="space-y-2">
-                      <label className="text-xs font-medium text-muted">Density</label>
-                      <div className="flex gap-2">
+                  {/* New Chat Ambient Backdrop — calm segmented control */}
+                  <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 py-3.5">
+                    <div>
+                      <div className="text-xs font-medium text-ink">New Chat backdrop</div>
+                      <div className="text-[11px] text-faint mt-0.5">
+                        Interactive 60 FPS dot-matrix figure behind empty threads
+                      </div>
+                    </div>
+                    <div className="inline-flex flex-wrap items-center p-0.5 rounded-lg border border-edge bg-shell">
+                      {(
+                        [
+                          ...BACKDROP_VARIANTS,
+                          { id: "auto", label: "Auto" },
+                          { id: "off", label: "Off" },
+                        ] as { id: BackdropPreference; label: string }[]
+                      ).map((opt) => {
+                        const active = backdropPreference === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setBackdropPreference(opt.id)}
+                            className={cn(
+                              "h-7 px-2.5 rounded-md text-[11.5px] transition-colors cursor-pointer",
+                              active
+                                ? "bg-raised-hover text-ink font-medium shadow-xs"
+                                : "text-faint hover:text-ink",
+                            )}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Density & Font Size */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-ink">Density</span>
+                      <div className="inline-flex items-center p-0.5 rounded-lg border border-edge bg-shell">
                         {(["comfortable", "compact"] as DensityMode[]).map((d) => (
-                          <Button
+                          <button
                             key={d}
-                            variant={density === d ? "primary" : "secondary"}
-                            size="xs"
+                            type="button"
                             onClick={() => setDensity(d)}
-                            className="capitalize flex-1"
+                            className={cn(
+                              "h-7 px-2.5 rounded-md text-[11.5px] capitalize transition-colors cursor-pointer",
+                              density === d
+                                ? "bg-raised-hover text-ink font-medium"
+                                : "text-faint hover:text-ink",
+                            )}
                           >
                             {d}
-                          </Button>
+                          </button>
                         ))}
                       </div>
                     </div>
 
-                    <div className="space-y-2">
-                      <label className="text-xs font-medium text-muted">Chat Font Size</label>
-                      <div className="flex gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-ink">Font size</span>
+                      <div className="inline-flex items-center p-0.5 rounded-lg border border-edge bg-shell">
                         {(["sm", "md", "lg"] as FontSizeMode[]).map((f) => (
-                          <Button
+                          <button
                             key={f}
-                            variant={fontSize === f ? "primary" : "secondary"}
-                            size="xs"
+                            type="button"
                             onClick={() => setFontSize(f)}
-                            className="uppercase flex-1"
+                            className={cn(
+                              "h-7 px-2.5 rounded-md text-[11.5px] uppercase transition-colors cursor-pointer",
+                              fontSize === f
+                                ? "bg-raised-hover text-ink font-medium"
+                                : "text-faint hover:text-ink",
+                            )}
                           >
                             {f}
-                          </Button>
+                          </button>
                         ))}
                       </div>
                     </div>
                   </div>
                 </Card>
+
+                {/* Integrated Themes Gallery */}
+                <div className="space-y-3.5 pt-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge pb-2">
+                    <div className="flex items-center gap-4 text-xs">
+                      {(
+                        [
+                          ["all", `Themes (${BUILT_IN_THEMES.length})`],
+                          ["built-in", `Built in`],
+                          ["yours", "Yours (0)"],
+                        ] as const
+                      ).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setThemeTab(id)}
+                          className={cn(
+                            "pb-2 -mb-2.5 border-b-2 transition-colors cursor-pointer",
+                            themeTab === id
+                              ? "border-ink text-ink font-medium"
+                              : "border-transparent text-muted hover:text-ink",
+                          )}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        showToast(
+                          "Drop a VS Code .json theme file to import with WCAG contrast check",
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-ink transition-colors cursor-pointer"
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>Import VS Code theme</span>
+                    </button>
+                  </div>
+
+                  <Input
+                    value={themeSearch}
+                    onChange={(e) => setThemeSearch(e.target.value)}
+                    placeholder="Search themes…"
+                    leadingIcon={<Search className="h-3.5 w-3.5" />}
+                    className="bg-shell/70"
+                  />
+
+                  <div className="divide-y divide-edge/60 rounded-2xl border border-edge/80 bg-card/60 overflow-hidden">
+                    {filteredThemes.length === 0 ? (
+                      <div className="p-8 text-center text-xs text-faint">
+                        No custom themes imported yet. Click &ldquo;Import VS Code theme&rdquo; to add one.
+                      </div>
+                    ) : (
+                      filteredThemes.map((preset) => {
+                        const isActive = themePresetId === preset.id;
+                        return (
+                          <div
+                            key={preset.id}
+                            className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-raised/35 transition-colors"
+                          >
+                            <div className="flex items-center gap-3.5 min-w-0">
+                              <ThemePreviewSwatch preset={preset} />
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-[13.5px] font-medium text-ink truncate">
+                                    {preset.name}
+                                  </span>
+                                  {isActive && (
+                                    <span className="px-1.5 py-[1px] rounded bg-accent-soft text-accent font-mono text-[9.5px]">
+                                      In use
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-faint mt-0.5">
+                                  {preset.subtitle}
+                                </div>
+                              </div>
+                            </div>
+
+                            {!isActive && (
+                              <Button
+                                variant="secondary"
+                                size="xs"
+                                onClick={() => {
+                                  setThemePresetId(preset.id);
+                                  showToast(`Theme switched to ${preset.name}`);
+                                }}
+                              >
+                                Use
+                              </Button>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
               </div>
             )}
 
-            {/* GENERAL & DESKTOP */}
+            {/* GENERAL */}
             {section === "general" && (
               <div className="space-y-5">
                 <div>
-                  <h1 className="text-xl font-semibold text-ink">General &amp; Desktop</h1>
+                  <h1 className="text-xl font-semibold text-ink">General</h1>
                   <p className="text-xs text-muted mt-1">
-                    System tray behavior, detached daemon control, ambient Matrix backdrops, and audio cues.
+                    Desktop behavior, local daemon lifecycle, and audio feedback.
                   </p>
                 </div>
 
-                <Card className="p-4 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
+                <Card className="p-4 divide-y divide-edge/60 space-y-0">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5">
                     <div>
                       <div className="text-xs font-medium text-ink">
                         Detached Local ZetaDaemon (:3774)
                       </div>
-                      <div className="text-[11px] text-faint">
+                      <div className="text-[11px] text-faint mt-0.5">
                         Keeps agent sessions &amp; SQLite event journal alive even when the window is closed.
                       </div>
                     </div>
@@ -647,17 +694,17 @@ export function SettingsView() {
                       }}
                     >
                       <Play className="h-3 w-3 text-accent" />
-                      <span>Ensure Daemon Running</span>
+                      <span>Ensure running</span>
                     </Button>
                   </div>
 
-                  <div className="flex items-center justify-between gap-3 pt-3 border-t border-edge">
+                  <div className="flex items-center justify-between gap-3 py-3.5">
                     <div>
                       <div className="text-xs font-medium text-ink">
                         Hide to Windows System Tray on Close (✕)
                       </div>
-                      <div className="text-[11px] text-faint">
-                        Keeps ZetaCode tucked in the taskbar tray so running agents never stop. Use Quit from tray or ⋯ menu to exit.
+                      <div className="text-[11px] text-faint mt-0.5">
+                        Keeps ZetaCode tucked in the taskbar tray so running agents never stop.
                       </div>
                     </div>
                     <ToggleSwitch
@@ -667,12 +714,12 @@ export function SettingsView() {
                     />
                   </div>
 
-                  <div className="flex items-center justify-between gap-3 pt-3 border-t border-edge">
+                  <div className="flex items-center justify-between gap-3 pt-3.5">
                     <div>
                       <div className="text-xs font-medium text-ink">
                         Tactile Signal Sounds
                       </div>
-                      <div className="text-[11px] text-faint">
+                      <div className="text-[11px] text-faint mt-0.5">
                         Subtle harmonic audio cue on turn completion, approval requests, and provider handoff.
                       </div>
                     </div>
@@ -681,46 +728,6 @@ export function SettingsView() {
                       onChange={setSoundEffects}
                       ariaLabel="Tactile Signal Sounds"
                     />
-                  </div>
-
-                  <div className="flex items-center justify-between gap-3 pt-3 border-t border-edge">
-                    <div>
-                      <div className="text-xs font-medium text-ink">
-                        60 FPS Matrix Signal Effects
-                      </div>
-                      <div className="text-[11px] text-faint">
-                        Disable for ultra-low battery mode on laptops.
-                      </div>
-                    </div>
-                    <ToggleSwitch
-                      checked={matrixEffects}
-                      onChange={setMatrixEffects}
-                      ariaLabel="60 FPS Matrix Signal Effects"
-                    />
-                  </div>
-
-                  <div className="space-y-2 pt-3 border-t border-edge">
-                    <label className="text-xs font-medium text-muted">
-                      New Chat Ambient Backdrop
-                    </label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {(
-                        [
-                          ...BACKDROP_VARIANTS,
-                          { id: "auto", label: "Auto" },
-                          { id: "off", label: "Off" },
-                        ] as { id: BackdropPreference; label: string }[]
-                      ).map((opt) => (
-                        <Button
-                          key={opt.id}
-                          variant={backdropPreference === opt.id ? "primary" : "secondary"}
-                          size="xs"
-                          onClick={() => setBackdropPreference(opt.id)}
-                        >
-                          {opt.label}
-                        </Button>
-                      ))}
-                    </div>
                   </div>
                 </Card>
               </div>

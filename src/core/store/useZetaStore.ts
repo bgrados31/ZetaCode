@@ -21,7 +21,6 @@ export type AppView = "chat" | "settings" | "gallery";
 export type InspectorTab = "launcher" | "diff" | "files" | "terminal" | "context";
 export type SettingsSectionId =
   | "general"
-  | "themes"
   | "appearance"
   | "projects"
   | "providers"
@@ -144,7 +143,7 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
   messagesByThread: {},
 
   activeView: "chat",
-  settingsSection: "themes",
+  settingsSection: "appearance",
   activeThreadId: null,
   openTabIds: [],
   searchQuery: "",
