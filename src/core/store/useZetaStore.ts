@@ -135,6 +135,7 @@ interface ZetaState {
   openSnippetInInspector: (title: string, lang: string, code: string) => void;
   rollbackAndEditMessage: (threadId: string, messageId: string, newContent: string) => Promise<void>;
   restoreGitCheckpoint: (threadId: string, hash: string) => Promise<void>;
+  compactThreadContext: (threadId: string) => Promise<void>;
   resumeWithProviderAfterLimit: (threadId: string, blockId: string, toProvider: ProviderId) => Promise<void>;
   interruptActiveThread: () => Promise<void>;
   respondToApproval: (threadId: string, requestId: string, optionId: string) => Promise<void>;
@@ -151,6 +152,61 @@ interface ZetaState {
 
 let unsubscribeAdapter: (() => void) | null = null;
 let toastTimer: number | null = null;
+
+interface BufferedDelta {
+  type: "text_delta" | "reasoning_delta";
+  threadId: string;
+  messageId: string;
+  blockId: string;
+  delta: string;
+}
+
+const pendingDeltas = new Map<string, BufferedDelta>();
+let deltaFlushRafId: number | null = null;
+
+/**
+ * Tail-first O(1) delta append: 99.9% of streaming tokens target the latest assistant message,
+ * avoiding full-array scans on long 100+ message transcripts.
+ */
+function applyDeltaToMessages(
+  msgs: Message[],
+  messageId: string,
+  blockId: string,
+  blockType: "text" | "reasoning",
+  delta: string,
+): Message[] {
+  let targetIdx = -1;
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    if (msgs[i].id === messageId) {
+      targetIdx = i;
+      break;
+    }
+  }
+  if (targetIdx === -1) return msgs;
+
+  const target = msgs[targetIdx];
+  let blockIdx = -1;
+  for (let j = target.blocks.length - 1; j >= 0; j--) {
+    if (target.blocks[j].id === blockId) {
+      blockIdx = j;
+      break;
+    }
+  }
+
+  let nextBlocks: Message["blocks"];
+  if (blockIdx === -1) {
+    nextBlocks = [...target.blocks, { id: blockId, type: blockType, content: delta }];
+  } else {
+    const existing = target.blocks[blockIdx];
+    if (existing.type !== blockType) return msgs;
+    nextBlocks = target.blocks.slice();
+    nextBlocks[blockIdx] = { ...existing, content: existing.content + delta };
+  }
+
+  const nextMsgs = msgs.slice();
+  nextMsgs[targetIdx] = { ...target, blocks: nextBlocks };
+  return nextMsgs;
+}
 
 function maybeNotifyOs(title: string, body: string) {
   if (!isTauriRuntime()) return;
@@ -804,6 +860,48 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
     }
   },
 
+  compactThreadContext: async (threadId) => {
+    const state = get();
+    const thread = state.threads[threadId];
+    if (!thread) return;
+    const existingMsgs = state.messagesByThread[threadId] ?? [];
+    const handoff = buildCompactHandoff(thread, existingMsgs, thread.activeProvider);
+
+    // Clear the live provider session reference so the next turn starts with a clean
+    // ~1.5k–3k token compact state instead of replaying a bloated 100k+ token context.
+    const nextSessions = { ...thread.providerSessions };
+    delete nextSessions[thread.activeProvider];
+
+    set((s) => {
+      const cur = s.threads[threadId];
+      if (!cur) return s;
+      return {
+        threads: {
+          ...s.threads,
+          [threadId]: {
+            ...cur,
+            compactState: handoff.state,
+            providerSessions: nextSessions,
+            contextUsage: {
+              ...cur.contextUsage,
+              usedTokens: handoff.state.estimatedTokens,
+              cachedTokens: 0,
+            },
+            updatedAt: "Just now",
+          },
+        },
+      };
+    });
+
+    await state.adapter
+      .switchProvider(threadId, thread.activeProvider, thread.activeModel)
+      .catch(() => {});
+
+    state.showToast(
+      `Compacted thread context (~${handoff.state.estimatedTokens.toLocaleString()} tokens)`,
+    );
+  },
+
   interruptActiveThread: async () => {
     const { activeThreadId, adapter } = get();
     if (!activeThreadId) return;
@@ -1172,61 +1270,72 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
     }),
 
   applyEvent: (event) => {
+    const flushPendingDeltas = () => {
+      if (deltaFlushRafId !== null) {
+        window.cancelAnimationFrame(deltaFlushRafId);
+        deltaFlushRafId = null;
+      }
+      if (pendingDeltas.size === 0) return;
+      const batch = Array.from(pendingDeltas.values());
+      pendingDeltas.clear();
+
+      set((s) => {
+        let nextMessagesByThread: Record<string, Message[]> | null = null;
+        for (const item of batch) {
+          if (!s.threads[item.threadId]) continue;
+          const currentMap = nextMessagesByThread ?? s.messagesByThread;
+          const msgs = currentMap[item.threadId] ?? [];
+          const updated = applyDeltaToMessages(
+            msgs,
+            item.messageId,
+            item.blockId,
+            item.type === "text_delta" ? "text" : "reasoning",
+            item.delta,
+          );
+          if (updated !== msgs) {
+            if (!nextMessagesByThread) {
+              nextMessagesByThread = { ...s.messagesByThread };
+            }
+            nextMessagesByThread[item.threadId] = updated;
+          }
+        }
+        return nextMessagesByThread ? { messagesByThread: nextMessagesByThread } : s;
+      });
+    };
+
+    // Coalesce high-frequency streaming deltas to at most 1 Zustand commit per animation frame (~60fps)
+    if (event.type === "text_delta" || event.type === "reasoning_delta") {
+      const key = `${event.type}:${event.threadId}:${event.messageId}:${event.blockId}`;
+      const existing = pendingDeltas.get(key);
+      if (existing) {
+        existing.delta += event.delta;
+      } else {
+        pendingDeltas.set(key, {
+          type: event.type,
+          threadId: event.threadId,
+          messageId: event.messageId,
+          blockId: event.blockId,
+          delta: event.delta,
+        });
+      }
+      if (deltaFlushRafId === null) {
+        deltaFlushRafId = window.requestAnimationFrame(() => {
+          deltaFlushRafId = null;
+          flushPendingDeltas();
+        });
+      }
+      return;
+    }
+
+    // Flush any buffered deltas synchronously before structural events to preserve exact ordering
+    flushPendingDeltas();
+
     set((s) => {
       const thread = s.threads[event.threadId];
       if (!thread) return s;
       const msgs = s.messagesByThread[event.threadId] ?? [];
 
       switch (event.type) {
-        case "text_delta": {
-          const updated = msgs.map((m) => {
-            if (m.id !== event.messageId) return m;
-            const exists = m.blocks.some((b) => b.id === event.blockId);
-            if (!exists) {
-              return {
-                ...m,
-                blocks: [
-                  ...m.blocks,
-                  { id: event.blockId, type: "text" as const, content: event.delta },
-                ],
-              };
-            }
-            return {
-              ...m,
-              blocks: m.blocks.map((b) =>
-                b.id === event.blockId && b.type === "text"
-                  ? { ...b, content: b.content + event.delta }
-                  : b,
-              ),
-            };
-          });
-          return { messagesByThread: { ...s.messagesByThread, [event.threadId]: updated } };
-        }
-
-        case "reasoning_delta": {
-          const updated = msgs.map((m) => {
-            if (m.id !== event.messageId) return m;
-            const exists = m.blocks.some((b) => b.id === event.blockId);
-            if (!exists) {
-              return {
-                ...m,
-                blocks: [
-                  ...m.blocks,
-                  { id: event.blockId, type: "reasoning" as const, content: event.delta },
-                ],
-              };
-            }
-            return {
-              ...m,
-              blocks: m.blocks.map((b) =>
-                b.id === event.blockId && b.type === "reasoning"
-                  ? { ...b, content: b.content + event.delta }
-                  : b,
-              ),
-            };
-          });
-          return { messagesByThread: { ...s.messagesByThread, [event.threadId]: updated } };
-        }
 
         case "tool_call": {
           const updated = msgs.map((m) => {

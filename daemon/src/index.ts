@@ -46,7 +46,18 @@ function json(data: unknown, status = 200): Response {
   });
 }
 
-function broadcastEvent(threadId: string, event: Record<string, unknown>): void {
+interface DaemonDeltaEntry {
+  type: "text_delta" | "reasoning_delta";
+  threadId: string;
+  messageId: string;
+  blockId: string;
+  delta: string;
+}
+
+const daemonDeltaBuffer = new Map<string, DaemonDeltaEntry>();
+let daemonDeltaTimer: ReturnType<typeof setTimeout> | null = null;
+
+function broadcastImmediate(threadId: string, event: Record<string, unknown>): void {
   const seq = db.appendEvent(threadId, String(event.type ?? "event"), event);
   const packet = JSON.stringify({ ...event, seq });
   for (const ws of sockets) {
@@ -56,6 +67,65 @@ function broadcastEvent(threadId: string, event: Record<string, unknown>): void 
       sockets.delete(ws);
     }
   }
+}
+
+function flushDaemonDeltas(onlyThreadId?: string): void {
+  if (!onlyThreadId && daemonDeltaTimer !== null) {
+    clearTimeout(daemonDeltaTimer);
+    daemonDeltaTimer = null;
+  }
+  if (daemonDeltaBuffer.size === 0) return;
+
+  for (const [key, entry] of Array.from(daemonDeltaBuffer.entries())) {
+    if (onlyThreadId && entry.threadId !== onlyThreadId) continue;
+    daemonDeltaBuffer.delete(key);
+    broadcastImmediate(entry.threadId, {
+      type: entry.type,
+      threadId: entry.threadId,
+      messageId: entry.messageId,
+      blockId: entry.blockId,
+      delta: entry.delta,
+    });
+  }
+}
+
+/**
+ * Coalesces rapid `text_delta` / `reasoning_delta` chunks over a 35ms window to avoid
+ * synchronous per-token SQLite write storms on long runs, while flushing immediately
+ * before any structural event to guarantee strict event ordering.
+ */
+function broadcastEvent(threadId: string, event: Record<string, unknown>): void {
+  const evType = event.type;
+  if (
+    (evType === "text_delta" || evType === "reasoning_delta") &&
+    typeof event.messageId === "string" &&
+    typeof event.blockId === "string" &&
+    typeof event.delta === "string"
+  ) {
+    const key = `${evType}:${threadId}:${event.messageId}:${event.blockId}`;
+    const existing = daemonDeltaBuffer.get(key);
+    if (existing) {
+      existing.delta += event.delta;
+    } else {
+      daemonDeltaBuffer.set(key, {
+        type: evType,
+        threadId,
+        messageId: event.messageId,
+        blockId: event.blockId,
+        delta: event.delta,
+      });
+    }
+    if (daemonDeltaTimer === null) {
+      daemonDeltaTimer = setTimeout(() => {
+        daemonDeltaTimer = null;
+        flushDaemonDeltas();
+      }, 35);
+    }
+    return;
+  }
+
+  flushDaemonDeltas(threadId);
+  broadcastImmediate(threadId, event);
 }
 
 function buildDaemonHandoffPacket(threadId: string, toProvider: string): {
@@ -424,6 +494,7 @@ const server = Bun.serve<{ afterSeq: number }>({
               status,
               ...(error ? { error } : {}),
             });
+            db.pruneOldEvents(2000);
           },
         });
 
@@ -456,6 +527,11 @@ const server = Bun.serve<{ afterSeq: number }>({
       const fromProvider = existingThread?.activeProvider ?? "claude-code";
 
       const handoff = buildDaemonHandoffPacket(threadId, toProvider);
+      if (fromProvider === toProvider) {
+        // Explicit same-provider compaction: clear the old bloated CLI session so the next
+        // turn starts fresh seeded with the compact summary packet.
+        db.clearProviderSession(threadId, toProvider);
+      }
       db.saveCompactHandoff(threadId, handoff.state, handoff.packet);
       db.updateThreadProvider(threadId, toProvider, toModel);
 

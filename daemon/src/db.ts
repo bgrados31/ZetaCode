@@ -48,6 +48,8 @@ export class ZetaDatabase {
   constructor(dbPath = DB_PATH) {
     this.db = new Database(dbPath, { create: true });
     this.db.run("PRAGMA journal_mode = WAL;");
+    this.db.run("PRAGMA synchronous = NORMAL;");
+    this.db.run("PRAGMA temp_store = MEMORY;");
     this.db.run("PRAGMA foreign_keys = ON;");
     this.migrate();
   }
@@ -325,6 +327,18 @@ export class ZetaDatabase {
     }));
   }
 
+  pruneOldEvents(maxKeep = 2000): void {
+    this.db.run(
+      `DELETE FROM event_journal
+       WHERE seq <= (
+         SELECT seq FROM event_journal
+         ORDER BY seq DESC
+         LIMIT 1 OFFSET ?
+       )`,
+      [maxKeep],
+    );
+  }
+
   getProviderSession(threadId: string, provider: string): string | null {
     const row = this.db
       .query(`SELECT session_id FROM provider_sessions WHERE thread_id = ? AND provider = ?`)
@@ -340,6 +354,13 @@ export class ZetaDatabase {
          session_id = excluded.session_id,
          updated_at = excluded.updated_at`,
       [threadId, provider, sessionId, new Date().toISOString()],
+    );
+  }
+
+  clearProviderSession(threadId: string, provider: string): void {
+    this.db.run(
+      `DELETE FROM provider_sessions WHERE thread_id = ? AND provider = ?`,
+      [threadId, provider],
     );
   }
 

@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowRight,
   FileCode2,
   FolderOpen,
+  History,
+  Minimize2,
   ShieldAlert,
   Sparkles,
+  X,
 } from "lucide-react";
 import {
   AmbientMatrixBackdrop,
@@ -25,10 +28,15 @@ import { Composer } from "./Composer";
 import { MessageItem } from "./MessageItem";
 
 const EMPTY_MESSAGES: never[] = [];
+const INITIAL_VISIBLE_MESSAGES = 40;
+const LOAD_MORE_STEP = 40;
 
 export function ChatWorkspace() {
   const [showJumpPill, setShowJumpPill] = useState(false);
   const [handoffWaveKey, setHandoffWaveKey] = useState(0);
+  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_MESSAGES);
+  const [dismissedCompactThreadId, setDismissedCompactThreadId] = useState<string | null>(null);
+  const [compacting, setCompacting] = useState(false);
   const pointerRef = useRef({ x: 0, y: 0, active: false });
   const backdropPreference = useSettingsStore((s) => s.backdropPreference);
   const setBackdropPreference = useSettingsStore((s) => s.setBackdropPreference);
@@ -38,11 +46,46 @@ export function ChatWorkspace() {
   const activeProvider = useZetaStore((s) =>
     s.activeThreadId ? s.threads[s.activeThreadId]?.activeProvider : undefined,
   );
+  const contextUsage = useZetaStore((s) =>
+    s.activeThreadId ? s.threads[s.activeThreadId]?.contextUsage : undefined,
+  );
   const messages = useZetaStore((s) =>
     s.activeThreadId ? (s.messagesByThread[s.activeThreadId] ?? EMPTY_MESSAGES) : EMPTY_MESSAGES,
   );
   const sendMessage = useZetaStore((s) => s.sendMessage);
+  const compactThreadContext = useZetaStore((s) => s.compactThreadContext);
   const setAddProjectModalOpen = useZetaStore((s) => s.setAddProjectModalOpen);
+
+  useEffect(() => {
+    setVisibleCount(INITIAL_VISIBLE_MESSAGES);
+  }, [activeThreadId]);
+
+  const contextRatio =
+    contextUsage && contextUsage.maxTokens > 0
+      ? contextUsage.usedTokens / contextUsage.maxTokens
+      : 0;
+  const shouldSuggestCompact =
+    Boolean(activeThreadId) &&
+    dismissedCompactThreadId !== activeThreadId &&
+    (contextRatio >= 0.75 || messages.length >= 40);
+
+  const windowedTranscript = useMemo(() => {
+    const startIdx = Math.max(0, messages.length - visibleCount);
+    let checkpointCounter = 0;
+    for (let i = 0; i < startIdx; i++) {
+      if (messages[i].role === "user") checkpointCounter += 1;
+    }
+    const items = messages.slice(startIdx).map((msg, offset) => {
+      const checkpointNumber =
+        msg.role === "user" ? ++checkpointCounter : undefined;
+      return {
+        msg,
+        isLatest: startIdx + offset === messages.length - 1,
+        checkpointNumber,
+      };
+    });
+    return { hiddenCount: startIdx, items };
+  }, [messages, visibleCount]);
 
   // Resolve "auto" mode deterministically per thread so each New Chat gets a fresh figure
   const resolvedBackdrop: BackdropVariant | null =
@@ -339,25 +382,101 @@ export function ChatWorkspace() {
               </HoverGlideList>
             </div>
           ) : (
-            (() => {
-              let checkpointCounter = 0;
-              return messages.map((msg, idx) => {
-                const checkpointNum =
-                  msg.role === "user" ? ++checkpointCounter : undefined;
-                return (
+            <>
+              {windowedTranscript.hiddenCount > 0 && (
+                <div className="flex items-center justify-center gap-2 py-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setVisibleCount((c) => c + LOAD_MORE_STEP)
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-edge bg-card/80 hover:bg-raised text-[11.5px] font-medium text-muted hover:text-ink transition-colors cursor-pointer"
+                  >
+                    <History className="h-3.5 w-3.5 text-accent" />
+                    <span>
+                      Load {Math.min(LOAD_MORE_STEP, windowedTranscript.hiddenCount)} earlier messages
+                    </span>
+                    <span className="font-mono text-[10.5px] text-faint">
+                      ({windowedTranscript.hiddenCount} hidden)
+                    </span>
+                  </button>
+                  {windowedTranscript.hiddenCount > LOAD_MORE_STEP && (
+                    <button
+                      type="button"
+                      onClick={() => setVisibleCount(messages.length)}
+                      className="px-2.5 py-1.5 rounded-full border border-edge/60 text-[11px] text-faint hover:text-ink hover:bg-raised/60 transition-colors cursor-pointer"
+                    >
+                      Show all
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {windowedTranscript.items.map(({ msg, isLatest, checkpointNumber }) => (
+                <div
+                  key={msg.id}
+                  style={
+                    isLatest
+                      ? undefined
+                      : {
+                          contentVisibility: "auto",
+                          containIntrinsicSize: "auto 160px",
+                        }
+                  }
+                >
                   <MessageItem
-                    key={msg.id}
                     message={msg}
-                    isLatest={idx === messages.length - 1}
-                    checkpointNumber={checkpointNum}
+                    isLatest={isLatest}
+                    checkpointNumber={checkpointNumber}
                   />
-                );
-              });
-            })()
+                </div>
+              ))}
+            </>
           )}
           <div ref={bottomRef} />
         </div>
       </div>
+
+      {/* Proactive Compact Context Pill when thread grows heavy */}
+      {shouldSuggestCompact && activeThreadId && (
+        <div className="relative z-20 mx-auto w-full max-w-[680px] px-4 sm:px-0 pb-1.5">
+          <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-warning/35 bg-overlay/95 text-xs shadow-md">
+            <div className="flex items-center gap-2 min-w-0 text-muted">
+              <Minimize2 className="w-3.5 h-3.5 text-warning shrink-0" />
+              <span className="truncate">
+                Long thread ({messages.length} messages
+                {contextRatio > 0 ? ` · ${Math.round(contextRatio * 100)}% context` : ""}) — compact to keep agent responses fast.
+              </span>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                disabled={compacting}
+                onClick={async () => {
+                  setCompacting(true);
+                  try {
+                    await compactThreadContext(activeThreadId);
+                    setDismissedCompactThreadId(activeThreadId);
+                  } finally {
+                    setCompacting(false);
+                  }
+                }}
+                className="px-2.5 py-1 rounded-lg bg-accent text-accent-ink text-[11px] font-medium hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
+              >
+                {compacting ? "Compacting…" : "Compact"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissedCompactThreadId(activeThreadId)}
+                aria-label="Dismiss compact suggestion"
+                className="p-1 rounded-md text-faint hover:text-ink hover:bg-raised transition-colors cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Floating "Jump to latest" pill when scrolled up */}
       {showJumpPill && (
