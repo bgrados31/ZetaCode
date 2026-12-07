@@ -523,7 +523,9 @@ function ActivityRail({
                   title={`${file.path} — Click to inspect diff`}
                   className="group inline-flex items-center gap-2 px-1.5 py-0.5 -ml-1.5 rounded-md hover:bg-raised transition-colors duration-150 cursor-pointer text-[12.5px]"
                 >
-                  <Pencil className="h-3 w-3 text-faint group-hover:text-accent transition-colors shrink-0" />
+                  <span className="inline-flex items-center justify-center h-[18px] w-[18px] rounded-[5px] border border-edge bg-shell/80 shrink-0">
+                  <Pencil className="h-2.5 w-2.5 text-faint group-hover:text-accent transition-colors" />
+                </span>
                   <span className="text-faint">{renderFileActionLabel(file)}</span>
                   <span className="font-mono text-ink/90 group-hover:text-accent transition-colors">
                     {basename}
@@ -561,13 +563,17 @@ function ActivityRail({
                   onClick={() => setOpenToolId(isOpen ? null : t.id)}
                   className="group inline-flex items-center gap-2 px-1.5 py-0.5 -ml-1.5 rounded-md hover:bg-raised transition-colors duration-150 cursor-pointer text-[12.5px] max-w-full"
                 >
-                  {t.status === "running" ? (
-                    <AsciiSignalBar width={22} height={8} tone="accent" />
-                  ) : t.status === "error" ? (
-                    <XCircle className="h-3 w-3 text-danger shrink-0" />
-                  ) : (
-                    <Terminal className="h-3 w-3 text-faint group-hover:text-ink shrink-0" />
-                  )}
+                {t.status === "running" ? (
+                  <AsciiSignalBar width={22} height={8} tone="accent" />
+                ) : t.status === "error" ? (
+                  <span className="inline-flex items-center justify-center h-[18px] w-[18px] rounded-[5px] border border-danger/40 bg-danger-soft/30 shrink-0">
+                    <XCircle className="h-2.5 w-2.5 text-danger" />
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center justify-center h-[18px] w-[18px] rounded-[5px] border border-edge bg-shell/80 shrink-0">
+                    <Terminal className="h-2.5 w-2.5 text-faint group-hover:text-ink transition-colors" />
+                  </span>
+                )}
                   <span className="text-faint shrink-0">Ran</span>
                   <span className="font-mono text-muted group-hover:text-ink truncate">
                     {t.summary}

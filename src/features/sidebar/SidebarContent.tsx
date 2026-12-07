@@ -1,16 +1,13 @@
 import { useState, type MouseEvent } from "react";
 import {
-  AlertCircle,
   Archive,
   ArchiveRestore,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Copy,
   ExternalLink,
   FolderGit2,
   FolderPlus,
-  Gauge,
   GitFork,
   Layers,
   List,
@@ -19,17 +16,15 @@ import {
   Plus,
   Search,
   Settings,
-  Sparkles,
-  Terminal,
   Trash2,
   X,
 } from "lucide-react";
 import {
-  AsciiMatrixSurface,
   AsciiSignalBar,
   Button,
   ContextMenu,
   HoverGlideList,
+  ProviderBrandIcon,
   type ContextMenuItem,
 } from "../../components/ui";
 import type { Project, Thread, ThreadStatus } from "../../core/contracts/types";
@@ -38,86 +33,66 @@ import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
 import { openInExternalEditor } from "../../lib/tauri";
 
-function ProviderIcon({ provider, active }: { provider: string; active: boolean }) {
-  const cls = cn(
-    "h-3.5 w-3.5 shrink-0 transition-opacity",
-    active ? "opacity-95 text-accent" : "opacity-55 text-ink",
-  );
-  if (provider === "codex") return <Terminal className={cls} />;
-  return <Sparkles className={cls} />;
-}
-
 function CornerStatus({
   status,
   updatedAt,
-  changedFileCount,
 }: {
   status: ThreadStatus;
   updatedAt: string;
-  changedFileCount: number;
 }) {
+  const shortAge = updatedAt.replace("Just now", "now").replace(" ago", "");
+
   if (status === "working") {
-    return <AsciiSignalBar width={22} height={8} tone="accent" />;
+    return <AsciiSignalBar width={20} height={8} tone="accent" />;
   }
   if (status === "waiting") {
-    return <AsciiSignalBar width={18} height={8} tone="warning" />;
+    return <AsciiSignalBar width={16} height={8} tone="warning" />;
   }
   if (status === "awaiting_input") {
     return (
       <span
-        className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded bg-accent-soft border border-accent/35 font-mono text-[9.5px] uppercase tracking-wider text-accent shrink-0"
+        className="inline-flex items-center gap-1.5 shrink-0"
         title="Agent is waiting for your input"
       >
         <span className="h-1.5 w-1.5 rounded-full bg-accent animate-pulse" />
-        <span>Ask</span>
+        <span className="text-[11px] tabular-nums text-faint">{shortAge}</span>
       </span>
     );
   }
   if (status === "rate_limited") {
     return (
       <span
-        className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded bg-warning-soft border border-warning/35 font-mono text-[9.5px] uppercase tracking-wider text-warning shrink-0"
+        className="inline-flex items-center gap-1.5 shrink-0"
         title="Provider usage limit reached — click to switch"
       >
-        <Gauge className="h-2.5 w-2.5" />
-        <span>Limit</span>
+        <span className="h-1.5 w-1.5 rounded-full bg-warning animate-pulse" />
+        <span className="text-[11px] tabular-nums text-faint">{shortAge}</span>
       </span>
     );
   }
   if (status === "error") {
     return (
       <span
-        className="inline-flex items-center text-danger shrink-0"
+        className="inline-flex items-center gap-1.5 shrink-0"
         title="Last turn ended with an error"
       >
-        <AlertCircle className="h-3.5 w-3.5" />
+        <span className="h-1.5 w-1.5 rounded-full bg-danger" />
+        <span className="text-[11px] tabular-nums text-faint">{shortAge}</span>
       </span>
     );
   }
   if (status === "completed") {
     return (
       <span
-        className="inline-flex items-center gap-1 font-mono text-[10px] text-success shrink-0"
+        className="inline-flex items-center gap-1.5 shrink-0"
         title="Completed"
       >
-        <CheckCircle2 className="h-3.5 w-3.5" />
+        <span className="h-1.5 w-1.5 rounded-full bg-success" />
+        <span className="text-[11px] tabular-nums text-faint">{shortAge}</span>
       </span>
     );
   }
-  const shortAge = updatedAt.replace("Just now", "now").replace(" ago", "");
-  return (
-    <span className="inline-flex items-center gap-1.5 shrink-0">
-      {changedFileCount > 0 && (
-        <span
-          className="font-mono text-[10px] text-faint/90 px-1 rounded bg-raised"
-          title={`${changedFileCount} modified files`}
-        >
-          +{changedFileCount}
-        </span>
-      )}
-      <span className="text-[11px] tabular-nums text-faint">{shortAge}</span>
-    </span>
-  );
+  return <span className="text-[11px] tabular-nums text-faint shrink-0">{shortAge}</span>;
 }
 
 function ThreadRow({
@@ -151,7 +126,7 @@ function ThreadRow({
           indented ? "pl-5" : "pl-2",
         )}
       >
-        <ProviderIcon provider={thread.activeProvider} active />
+        <ProviderBrandIcon providerId={thread.activeProvider} bare size={14} active />
         <input
           autoFocus
           value={renameDraft}
@@ -172,12 +147,10 @@ function ThreadRow({
     );
   }
 
-  const isLiveMatrix =
+  const needsAttention =
     thread.status === "working" ||
-    thread.status === "waiting" ||
     thread.status === "awaiting_input" ||
     thread.status === "rate_limited";
-  const isCompleted = thread.status === "completed";
 
   return (
     <button
@@ -186,48 +159,33 @@ function ThreadRow({
       onClick={onSelect}
       onContextMenu={onContextMenu}
       className={cn(
-        "relative overflow-hidden w-full flex items-center gap-2 pr-2 h-[30px] rounded-lg text-left transition-colors duration-150 cursor-pointer border",
+        "relative w-full flex items-center gap-2 pr-2 h-[30px] rounded-lg text-left transition-colors duration-150 cursor-pointer",
         indented ? "pl-5" : "pl-2",
         active
-          ? "bg-raised-hover border-edge text-ink"
-          : thread.status === "awaiting_input"
-            ? "bg-terminal/80 border-accent/30 text-ink"
-            : thread.status === "rate_limited"
-              ? "bg-terminal/80 border-warning/35 text-ink"
-              : thread.status === "error"
-                ? "bg-danger-soft/25 border-danger/30 text-ink"
-                : isCompleted
-                  ? "bg-success-soft/30 border-success/25 text-ink"
-                  : "border-transparent text-muted hover:text-ink",
+          ? "bg-raised-hover text-ink"
+          : needsAttention
+            ? "text-ink/90 hover:text-ink"
+            : "text-muted hover:text-ink",
       )}
     >
-      {isLiveMatrix && (
-        <AsciiMatrixSurface mode="continuous" opacity={0.14} />
-      )}
-      {isCompleted && (
-        <AsciiMatrixSurface
-          key={`done-${thread.id}-${thread.updatedAt}`}
-          mode="reveal"
-          revealDurationMs={950}
-          opacity={0.22}
+      <span
+        className="flex items-center justify-center w-4 shrink-0"
+        title={thread.activeProvider}
+      >
+        <ProviderBrandIcon
+          providerId={thread.activeProvider}
+          bare
+          size={14}
+          active={active || needsAttention}
         />
-      )}
-      <span className="relative z-10 flex items-center shrink-0">
-        <ProviderIcon provider={thread.activeProvider} active={active || isCompleted} />
       </span>
-      <span className="relative z-10 flex-1 min-w-0 text-[13px] truncate">
+      <span className="flex-1 min-w-0 text-[13px] whitespace-nowrap overflow-hidden [mask-image:linear-gradient(to_right,black_82%,transparent_100%)]">
         {thread.title}
       </span>
       {thread.pinned && (
-        <Pin className="relative z-10 h-3 w-3 text-accent/80 shrink-0" />
+        <Pin className="h-3 w-3 text-faint shrink-0" />
       )}
-      <span className="relative z-10 flex items-center shrink-0">
-        <CornerStatus
-          status={thread.status}
-          updatedAt={thread.updatedAt}
-          changedFileCount={thread.changedFiles.length}
-        />
-      </span>
+      <CornerStatus status={thread.status} updatedAt={thread.updatedAt} />
     </button>
   );
 }

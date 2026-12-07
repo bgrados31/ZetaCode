@@ -4,11 +4,10 @@ import {
   FolderOpen,
   FolderPlus,
   GitBranch,
-  Globe,
   Loader2,
   X,
 } from "lucide-react";
-import { Button, Input, Modal } from "../../components/ui";
+import { Button, GitHubIcon, Input, Modal } from "../../components/ui";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
 
@@ -192,7 +191,7 @@ export function AddProjectModal() {
               tab === "github" ? "bg-raised text-ink" : "text-muted hover:text-ink",
             )}
           >
-            <Globe className="h-3.5 w-3.5" />
+            <GitHubIcon size={14} />
             <span>Import from GitHub</span>
           </button>
         </div>
@@ -286,7 +285,7 @@ export function AddProjectModal() {
                 </>
               ) : (
                 <>
-                  <Globe className="h-4 w-4" />
+                  <GitHubIcon size={15} />
                   <span>Clone &amp; Open Project</span>
                 </>
               )}

@@ -5,6 +5,7 @@ import {
   Badge,
   Button,
   DecodeText,
+  GitHubIcon,
   Input,
   ToggleSwitch,
 } from "../../components/ui";
@@ -141,51 +142,67 @@ export function McpServersPanel() {
 
       {/* Server List */}
       <div className="space-y-2">
-        {mcpServers.map((srv) => (
-          <div
-            key={srv.id}
-            className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 py-3 rounded-xl border border-edge bg-card/70 hover:border-edge-strong transition-colors"
-          >
-            <div className="min-w-0 space-y-1">
-              <div className="flex items-center gap-2">
-                <span
-                  className={cn(
-                    "h-2 w-2 rounded-full shrink-0",
-                    srv.enabled ? "bg-success" : "bg-faint/40",
+        {mcpServers.map((srv) => {
+          const isGitHub =
+            srv.name.toLowerCase().includes("github") ||
+            srv.target.toLowerCase().includes("github");
+          return (
+            <div
+              key={srv.id}
+              className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 py-3 rounded-xl border border-edge bg-card/70 hover:border-edge-strong transition-colors"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="inline-flex items-center justify-center h-7 w-7 rounded-[7px] border border-edge bg-shell/80 text-muted shrink-0">
+                  {isGitHub ? (
+                    <GitHubIcon size={15} className="text-ink" />
+                  ) : srv.transport === "http" ? (
+                    <Globe className="h-3.5 w-3.5" />
+                  ) : (
+                    <Terminal className="h-3.5 w-3.5" />
                   )}
-                />
-                <span className="text-sm font-medium text-ink truncate">
-                  {srv.name}
                 </span>
-                <Badge variant="muted">
-                  {srv.transport === "http" ? "HTTPS" : "stdio"}
-                </Badge>
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={cn(
+                        "h-1.5 w-1.5 rounded-full shrink-0",
+                        srv.enabled ? "bg-success" : "bg-faint/40",
+                      )}
+                    />
+                    <span className="text-sm font-medium text-ink truncate">
+                      {srv.name}
+                    </span>
+                    <Badge variant="muted">
+                      {srv.transport === "http" ? "HTTPS" : "stdio"}
+                    </Badge>
+                  </div>
+                  <div className="font-mono text-[11px] text-faint truncate">
+                    {srv.target}
+                  </div>
+                </div>
               </div>
-              <div className="font-mono text-[11px] text-faint truncate">
-                {srv.target}
-              </div>
-            </div>
 
-            <div className="flex items-center gap-2.5 shrink-0">
-              <ToggleSwitch
-                checked={srv.enabled}
-                onChange={() => toggleMcpServer(srv.id)}
-                ariaLabel={`Toggle ${srv.name}`}
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  removeMcpServer(srv.id);
-                  showToast(`Removed MCP server "${srv.name}"`);
-                }}
-                title="Remove MCP server"
-                className="flex items-center justify-center h-6 w-6 rounded-md text-faint hover:text-danger hover:bg-raised transition-colors cursor-pointer"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              <div className="flex items-center gap-2.5 shrink-0">
+                <ToggleSwitch
+                  checked={srv.enabled}
+                  onChange={() => toggleMcpServer(srv.id)}
+                  ariaLabel={`Toggle ${srv.name}`}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    removeMcpServer(srv.id);
+                    showToast(`Removed MCP server "${srv.name}"`);
+                  }}
+                  title="Remove MCP server"
+                  className="flex items-center justify-center h-6 w-6 rounded-md text-faint hover:text-danger hover:bg-raised transition-colors cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

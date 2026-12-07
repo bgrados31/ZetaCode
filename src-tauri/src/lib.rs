@@ -110,36 +110,18 @@ async fn inspect_local_folder(path: String) -> Result<LocalProjectInfo, String> 
         .map_err(|e| format!("Task join error: {e}"))?
 }
 
-/// Opens a native OS folder picker dialog and returns the selected folder's project metadata.
+/// Opens a modern native OS File Explorer folder picker (Windows IFileDialog / macOS NSOpenPanel)
+/// and returns the selected folder's project metadata without blocking the UI thread.
 #[tauri::command]
 async fn pick_local_folder() -> Result<Option<LocalProjectInfo>, String> {
     tauri::async_runtime::spawn_blocking(|| {
-        #[cfg(target_os = "windows")]
-        {
-            let script = r#"
-Add-Type -AssemblyName System.Windows.Forms
-$dialog = New-Object System.Windows.Forms.FolderBrowserDialog
-$dialog.Description = 'Select a local project folder for ZetaCode'
-$dialog.ShowNewFolderButton = $true
-if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
-    Write-Output $dialog.SelectedPath
-}
-"#;
-            let output = Command::new("powershell")
-                .args(["-NoProfile", "-STA", "-Command", script])
-                .output()
-                .map_err(|e| format!("Failed to open folder picker: {e}"))?;
+        let picked = rfd::FileDialog::new()
+            .set_title("Open project folder in ZetaCode")
+            .pick_folder();
 
-            let selected = String::from_utf8_lossy(&output.stdout).trim().to_string();
-            if selected.is_empty() {
-                return Ok(None);
-            }
-            build_project_info(Path::new(&selected)).map(Some)
-        }
-
-        #[cfg(not(target_os = "windows"))]
-        {
-            Err("Native folder picker is currently implemented for Windows; enter a path manually.".to_string())
+        match picked {
+            Some(path) => build_project_info(&path).map(Some),
+            None => Ok(None),
         }
     })
     .await
