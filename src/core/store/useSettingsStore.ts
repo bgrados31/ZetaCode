@@ -7,6 +7,7 @@ export type DensityMode = "comfortable" | "compact";
 export type FontSizeMode = "sm" | "md" | "lg";
 export type ExternalEditor = "vscode" | "cursor" | "antigravity" | "zed";
 export type BackdropPreference = "world" | "neural" | "globe" | "topo" | "auto";
+export type BackendMode = "mock" | "t3";
 
 interface SettingsState {
   theme: ThemeMode;
@@ -20,6 +21,8 @@ interface SettingsState {
   handoffTokenBudget: number;
   t3IosPairingEnabled: boolean;
   tailscaleAddress: string;
+  backendMode: BackendMode;
+  t3AuthToken: string;
   customThemeName: string | null;
   backdropPreference: BackdropPreference;
   soundEffects: boolean;
@@ -35,6 +38,8 @@ interface SettingsState {
   setHandoffTokenBudget: (budget: number) => void;
   setT3IosPairingEnabled: (enabled: boolean) => void;
   setTailscaleAddress: (addr: string) => void;
+  setBackendMode: (mode: BackendMode) => void;
+  setT3AuthToken: (token: string) => void;
   setCustomThemeName: (name: string | null) => void;
   setBackdropPreference: (pref: BackdropPreference) => void;
   setSoundEffects: (enabled: boolean) => void;
@@ -53,7 +58,9 @@ export const useSettingsStore = create<SettingsState>()(
       defaultWorktrees: true,
       handoffTokenBudget: 2400,
       t3IosPairingEnabled: true,
-      tailscaleAddress: "100.84.12.9:3773",
+      tailscaleAddress: "http://127.0.0.1:3773",
+      backendMode: "mock",
+      t3AuthToken: "",
       customThemeName: null,
       backdropPreference: "world",
       soundEffects: true,
@@ -69,6 +76,8 @@ export const useSettingsStore = create<SettingsState>()(
       setHandoffTokenBudget: (handoffTokenBudget) => set({ handoffTokenBudget }),
       setT3IosPairingEnabled: (t3IosPairingEnabled) => set({ t3IosPairingEnabled }),
       setTailscaleAddress: (tailscaleAddress) => set({ tailscaleAddress }),
+      setBackendMode: (backendMode) => set({ backendMode }),
+      setT3AuthToken: (t3AuthToken) => set({ t3AuthToken }),
       setCustomThemeName: (customThemeName) => set({ customThemeName }),
       setBackdropPreference: (backdropPreference) => set({ backdropPreference }),
       setSoundEffects: (soundEffects) => set({ soundEffects }),

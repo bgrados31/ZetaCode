@@ -36,6 +36,7 @@ import type { Project, Thread, ThreadStatus } from "../../core/contracts/types";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
+import { openInExternalEditor } from "../../lib/tauri";
 
 function ProviderIcon({ provider, active }: { provider: string; active: boolean }) {
   const cls = cn(
@@ -331,7 +332,17 @@ export function SidebarContent({ onCloseMobile }: SidebarContentProps) {
           id: "open-editor",
           label: `Open in ${defaultEditor}`,
           icon: <ExternalLink className="h-3.5 w-3.5" />,
-          onSelect: () => showToast(`Opening ${project.path} in ${defaultEditor}`),
+          onSelect: () => {
+            void openInExternalEditor(project.path, defaultEditor)
+              .then((launched) =>
+                showToast(
+                  launched
+                    ? `Opened ${project.name} in ${defaultEditor}`
+                    : `Run in Tauri desktop to open ${project.name} in ${defaultEditor}`,
+                ),
+              )
+              .catch((err) => showToast(`Failed to open editor: ${String(err)}`));
+          },
         },
         {
           id: "copy-path",

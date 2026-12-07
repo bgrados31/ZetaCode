@@ -16,6 +16,7 @@ import {
   Upload,
 } from "lucide-react";
 import { Badge, Button, Card, HoverGlideList, Input, Kbd } from "../../components/ui";
+import { probeT3Server, type T3ProbeResult } from "../../core/adapters/t3";
 import {
   useSettingsStore,
   type AccentPreset,
@@ -168,8 +169,12 @@ export function SettingsView() {
   const [navSearch, setNavSearch] = useState("");
   const [themeSearch, setThemeSearch] = useState("");
   const [themeTab, setThemeTab] = useState<"all" | "built-in" | "yours">("all");
+  const [probeResult, setProbeResult] = useState<T3ProbeResult | null>(null);
+  const [probing, setProbing] = useState(false);
 
   const setActiveView = useZetaStore((s) => s.setActiveView);
+  const switchBackend = useZetaStore((s) => s.switchBackend);
+  const adapterId = useZetaStore((s) => s.adapter.id);
   const setAddProjectModalOpen = useZetaStore((s) => s.setAddProjectModalOpen);
   const createThread = useZetaStore((s) => s.createThread);
   const projects = useZetaStore((s) => s.projects);
@@ -187,8 +192,14 @@ export function SettingsView() {
   const handoffTokenBudget = useSettingsStore((s) => s.handoffTokenBudget);
   const t3IosPairingEnabled = useSettingsStore((s) => s.t3IosPairingEnabled);
   const tailscaleAddress = useSettingsStore((s) => s.tailscaleAddress);
+  const backendMode = useSettingsStore((s) => s.backendMode);
+  const t3AuthToken = useSettingsStore((s) => s.t3AuthToken);
+  const soundEffects = useSettingsStore((s) => s.soundEffects);
 
   const setTheme = useSettingsStore((s) => s.setTheme);
+  const setBackendMode = useSettingsStore((s) => s.setBackendMode);
+  const setT3AuthToken = useSettingsStore((s) => s.setT3AuthToken);
+  const setSoundEffects = useSettingsStore((s) => s.setSoundEffects);
   const setThemePresetId = useSettingsStore((s) => s.setThemePresetId);
   const setAccent = useSettingsStore((s) => s.setAccent);
   const setDensity = useSettingsStore((s) => s.setDensity);
@@ -706,38 +717,132 @@ export function SettingsView() {
             {/* REMOTE / iOS */}
             {section === "remote" && (
               <div className="space-y-5">
-                <div>
-                  <h1 className="text-xl font-semibold text-ink">Remote / Mobile</h1>
-                  <p className="text-xs text-muted mt-1">
-                    Local daemon address and native T3 iOS companion pairing over Tailscale.
-                  </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h1 className="text-xl font-semibold text-ink">Remote / Mobile</h1>
+                    <p className="text-xs text-muted mt-1">
+                      Live T3 Protocol v2 server connection &amp; native T3 iOS companion pairing over Tailscale.
+                    </p>
+                  </div>
+                  <Badge variant={adapterId === "t3-live" ? "success" : "muted"}>
+                    {adapterId === "t3-live" ? "T3 Live Connected" : "Mock Mode"}
+                  </Badge>
                 </div>
 
                 <Card className="p-4 space-y-4">
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <label className="text-xs font-medium text-muted">
-                      Tailscale / Local Server Address
+                      Active Backend Adapter
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button
+                        variant={backendMode === "mock" ? "primary" : "secondary"}
+                        size="sm"
+                        onClick={async () => {
+                          setBackendMode("mock");
+                          await switchBackend("mock");
+                        }}
+                      >
+                        MockAdapter (Demo)
+                      </Button>
+                      <Button
+                        variant={backendMode === "t3" ? "primary" : "secondary"}
+                        size="sm"
+                        onClick={async () => {
+                          const ok = await switchBackend("t3", tailscaleAddress, t3AuthToken);
+                          if (ok) setBackendMode("t3");
+                        }}
+                      >
+                        T3 Live Server (v2)
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 pt-2 border-t border-edge">
+                    <label className="text-xs font-medium text-muted">
+                      T3 Server / Tailscale URL
                     </label>
                     <Input
                       value={tailscaleAddress}
                       onChange={(e) => setTailscaleAddress(e.target.value)}
-                      placeholder="100.x.y.z:3773"
+                      placeholder="http://127.0.0.1:3773 or http://100.x.y.z:3773"
                     />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-muted">
+                      Auth / Pairing Bearer Token (optional for loopback)
+                    </label>
+                    <Input
+                      type="password"
+                      value={t3AuthToken}
+                      onChange={(e) => setT3AuthToken(e.target.value)}
+                      placeholder="Paste Bearer token or pairing secret"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      disabled={probing}
+                      onClick={async () => {
+                        setProbing(true);
+                        const res = await probeT3Server({
+                          baseUrl: tailscaleAddress,
+                          authToken: t3AuthToken,
+                        });
+                        setProbeResult(res);
+                        setProbing(false);
+                      }}
+                    >
+                      {probing ? "Probing…" : "Test Server Connection"}
+                    </Button>
+
+                    {probeResult && (
+                      <span
+                        className={cn(
+                          "font-mono text-[11px]",
+                          probeResult.reachable ? "text-success" : "text-danger",
+                        )}
+                      >
+                        {probeResult.reachable
+                          ? `Reachable · Protocol v${probeResult.protocolVersion ?? 2}`
+                          : `Unreachable: ${probeResult.error ?? "no response"}`}
+                      </span>
+                    )}
                   </div>
 
                   <label className="flex items-center justify-between gap-3 pt-2 border-t border-edge cursor-pointer">
                     <div>
                       <div className="text-xs font-medium text-ink">
-                        T3 Protocol Compatibility Bridge
+                        T3 Protocol v2 iOS Compatibility Bridge
                       </div>
                       <div className="text-[11px] text-faint">
-                        Preserves T3 WebSocket frames while isolating ZetaCode under /api/zeta/*.
+                        Preserves Effect RPC v2 frames &amp; pairing while isolating ZetaCode under /api/zeta/*.
                       </div>
                     </div>
                     <input
                       type="checkbox"
                       checked={t3IosPairingEnabled}
                       onChange={(e) => setT3IosPairingEnabled(e.target.checked)}
+                      className="h-4 w-4 accent-[var(--zc-accent)]"
+                    />
+                  </label>
+
+                  <label className="flex items-center justify-between gap-3 pt-2 border-t border-edge cursor-pointer">
+                    <div>
+                      <div className="text-xs font-medium text-ink">
+                        Tactile Signal Sounds
+                      </div>
+                      <div className="text-[11px] text-faint">
+                        Subtle harmonic audio cue on turn completion, approval requests, and provider handoff.
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={soundEffects}
+                      onChange={(e) => setSoundEffects(e.target.checked)}
                       className="h-4 w-4 accent-[var(--zc-accent)]"
                     />
                   </label>

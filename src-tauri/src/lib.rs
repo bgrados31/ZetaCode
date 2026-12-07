@@ -12,6 +12,25 @@ pub struct LocalProjectInfo {
     pub is_git_repo: bool,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitFileDiff {
+    pub id: String,
+    pub path: String,
+    pub kind: String,
+    pub additions: usize,
+    pub deletions: usize,
+    pub diff: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitWorktreeInfo {
+    pub path: String,
+    pub branch: String,
+    pub is_main: bool,
+}
+
 fn detect_git_branch(dir: &Path) -> (String, bool) {
     let output = Command::new("git")
         .args(["rev-parse", "--abbrev-ref", "HEAD"])
@@ -178,6 +197,196 @@ async fn clone_github_repo(
     .map_err(|e| format!("Task join error: {e}"))?
 }
 
+/// Opens a validated local file or folder path in the user's configured external editor.
+#[tauri::command]
+async fn open_in_editor(path: String, editor: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let canonical = Path::new(path.trim())
+            .canonicalize()
+            .map_err(|e| format!("Cannot resolve path '{path}': {e}"))?;
+
+        let clean = canonical.to_string_lossy().to_string();
+        let target = clean.strip_prefix(r"\\?\").unwrap_or(&clean).to_string();
+
+        let bin = match editor.to_lowercase().as_str() {
+            "vscode" | "code" => "code",
+            "cursor" => "cursor",
+            "antigravity" | "agy" => "antigravity",
+            "zed" => "zed",
+            _ => "code",
+        };
+
+        #[cfg(target_os = "windows")]
+        let spawn_result = Command::new("cmd")
+            .args(["/C", "start", "", bin, &target])
+            .spawn();
+
+        #[cfg(not(target_os = "windows"))]
+        let spawn_result = Command::new(bin).arg(&target).spawn();
+
+        spawn_result
+            .map(|_| ())
+            .map_err(|e| format!("Failed to launch {bin}: {e}"))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// Reads live Git modified/created/deleted files and unified diffs for a local repository.
+#[tauri::command]
+async fn get_git_diffs(repo_path: String) -> Result<Vec<GitFileDiff>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let canonical = Path::new(repo_path.trim())
+            .canonicalize()
+            .map_err(|e| format!("Invalid repository path: {e}"))?;
+
+        if !canonical.is_dir() {
+            return Err("Repository path is not a directory".to_string());
+        }
+
+        let status_out = Command::new("git")
+            .args(["status", "--porcelain"])
+            .current_dir(&canonical)
+            .output()
+            .map_err(|e| format!("Failed to execute git status: {e}"))?;
+
+        if !status_out.status.success() {
+            return Ok(Vec::new());
+        }
+
+        let stdout = String::from_utf8_lossy(&status_out.stdout);
+        let mut results = Vec::new();
+
+        for line in stdout.lines().take(40) {
+            if line.len() < 4 {
+                continue;
+            }
+            let code = &line[0..2];
+            let rel_path = line[3..].trim().trim_matches('"').replace('\\', "/");
+            if rel_path.is_empty() {
+                continue;
+            }
+
+            let kind = if code.contains('?') || code.contains('A') {
+                "created"
+            } else if code.contains('D') {
+                "deleted"
+            } else {
+                "modified"
+            };
+
+            let diff_text = if kind == "created" {
+                let full_file = canonical.join(&rel_path);
+                match std::fs::read_to_string(&full_file) {
+                    Ok(content) => {
+                        let lines: Vec<&str> = content.lines().take(200).collect();
+                        let mut buf = format!("@@ -0,0 +1,{} @@ {}\n", lines.len(), rel_path);
+                        for l in lines {
+                            buf.push('+');
+                            buf.push_str(l);
+                            buf.push('\n');
+                        }
+                        buf
+                    }
+                    Err(_) => format!("@@ -0,0 +1,1 @@ {rel_path}\n+ [Binary or unreadable file]"),
+                }
+            } else {
+                let diff_out = Command::new("git")
+                    .args(["diff", "HEAD", "--", &rel_path])
+                    .current_dir(&canonical)
+                    .output();
+                match diff_out {
+                    Ok(out) if out.status.success() => {
+                        let raw = String::from_utf8_lossy(&out.stdout).to_string();
+                        if raw.trim().is_empty() {
+                            format!("@@ -1,1 +1,1 @@ {rel_path}\n (staged or mode change)")
+                        } else {
+                            raw
+                        }
+                    }
+                    _ => String::new(),
+                }
+            };
+
+            let mut additions = 0usize;
+            let mut deletions = 0usize;
+            for dl in diff_text.lines() {
+                if dl.starts_with('+') && !dl.starts_with("+++") {
+                    additions += 1;
+                } else if dl.starts_with('-') && !dl.starts_with("---") {
+                    deletions += 1;
+                }
+            }
+
+            results.push(GitFileDiff {
+                id: format!("git-{rel_path}"),
+                path: rel_path,
+                kind: kind.to_string(),
+                additions,
+                deletions,
+                diff: diff_text,
+            });
+        }
+
+        Ok(results)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// Lists all Git worktrees associated with a local repository without blocking the UI.
+#[tauri::command]
+async fn list_git_worktrees(repo_path: String) -> Result<Vec<GitWorktreeInfo>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let canonical = Path::new(repo_path.trim())
+            .canonicalize()
+            .map_err(|e| format!("Invalid repository path: {e}"))?;
+
+        let out = Command::new("git")
+            .args(["worktree", "list", "--porcelain"])
+            .current_dir(&canonical)
+            .output()
+            .map_err(|e| format!("Failed to list git worktrees: {e}"))?;
+
+        if !out.status.success() {
+            return Ok(Vec::new());
+        }
+
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let mut worktrees = Vec::new();
+        let mut cur_path: Option<String> = None;
+        let mut cur_branch = String::from("detached");
+
+        for line in stdout.lines() {
+            if let Some(p) = line.strip_prefix("worktree ") {
+                if let Some(prev) = cur_path.take() {
+                    worktrees.push(GitWorktreeInfo {
+                        path: prev.replace('\\', "/"),
+                        branch: cur_branch.clone(),
+                        is_main: worktrees.is_empty(),
+                    });
+                    cur_branch = String::from("detached");
+                }
+                cur_path = Some(p.trim().to_string());
+            } else if let Some(b) = line.strip_prefix("branch refs/heads/") {
+                cur_branch = b.trim().to_string();
+            }
+        }
+
+        if let Some(last) = cur_path {
+            worktrees.push(GitWorktreeInfo {
+                path: last.replace('\\', "/"),
+                branch: cur_branch,
+                is_main: worktrees.is_empty(),
+            });
+        }
+
+        Ok(worktrees)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -194,7 +403,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             inspect_local_folder,
             pick_local_folder,
-            clone_github_repo
+            clone_github_repo,
+            open_in_editor,
+            get_git_diffs,
+            list_git_worktrees
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

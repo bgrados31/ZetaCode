@@ -30,8 +30,15 @@ import type { FileChange } from "../../core/contracts/types";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore, type InspectorTab } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
+import { openInExternalEditor } from "../../lib/tauri";
 
-function DiffViewer({ file }: { file: FileChange }) {
+function DiffViewer({
+  file,
+  projectPath,
+}: {
+  file: FileChange;
+  projectPath?: string;
+}) {
   const [copied, setCopied] = useState(false);
   const showToast = useZetaStore((s) => s.showToast);
   const defaultEditor = useSettingsStore((s) => s.defaultEditor);
@@ -41,6 +48,22 @@ function DiffViewer({ file }: { file: FileChange }) {
     void navigator.clipboard?.writeText(file.diff);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1500);
+  };
+
+  const handleOpenEditor = () => {
+    const fullPath =
+      projectPath && !/^[A-Za-z]:|^\//.test(file.path)
+        ? `${projectPath.replace(/\/$/, "")}/${file.path}`
+        : file.path;
+    void openInExternalEditor(fullPath, defaultEditor)
+      .then((launched) =>
+        showToast(
+          launched
+            ? `Opened ${file.path} in ${defaultEditor}`
+            : `Run in Tauri desktop to open ${file.path} in ${defaultEditor}`,
+        ),
+      )
+      .catch((err) => showToast(`Failed to open editor: ${String(err)}`));
   };
 
   let lineNo = 1;
@@ -73,7 +96,7 @@ function DiffViewer({ file }: { file: FileChange }) {
             </button>
             <button
               type="button"
-              onClick={() => showToast(`Opening ${file.path} in ${defaultEditor}`)}
+              onClick={handleOpenEditor}
               title={`Open in ${defaultEditor}`}
               className="flex items-center justify-center h-6 w-6 rounded-md text-faint hover:text-ink hover:bg-raised transition-colors cursor-pointer"
             >
@@ -483,7 +506,7 @@ function InspectorBody() {
                 </Button>
               </div>
             ) : (
-              <DiffViewer file={activeFile} />
+              <DiffViewer file={activeFile} projectPath={project?.path} />
             )}
           </>
         )}

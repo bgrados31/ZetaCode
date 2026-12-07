@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { playSignalCue } from "../../lib/sound";
 import { defaultAdapter } from "../adapters/mock";
+import { T3ProtocolAdapter } from "../adapters/t3";
 import type {
   AccessMode,
   AddProjectInput,
@@ -55,6 +56,7 @@ interface ZetaState {
 
   // Actions
   init: () => Promise<void>;
+  switchBackend: (mode: "mock" | "t3", baseUrl?: string, authToken?: string) => Promise<boolean>;
   setActiveView: (view: AppView) => void;
   selectThread: (threadId: string) => Promise<void>;
   closeTab: (threadId: string) => void;
@@ -180,6 +182,68 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
       // Auto-open inspector on wide desktop screens if there are changed files
       inspectorOpen: typeof window !== "undefined" && window.innerWidth >= 1280,
     });
+  },
+
+  switchBackend: async (mode, baseUrl, authToken) => {
+    const nextAdapter =
+      mode === "t3"
+        ? new T3ProtocolAdapter({
+            baseUrl: baseUrl ?? "http://127.0.0.1:3773",
+            authToken,
+          })
+        : defaultAdapter;
+
+    try {
+      const [harnesses, projects, threadList] = await Promise.all([
+        nextAdapter.listHarnesses(),
+        nextAdapter.listProjects(),
+        nextAdapter.listThreads(),
+      ]);
+
+      if (unsubscribeAdapter) unsubscribeAdapter();
+      unsubscribeAdapter = nextAdapter.subscribe((event) => {
+        get().applyEvent(event);
+      });
+
+      const threads: Record<string, Thread> = {};
+      const threadOrder: string[] = [];
+      for (const t of threadList) {
+        threads[t.id] = t;
+        threadOrder.push(t.id);
+      }
+      const firstId = threadOrder[0] ?? null;
+      const firstMessages = firstId
+        ? await nextAdapter.getThreadMessages(firstId).catch(() => [])
+        : [];
+
+      set({
+        adapter: nextAdapter,
+        initialized: true,
+        harnesses,
+        projects,
+        threads,
+        threadOrder,
+        activeThreadId: firstId,
+        openTabIds: threadOrder.slice(0, 2),
+        messagesByThread: firstId ? { [firstId]: firstMessages } : {},
+        selectedFilePath: firstId ? threads[firstId]?.changedFiles[0]?.path ?? null : null,
+        openInspectorFiles: firstId
+          ? threads[firstId]?.changedFiles.map((f) => f.path) ?? []
+          : [],
+      });
+
+      get().showToast(
+        mode === "t3"
+          ? `Connected to T3 Live Server (${baseUrl ?? "localhost:3773"})`
+          : "Switched to MockAdapter (Demo)",
+      );
+      return true;
+    } catch (err) {
+      get().showToast(
+        `Could not connect to T3 Server: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return false;
+    }
   },
 
   setActiveView: (activeView) => set({ activeView, mobileSidebarOpen: false }),
