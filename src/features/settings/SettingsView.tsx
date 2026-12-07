@@ -30,6 +30,7 @@ import {
   HoverGlideList,
   Input,
   Kbd,
+  ToggleSwitch,
   ZetaLogo,
 } from "../../components/ui";
 import { probeT3Server, type T3ProbeResult } from "../../core/adapters/t3";
@@ -650,7 +651,7 @@ export function SettingsView() {
                     </Button>
                   </div>
 
-                  <label className="flex items-center justify-between gap-3 pt-3 border-t border-edge cursor-pointer">
+                  <div className="flex items-center justify-between gap-3 pt-3 border-t border-edge">
                     <div>
                       <div className="text-xs font-medium text-ink">
                         Hide to Windows System Tray on Close (✕)
@@ -659,15 +660,14 @@ export function SettingsView() {
                         Keeps ZetaCode tucked in the taskbar tray so running agents never stop. Use Quit from tray or ⋯ menu to exit.
                       </div>
                     </div>
-                    <input
-                      type="checkbox"
+                    <ToggleSwitch
                       checked={closeToTray}
-                      onChange={(e) => setCloseToTray(e.target.checked)}
-                      className="h-4 w-4 accent-[var(--zc-accent)]"
+                      onChange={setCloseToTray}
+                      ariaLabel="Hide to Windows System Tray on Close"
                     />
-                  </label>
+                  </div>
 
-                  <label className="flex items-center justify-between gap-3 pt-3 border-t border-edge cursor-pointer">
+                  <div className="flex items-center justify-between gap-3 pt-3 border-t border-edge">
                     <div>
                       <div className="text-xs font-medium text-ink">
                         Tactile Signal Sounds
@@ -676,15 +676,14 @@ export function SettingsView() {
                         Subtle harmonic audio cue on turn completion, approval requests, and provider handoff.
                       </div>
                     </div>
-                    <input
-                      type="checkbox"
+                    <ToggleSwitch
                       checked={soundEffects}
-                      onChange={(e) => setSoundEffects(e.target.checked)}
-                      className="h-4 w-4 accent-[var(--zc-accent)]"
+                      onChange={setSoundEffects}
+                      ariaLabel="Tactile Signal Sounds"
                     />
-                  </label>
+                  </div>
 
-                  <label className="flex items-center justify-between gap-3 pt-3 border-t border-edge cursor-pointer">
+                  <div className="flex items-center justify-between gap-3 pt-3 border-t border-edge">
                     <div>
                       <div className="text-xs font-medium text-ink">
                         60 FPS Matrix Signal Effects
@@ -693,13 +692,12 @@ export function SettingsView() {
                         Disable for ultra-low battery mode on laptops.
                       </div>
                     </div>
-                    <input
-                      type="checkbox"
+                    <ToggleSwitch
                       checked={matrixEffects}
-                      onChange={(e) => setMatrixEffects(e.target.checked)}
-                      className="h-4 w-4 accent-[var(--zc-accent)]"
+                      onChange={setMatrixEffects}
+                      ariaLabel="60 FPS Matrix Signal Effects"
                     />
-                  </label>
+                  </div>
 
                   <div className="space-y-2 pt-3 border-t border-edge">
                     <label className="text-xs font-medium text-muted">
@@ -764,7 +762,7 @@ export function SettingsView() {
                     </div>
                   </div>
 
-                  <label className="flex items-center justify-between gap-3 pt-2 border-t border-edge cursor-pointer">
+                  <div className="flex items-center justify-between gap-3 pt-2 border-t border-edge">
                     <div>
                       <div className="text-xs font-medium text-ink">
                         Auto-open Diff Inspector on file click
@@ -773,15 +771,14 @@ export function SettingsView() {
                         Opens the right inspector split view when clicking a File Change Card.
                       </div>
                     </div>
-                    <input
-                      type="checkbox"
+                    <ToggleSwitch
                       checked={autoOpenDiffs}
-                      onChange={(e) => setAutoOpenDiffs(e.target.checked)}
-                      className="h-4 w-4 accent-[var(--zc-accent)]"
+                      onChange={setAutoOpenDiffs}
+                      ariaLabel="Auto-open Diff Inspector on file click"
                     />
-                  </label>
+                  </div>
 
-                  <label className="flex items-center justify-between gap-3 pt-2 border-t border-edge cursor-pointer">
+                  <div className="flex items-center justify-between gap-3 pt-2 border-t border-edge">
                     <div>
                       <div className="text-xs font-medium text-ink">
                         Create isolated Git worktree per new thread
@@ -790,13 +787,12 @@ export function SettingsView() {
                         Prevents parallel agents from colliding on the same working tree.
                       </div>
                     </div>
-                    <input
-                      type="checkbox"
+                    <ToggleSwitch
                       checked={defaultWorktrees}
-                      onChange={(e) => setDefaultWorktrees(e.target.checked)}
-                      className="h-4 w-4 accent-[var(--zc-accent)]"
+                      onChange={setDefaultWorktrees}
+                      ariaLabel="Create isolated Git worktree per new thread"
                     />
-                  </label>
+                  </div>
                 </Card>
               </div>
             )}
@@ -920,7 +916,7 @@ export function SettingsView() {
                     )}
                   </div>
 
-                  <label className="flex items-center justify-between gap-3 pt-2 border-t border-edge cursor-pointer">
+                  <div className="flex items-center justify-between gap-3 pt-2 border-t border-edge">
                     <div>
                       <div className="text-xs font-medium text-ink">
                         T3 Protocol v2 iOS Compatibility Bridge
@@ -929,30 +925,12 @@ export function SettingsView() {
                         Preserves Effect RPC v2 frames &amp; pairing while isolating ZetaCode under /api/zeta/*.
                       </div>
                     </div>
-                    <input
-                      type="checkbox"
+                    <ToggleSwitch
                       checked={t3IosPairingEnabled}
-                      onChange={(e) => setT3IosPairingEnabled(e.target.checked)}
-                      className="h-4 w-4 accent-[var(--zc-accent)]"
+                      onChange={setT3IosPairingEnabled}
+                      ariaLabel="T3 Protocol v2 iOS Compatibility Bridge"
                     />
-                  </label>
-
-                  <label className="flex items-center justify-between gap-3 pt-2 border-t border-edge cursor-pointer">
-                    <div>
-                      <div className="text-xs font-medium text-ink">
-                        Tactile Signal Sounds
-                      </div>
-                      <div className="text-[11px] text-faint">
-                        Subtle harmonic audio cue on turn completion, approval requests, and provider handoff.
-                      </div>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={soundEffects}
-                      onChange={(e) => setSoundEffects(e.target.checked)}
-                      className="h-4 w-4 accent-[var(--zc-accent)]"
-                    />
-                  </label>
+                  </div>
                 </Card>
               </div>
             )}

@@ -1,23 +1,26 @@
 import { useState } from "react";
 import {
-  ArrowUpCircle,
-  Check,
+  ChevronRight,
   Download,
   Plus,
   RefreshCw,
-  Terminal,
+  SlidersHorizontal,
   Trash2,
 } from "lucide-react";
 import {
   AsciiMatrixSurface,
   AsciiSignalBar,
-  Badge,
   Button,
   DecodeText,
   Input,
+  Modal,
+  ToggleSwitch,
 } from "../../components/ui";
 import type { ProviderId } from "../../core/contracts/types";
-import { useProvidersStore } from "../../core/store/useProvidersStore";
+import {
+  formatCliVersion,
+  useProvidersStore,
+} from "../../core/store/useProvidersStore";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
@@ -38,14 +41,25 @@ function BlurredEmail({ email }: { email: string }) {
       }}
       title={revealed ? "Click to blur email" : "Click to reveal email"}
       className={cn(
-        "font-mono text-[11px] text-muted hover:text-ink transition-all duration-200 cursor-pointer select-none px-1 rounded",
-        revealed ? "blur-0 text-ink/90" : "blur-[4px] hover:blur-[2.5px]",
+        "text-[13px] font-medium text-ink transition-all duration-200 cursor-pointer select-none text-left truncate max-w-[220px]",
+        revealed ? "blur-0" : "blur-[4.5px] hover:blur-[2.5px]",
       )}
     >
       {email}
     </button>
   );
 }
+
+const PROVIDER_META: Record<
+  ProviderId,
+  { monogram: string; subtitle: string; sessionPct: number; weekPct: number }
+> = {
+  "claude-code": { monogram: "C", subtitle: "Anthropic CLI", sessionPct: 4, weekPct: 28 },
+  codex: { monogram: "X", subtitle: "OpenAI CLI", sessionPct: 1, weekPct: 12 },
+  antigravity: { monogram: "A", subtitle: "Google AGY", sessionPct: 6, weekPct: 19 },
+  opencode: { monogram: "O", subtitle: "OpenCode + SubQ", sessionPct: 2, weekPct: 8 },
+  gemini: { monogram: "G", subtitle: "Gemini CLI", sessionPct: 0, weekPct: 0 },
+};
 
 const PROVIDER_ORDER: ProviderId[] = [
   "claude-code",
@@ -56,12 +70,12 @@ const PROVIDER_ORDER: ProviderId[] = [
 ];
 
 /**
- * Providers, Runtime Detection & Multi-Account Isolation panel.
- * Prefers existing system CLIs, offers clean isolated `~/.zetacode/runtimes/` installs,
- * and isolates concurrent accounts per thread via env-scoped profile directories.
+ * Calm, Zeron-inspired Providers & Multi-Account screen with subtle Matrix telemetry.
+ * Technical paths and per-agent flags live cleanly inside the `Agent settings` modal.
  */
 export function ProvidersPanel() {
   const [addingFor, setAddingFor] = useState<ProviderId | null>(null);
+  const [settingsFor, setSettingsFor] = useState<ProviderId | null>(null);
   const [newLabel, setNewLabel] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [scanPulse, setScanPulse] = useState(0);
@@ -72,8 +86,9 @@ export function ProvidersPanel() {
   const lastScannedAt = useProvidersStore((s) => s.lastScannedAt);
 
   const scanLocalProviders = useProvidersStore((s) => s.scanLocalProviders);
+  const toggleProviderEnabled = useProvidersStore((s) => s.toggleProviderEnabled);
+  const updateProviderSetting = useProvidersStore((s) => s.updateProviderSetting);
   const installManagedProvider = useProvidersStore((s) => s.installManagedProvider);
-  const updateProvider = useProvidersStore((s) => s.updateProvider);
   const uninstallManagedProvider = useProvidersStore((s) => s.uninstallManagedProvider);
   const addAccount = useProvidersStore((s) => s.addAccount);
   const removeAccount = useProvidersStore((s) => s.removeAccount);
@@ -83,12 +98,13 @@ export function ProvidersPanel() {
   const setHandoffTokenBudget = useSettingsStore((s) => s.setHandoffTokenBudget);
   const showToast = useZetaStore((s) => s.showToast);
 
-  const installedCount = PROVIDER_ORDER.filter((id) => runtimes[id]?.installed).length;
+  const readyCount = PROVIDER_ORDER.filter((id) => runtimes[id]?.installed).length;
+  const activeSettingsRuntime = settingsFor ? runtimes[settingsFor] : null;
 
   const handleScan = async () => {
     setScanPulse((p) => p + 1);
     const count = await scanLocalProviders();
-    showToast(`Detected ${count} installed provider CLIs on this PC`);
+    showToast(`Detected ${count} installed provider CLIs`);
   };
 
   const handleCreateAccount = async (providerId: ProviderId) => {
@@ -97,267 +113,269 @@ export function ProvidersPanel() {
     setAddingFor(null);
     setNewLabel("");
     setNewEmail("");
-    showToast(`Created isolated profile "${acc.label}"`);
+    showToast(`Added isolated account "${acc.label}"`);
   };
 
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-semibold text-ink">Providers &amp; Multi-Account</h1>
+        <h1 className="text-xl font-semibold text-ink">Providers</h1>
         <p className="text-xs text-muted mt-1">
-          Auto-detects your existing System CLIs first, installs missing ones cleanly inside{" "}
-          <span className="font-mono text-ink/85">~/.zetacode/runtimes/</span>, and isolates multiple accounts per thread.
+          The coding agents on this PC, and the isolated accounts they sign in with.
         </p>
       </div>
 
-      {/* Living Matrix Scanner Header */}
-      <div className="relative overflow-hidden rounded-2xl border border-edge-strong bg-terminal p-4">
+      {/* Fixed-height, non-wrapping Matrix Scanner Bar */}
+      <div className="relative overflow-hidden rounded-xl border border-edge-strong bg-terminal h-11 px-3.5 flex items-center justify-between gap-3">
         <AsciiMatrixSurface mode="continuous" opacity={0.18} />
         {scanPulse > 0 && (
           <AsciiMatrixSurface
             key={`scan-${scanPulse}`}
             mode="reveal"
-            revealDurationMs={950}
-            opacity={0.32}
+            revealDurationMs={900}
+            opacity={0.3}
           />
         )}
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              {scanning ? (
-                <AsciiSignalBar width={26} height={8} tone="accent" />
-              ) : (
-                <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-              )}
-              <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink/90">
-                <DecodeText
-                  text={
-                    scanning
-                      ? "SCANNING SYSTEM PATH & RUNTIMES"
-                      : `RUNTIME MATRIX // ${installedCount}/${PROVIDER_ORDER.length} READY`
-                  }
-                  durationMs={340}
-                />
-              </span>
-            </div>
-            <p className="text-[11.5px] text-faint">
-              Click any blurred email below to reveal it. Multiple accounts run concurrently via isolated config dirs.
-              {lastScannedAt && (
-                <span className="font-mono ml-1.5 text-muted">· Scanned {lastScannedAt}</span>
-              )}
-            </p>
-          </div>
-
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={scanning}
-            onClick={() => void handleScan()}
-          >
-            <RefreshCw className={cn("h-3.5 w-3.5", scanning && "animate-spin text-accent")} />
-            <span>{scanning ? "Scanning…" : "Scan PC"}</span>
-          </Button>
+        <div className="relative z-10 flex items-center gap-2.5 min-w-0 flex-1">
+          {scanning ? (
+            <AsciiSignalBar width={22} height={8} tone="accent" />
+          ) : (
+            <span className="h-1.5 w-1.5 rounded-full bg-accent shrink-0" />
+          )}
+          <span className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-ink/90 truncate">
+            <DecodeText
+              text={
+                scanning
+                  ? "SCANNING SYSTEM PATH..."
+                  : `RUNTIME MATRIX · ${readyCount}/${PROVIDER_ORDER.length} READY`
+              }
+              durationMs={280}
+            />
+          </span>
+          {lastScannedAt && !scanning && (
+            <span className="hidden sm:inline font-mono text-[10px] text-faint shrink-0">
+              {lastScannedAt}
+            </span>
+          )}
         </div>
+
+        <Button
+          variant="secondary"
+          size="xs"
+          disabled={scanning}
+          onClick={() => void handleScan()}
+          className="relative z-10 shrink-0"
+        >
+          <RefreshCw className={cn("h-3 w-3", scanning && "animate-spin text-accent")} />
+          <span>{scanning ? "Scanning…" : "Scan PC"}</span>
+        </Button>
       </div>
 
-      {/* Provider Cards */}
-      <div className="space-y-3">
+      {/* Calm Zeron-style Stacked Provider Cards */}
+      <div className="space-y-3.5">
         {PROVIDER_ORDER.map((id) => {
           const rt = runtimes[id];
           if (!rt) return null;
+          const meta = PROVIDER_META[id] ?? {
+            monogram: rt.displayName[0] ?? "A",
+            subtitle: rt.cliCommand,
+            sessionPct: 0,
+            weekPct: 0,
+          };
           const accounts = accountsByProvider[id] ?? [];
-          const hasUpdate =
-            rt.installed &&
-            rt.version &&
-            rt.version !== "managed" &&
-            rt.version !== rt.latestVersion;
-          const isBusy = Boolean(rt.busyAction);
+          const cleanVersion = formatCliVersion(rt.version);
           const isAddingHere = addingFor === id;
+          const isBusy = Boolean(rt.busyAction);
 
           return (
             <div
               key={id}
-              className="relative overflow-hidden rounded-2xl border border-edge bg-card/75 transition-colors hover:border-edge-strong"
+              className="relative overflow-hidden rounded-2xl border border-edge bg-card/75 divide-y divide-edge/65 transition-colors hover:border-edge-strong"
             >
               {isBusy && <AsciiMatrixSurface mode="continuous" opacity={0.14} />}
 
-              {/* Provider Header Row */}
-              <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={cn(
-                        "h-2 w-2 rounded-full shrink-0",
-                        rt.installed ? "bg-success" : "bg-faint/40",
-                      )}
-                    />
-                    <span className="text-sm font-semibold text-ink">
-                      {rt.displayName}
-                    </span>
-
-                    {rt.source === "system" && (
-                      <Badge variant="muted">System PATH</Badge>
+              {/* Row 1: Provider Emblem + Name + Clean Version | Sliders + Toggle */}
+              <div className="relative z-10 flex items-center justify-between gap-3 px-4 py-3.5">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={cn(
+                      "flex items-center justify-center h-8 w-8 rounded-lg border font-mono text-xs font-semibold shrink-0 transition-colors",
+                      rt.installed && rt.enabled
+                        ? "bg-raised-hover border-edge-strong text-ink"
+                        : "bg-shell border-edge text-faint",
                     )}
-                    {rt.source === "managed" && (
-                      <Badge variant="accent">Managed</Badge>
-                    )}
-                    {rt.source === "none" && (
-                      <Badge variant="muted">Not installed</Badge>
-                    )}
-
-                    {rt.version && (
-                      <span className="font-mono text-[11px] text-faint">
-                        v{rt.version}
-                      </span>
-                    )}
+                  >
+                    {meta.monogram}
                   </div>
-
-                  <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-faint">
-                    <span className="inline-flex items-center gap-1">
-                      <Terminal className="h-3 w-3 opacity-70" />
-                      {rt.cliCommand}
-                    </span>
-                    <span className="opacity-40">·</span>
-                    <span>{rt.envIsolationVar}</span>
-                    {rt.executablePath && (
-                      <>
-                        <span className="opacity-40">·</span>
-                        <span className="truncate max-w-[260px]" title={rt.executablePath}>
-                          {rt.executablePath}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[13.5px] font-semibold text-ink truncate">
+                        {rt.displayName}
+                      </span>
+                      {rt.installed && (
+                        <span className="font-mono text-[10px] px-1.5 py-[1px] rounded bg-raised text-faint">
+                          {rt.source === "managed" ? "Managed" : "System"}
                         </span>
-                      </>
-                    )}
+                      )}
+                    </div>
+                    <div className="font-mono text-[11px] text-faint mt-0.5">
+                      {rt.installed ? (cleanVersion ?? "Installed") : "Not installed"}
+                    </div>
                   </div>
                 </div>
 
-                {/* Lifecycle Actions */}
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                  {!rt.installed ? (
+                <div className="flex items-center gap-2.5 shrink-0">
+                  {rt.installed ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setSettingsFor(id)}
+                        title={`${rt.displayName} settings`}
+                        className="flex items-center justify-center h-7 w-7 rounded-lg text-faint hover:text-ink hover:bg-raised transition-colors cursor-pointer"
+                      >
+                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                      </button>
+                      <ToggleSwitch
+                        checked={rt.enabled}
+                        onChange={() => toggleProviderEnabled(id)}
+                        ariaLabel={`Toggle ${rt.displayName}`}
+                      />
+                    </>
+                  ) : (
                     <Button
-                      variant="primary"
+                      variant="secondary"
                       size="xs"
                       disabled={isBusy}
                       onClick={() => {
-                        void installManagedProvider(id).then(() =>
-                          showToast(`Installed ${rt.displayName} cleanly in ~/.zetacode/runtimes/${id}`),
-                        );
+                        void installManagedProvider(id)
+                          .then(() =>
+                            showToast(`Installed ${rt.displayName} in ~/.zetacode/runtimes/${id}`),
+                          )
+                          .catch((err) => showToast(String(err)));
                       }}
                     >
-                      <Download className="h-3 w-3" />
+                      <Download className="h-3 w-3 text-accent" />
                       <span>
-                        {rt.busyAction === "installing" ? "Installing…" : "Install (Managed)"}
+                        {rt.busyAction === "installing" ? "Installing…" : "Install"}
                       </span>
                     </Button>
-                  ) : (
-                    <>
-                      {hasUpdate && (
-                        <Button
-                          variant="secondary"
-                          size="xs"
-                          disabled={isBusy}
-                          onClick={() => {
-                            void updateProvider(id).then(() =>
-                              showToast(`Updated ${rt.displayName} to v${rt.latestVersion}`),
-                            );
-                          }}
-                        >
-                          <ArrowUpCircle className="h-3 w-3 text-accent" />
-                          <span>
-                            {rt.busyAction === "updating"
-                              ? "Updating…"
-                              : `Update v${rt.latestVersion}`}
-                          </span>
-                        </Button>
-                      )}
-
-                      <Button
-                        variant="secondary"
-                        size="xs"
-                        onClick={() => {
-                          setAddingFor(isAddingHere ? null : id);
-                          setNewLabel("");
-                          setNewEmail("");
-                        }}
-                      >
-                        <Plus className="h-3 w-3" />
-                        <span>Add Account</span>
-                      </Button>
-
-                      {rt.source === "managed" && (
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          disabled={isBusy}
-                          title="Cleanly remove managed runtime folder"
-                          onClick={() => {
-                            void uninstallManagedProvider(id).then(() =>
-                              showToast(`Removed managed ${rt.displayName} runtime`),
-                            );
-                          }}
-                        >
-                          <Trash2 className="h-3 w-3 text-faint hover:text-danger" />
-                        </Button>
-                      )}
-                    </>
                   )}
                 </div>
               </div>
 
-              {/* Multi-Account Profiles List */}
-              {rt.installed && (accounts.length > 0 || isAddingHere) && (
-                <div className="relative z-10 border-t border-edge/80 bg-shell/40 px-4 py-2.5 space-y-1.5">
-                  {accounts.map((acc) => (
-                    <div
-                      key={acc.id}
-                      className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-card/65 border border-edge/70 text-xs"
-                    >
-                      <div className="flex flex-wrap items-center gap-2 min-w-0">
-                        <span className="font-medium text-ink">{acc.label}</span>
-                        <BlurredEmail email={acc.email} />
-                        {acc.envHint && (
-                          <span className="hidden sm:inline font-mono text-[10px] text-faint/80">
-                            · {acc.envHint}
-                          </span>
+              {/* Row 2+: Accounts with pure blurred email + subtle Session/Week bars */}
+              {rt.installed &&
+                accounts.map((acc, idx) => (
+                  <div
+                    key={acc.id}
+                    className="relative z-10 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 py-3 hover:bg-raised/25 transition-colors"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={cn(
+                          "flex items-center justify-center h-7 w-7 rounded-full border text-[11px] font-medium shrink-0",
+                          acc.isDefault
+                            ? "bg-accent-soft border-accent/35 text-accent"
+                            : "bg-raised border-edge text-muted",
                         )}
+                      >
+                        {acc.label.slice(0, 1).toUpperCase()}
                       </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {acc.isDefault ? (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-accent-soft text-accent font-mono text-[10px]">
-                            <Check className="h-2.5 w-2.5" />
-                            Default
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setDefaultAccount(id, acc.id)}
-                            className="px-1.5 py-0.5 rounded text-[10.5px] text-faint hover:text-ink hover:bg-raised transition-colors cursor-pointer"
-                          >
-                            Set default
-                          </button>
-                        )}
-                        {accounts.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => removeAccount(id, acc.id)}
-                            title="Remove account profile"
-                            className="flex items-center justify-center h-5 w-5 rounded text-faint hover:text-danger hover:bg-raised transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        )}
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <BlurredEmail email={acc.email} />
+                          {acc.isDefault && (
+                            <span className="px-1.5 py-[1px] rounded bg-accent-soft text-accent font-mono text-[9.5px] shrink-0">
+                              In use
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-faint mt-0.5 truncate">
+                          {acc.label}
+                        </div>
                       </div>
                     </div>
-                  ))}
 
-                  {/* Inline Add Account Form */}
-                  {isAddingHere && (
-                    <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 pt-1.5">
+                    <div className="flex items-center gap-3 shrink-0 ml-auto">
+                      {/* Calm usage bars matching Zeron's rhythm */}
+                      <div className="hidden sm:flex flex-col gap-1 w-32 font-mono text-[10px] text-faint">
+                        <div className="flex items-center gap-2">
+                          <span className="w-11">Session</span>
+                          <div className="flex-1 h-1 rounded-full bg-raised overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-accent/80"
+                              style={{ width: `${idx === 0 ? meta.sessionPct : 0}%` }}
+                            />
+                          </div>
+                          <span className="w-6 text-right tabular-nums">
+                            {idx === 0 ? meta.sessionPct : 0}%
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="w-11">Week</span>
+                          <div className="flex-1 h-1 rounded-full bg-raised overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-accent/65"
+                              style={{ width: `${idx === 0 ? meta.weekPct : 2}%` }}
+                            />
+                          </div>
+                          <span className="w-6 text-right tabular-nums">
+                            {idx === 0 ? meta.weekPct : 2}%
+                          </span>
+                        </div>
+                      </div>
+
+                      {!acc.isDefault && (
+                        <button
+                          type="button"
+                          onClick={() => setDefaultAccount(id, acc.id)}
+                          className="px-2 py-1 rounded-md text-[11px] text-faint hover:text-ink hover:bg-raised transition-colors cursor-pointer"
+                        >
+                          Use
+                        </button>
+                      )}
+                      {accounts.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removeAccount(id, acc.id)}
+                          title="Remove account"
+                          className="flex items-center justify-center h-6 w-6 rounded-md text-faint hover:text-danger hover:bg-raised transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+
+              {/* Bottom Action Row: + Add account (quiet Zeron-style full-width row) */}
+              {rt.installed && (
+                <div className="relative z-10">
+                  {!isAddingHere ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddingFor(id);
+                        setNewLabel("");
+                        setNewEmail("");
+                      }}
+                      className="w-full flex items-center justify-between gap-2 px-4 h-10 text-[12.5px] text-muted hover:text-ink hover:bg-raised/40 transition-colors cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-2.5">
+                        <span className="flex items-center justify-center h-5 w-5 rounded-md bg-raised text-faint">
+                          <Plus className="h-3 w-3" />
+                        </span>
+                        <span>Add {rt.displayName} account</span>
+                      </span>
+                      <ChevronRight className="h-3.5 w-3.5 text-faint" />
+                    </button>
+                  ) : (
+                    <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 px-4 py-2.5 bg-shell/40">
                       <Input
                         autoFocus
                         value={newLabel}
                         onChange={(e) => setNewLabel(e.target.value)}
-                        placeholder="Profile label (e.g. Work, Alt #2)"
+                        placeholder="Label (e.g. Work, Alt #2)"
                         className="h-8 text-xs"
                       />
                       <Input
@@ -367,9 +385,17 @@ export function ProvidersPanel() {
                           if (e.key === "Enter") void handleCreateAccount(id);
                           if (e.key === "Escape") setAddingFor(null);
                         }}
-                        placeholder="Account email (auto-blurred)"
+                        placeholder="Email (auto-blurred)"
                         className="h-8 text-xs"
                       />
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => setAddingFor(null)}
+                        className="shrink-0"
+                      >
+                        Cancel
+                      </Button>
                       <Button
                         variant="primary"
                         size="xs"
@@ -377,7 +403,7 @@ export function ProvidersPanel() {
                         onClick={() => void handleCreateAccount(id)}
                         className="shrink-0"
                       >
-                        Create Profile
+                        Add
                       </Button>
                     </div>
                   )}
@@ -388,8 +414,8 @@ export function ProvidersPanel() {
         })}
       </div>
 
-      {/* Compact Handoff Token Budget */}
-      <div className="rounded-2xl border border-edge bg-card/60 p-4 space-y-2.5">
+      {/* Quiet Compact Handoff Budget Card */}
+      <div className="rounded-2xl border border-edge bg-card/60 px-4 py-3.5 space-y-2">
         <div className="flex items-center justify-between">
           <span className="text-xs font-medium text-ink">
             Compact Handoff Token Budget
@@ -407,10 +433,124 @@ export function ProvidersPanel() {
           onChange={(e) => setHandoffTokenBudget(Number(e.target.value))}
           className="w-full accent-[var(--zc-accent)] cursor-pointer"
         />
-        <p className="text-[11px] text-faint">
-          When switching providers or accounts inside the same thread, ZetaCode transfers only this structured state + delta instead of re-sending full 100k+ logs.
-        </p>
       </div>
+
+      {/* Clean Zeron-style Agent Settings Modal */}
+      <Modal
+        open={Boolean(activeSettingsRuntime)}
+        onClose={() => setSettingsFor(null)}
+        ariaLabel="Agent settings"
+      >
+        {activeSettingsRuntime && (
+          <div>
+            <div className="relative overflow-hidden flex items-center justify-between px-5 h-12 bg-terminal border-b border-edge">
+              <AsciiMatrixSurface mode="continuous" opacity={0.18} />
+              <div className="relative z-10 flex items-center gap-2">
+                <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+                <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink/90">
+                  <DecodeText
+                    text={`AGENT SETTINGS // ${activeSettingsRuntime.displayName}`}
+                    durationMs={260}
+                  />
+                </span>
+              </div>
+              <span className="relative z-10 font-mono text-[11px] text-faint">
+                {formatCliVersion(activeSettingsRuntime.version) ?? "Installed"}
+              </span>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="rounded-xl border border-edge bg-card/60 divide-y divide-edge/70">
+                <div className="flex items-center justify-between gap-4 px-4 py-3">
+                  <div>
+                    <div className="text-xs font-medium text-ink">
+                      Only ZetaCode&apos;s MCP servers
+                    </div>
+                    <div className="text-[11px] text-faint mt-0.5">
+                      Use Settings → MCP (including local apps like Blender) without duplicate CLI configs.
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    checked={activeSettingsRuntime.onlyZetaMcp}
+                    onChange={(v) =>
+                      updateProviderSetting(activeSettingsRuntime.id, { onlyZetaMcp: v })
+                    }
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-4 px-4 py-3">
+                  <div>
+                    <div className="text-xs font-medium text-ink">
+                      Native subagents
+                    </div>
+                    <div className="text-[11px] text-faint mt-0.5">
+                      Off delegates sub-tasks through ZetaCode side threads.
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    checked={activeSettingsRuntime.nativeSubagents}
+                    onChange={(v) =>
+                      updateProviderSetting(activeSettingsRuntime.id, {
+                        nativeSubagents: v,
+                      })
+                    }
+                  />
+                </div>
+              </div>
+
+              {/* Technical details tucked neatly inside modal */}
+              <div className="rounded-xl border border-edge bg-shell/50 px-3.5 py-2.5 space-y-1 font-mono text-[11px] text-faint">
+                <div className="flex items-center justify-between gap-2">
+                  <span>CLI command</span>
+                  <span className="text-ink/85">{activeSettingsRuntime.cliCommand}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span>Profile isolation</span>
+                  <span className="text-ink/85">{activeSettingsRuntime.envIsolationVar}</span>
+                </div>
+                {activeSettingsRuntime.executablePath && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span>Binary path</span>
+                    <span className="text-ink/85 truncate max-w-[260px]" title={activeSettingsRuntime.executablePath}>
+                      {activeSettingsRuntime.executablePath}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                {activeSettingsRuntime.source === "managed" ? (
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => {
+                      const id = activeSettingsRuntime.id;
+                      const name = activeSettingsRuntime.displayName;
+                      setSettingsFor(null);
+                      void uninstallManagedProvider(id).then(() =>
+                        showToast(`Removed managed ${name} runtime`),
+                      );
+                    }}
+                  >
+                    <Trash2 className="h-3 w-3 text-danger" />
+                    <span className="text-danger">Uninstall managed</span>
+                  </Button>
+                ) : (
+                  <span className="text-[11px] text-faint">Detected from System PATH</span>
+                )}
+
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setSettingsFor(null)}
+                >
+                  Done
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

@@ -6,6 +6,7 @@ import {
   Button,
   DecodeText,
   Input,
+  ToggleSwitch,
 } from "../../components/ui";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
@@ -53,33 +54,27 @@ export function McpServersPanel() {
         </p>
       </div>
 
-      {/* Matrix Header */}
-      <div className="relative overflow-hidden rounded-2xl border border-edge-strong bg-terminal p-4">
+      {/* Fixed-height Matrix Header */}
+      <div className="relative overflow-hidden rounded-xl border border-edge-strong bg-terminal h-11 px-3.5 flex items-center justify-between gap-3">
         <AsciiMatrixSurface mode="continuous" opacity={0.18} />
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-              <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink/90">
-                <DecodeText
-                  text={`MCP BRIDGE // ${enabledCount}/${mcpServers.length} ACTIVE`}
-                  durationMs={320}
-                />
-              </span>
-            </div>
-            <p className="text-[11.5px] text-faint">
-              Supports remote HTTPS/SSE endpoints and local stdio commands (npx, uvx, bunx).
-            </p>
-          </div>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => setAdding((v) => !v)}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Add Server</span>
-          </Button>
+        <div className="relative z-10 flex items-center gap-2 min-w-0 flex-1">
+          <span className="h-1.5 w-1.5 rounded-full bg-accent shrink-0" />
+          <span className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-ink/90 truncate">
+            <DecodeText
+              text={`MCP BRIDGE · ${enabledCount}/${mcpServers.length} ACTIVE`}
+              durationMs={280}
+            />
+          </span>
         </div>
+        <Button
+          variant="secondary"
+          size="xs"
+          onClick={() => setAdding((v) => !v)}
+          className="relative z-10 shrink-0"
+        >
+          <Plus className="h-3 w-3 text-accent" />
+          <span>Add Server</span>
+        </Button>
       </div>
 
       {/* Inline Add Form */}
@@ -171,19 +166,12 @@ export function McpServersPanel() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => toggleMcpServer(srv.id)}
-                className={cn(
-                  "h-6 px-2.5 rounded-md font-mono text-[10.5px] border transition-colors cursor-pointer",
-                  srv.enabled
-                    ? "bg-accent-soft border-accent/35 text-accent"
-                    : "bg-raised border-edge text-faint hover:text-ink",
-                )}
-              >
-                {srv.enabled ? "Enabled" : "Disabled"}
-              </button>
+            <div className="flex items-center gap-2.5 shrink-0">
+              <ToggleSwitch
+                checked={srv.enabled}
+                onChange={() => toggleMcpServer(srv.id)}
+                ariaLabel={`Toggle ${srv.name}`}
+              />
               <button
                 type="button"
                 onClick={() => {

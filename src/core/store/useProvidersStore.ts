@@ -15,12 +15,27 @@ export interface ProviderRuntimeRecord {
   displayName: string;
   cliCommand: string;
   envIsolationVar: string;
+  enabled: boolean;
+  onlyZetaMcp: boolean;
+  nativeSubagents: boolean;
   installed: boolean;
   source: ProviderInstallSource;
   version: string | null;
-  latestVersion: string;
   executablePath: string | null;
   busyAction?: "installing" | "updating" | "uninstalling" | null;
+}
+
+/**
+ * Extracts a clean semver string like "v2.1.337" from raw CLI `--version` output
+ * (e.g. "2.1.337 (Claude Code)", "codex-cli 0.174.0", "opencode v2.4.5").
+ */
+export function formatCliVersion(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === "managed" || trimmed === "latest") return "Managed";
+  const m = trimmed.match(/v?(\d+\.\d+\.\d+(?:-[\w.]+)?)/i);
+  if (m) return `v${m[1]}`;
+  return trimmed.slice(0, 24);
 }
 
 const INITIAL_RUNTIMES: Record<ProviderId, ProviderRuntimeRecord> = {
@@ -29,54 +44,64 @@ const INITIAL_RUNTIMES: Record<ProviderId, ProviderRuntimeRecord> = {
     displayName: "Claude Code",
     cliCommand: "claude",
     envIsolationVar: "CLAUDE_CONFIG_DIR",
+    enabled: true,
+    onlyZetaMcp: true,
+    nativeSubagents: true,
     installed: true,
     source: "system",
-    version: "1.0.48",
-    latestVersion: "1.0.52",
+    version: "v2.1.337",
     executablePath: "C:/Users/Bryan/.local/bin/claude.exe",
   },
   codex: {
     id: "codex",
-    displayName: "Codex CLI",
+    displayName: "Codex",
     cliCommand: "codex",
     envIsolationVar: "CODEX_HOME",
+    enabled: true,
+    onlyZetaMcp: true,
+    nativeSubagents: false,
     installed: true,
     source: "system",
-    version: "0.24.0",
-    latestVersion: "0.24.0",
-    executablePath: "C:/Users/Bryan/AppData/Roaming/npm/codex.cmd",
+    version: "v0.174.0",
+    executablePath: null,
   },
   antigravity: {
     id: "antigravity",
-    displayName: "Antigravity (agy)",
+    displayName: "Antigravity",
     cliCommand: "agy",
     envIsolationVar: "ANTIGRAVITY_HOME",
+    enabled: true,
+    onlyZetaMcp: true,
+    nativeSubagents: true,
     installed: true,
     source: "system",
-    version: "2.1.4",
-    latestVersion: "2.1.4",
-    executablePath: "C:/Users/Bryan/.local/bin/agy.exe",
+    version: "v2.1.4",
+    executablePath: null,
   },
   opencode: {
     id: "opencode",
-    displayName: "OpenCode + SubQ",
+    displayName: "OpenCode",
     cliCommand: "opencode",
     envIsolationVar: "OPENCODE_CONFIG_DIR",
+    enabled: true,
+    onlyZetaMcp: true,
+    nativeSubagents: true,
     installed: true,
-    source: "managed",
-    version: "0.9.12",
-    latestVersion: "0.9.14",
-    executablePath: "~/.zetacode/runtimes/opencode",
+    source: "system",
+    version: "v2.4.5",
+    executablePath: null,
   },
   gemini: {
     id: "gemini",
     displayName: "Gemini CLI",
     cliCommand: "gemini",
     envIsolationVar: "GEMINI_CLI_HOME",
+    enabled: false,
+    onlyZetaMcp: true,
+    nativeSubagents: false,
     installed: false,
     source: "none",
     version: null,
-    latestVersion: "0.4.2",
     executablePath: null,
   },
 };
@@ -150,6 +175,11 @@ interface ProvidersState {
   lastScannedAt: string | null;
 
   scanLocalProviders: () => Promise<number>;
+  toggleProviderEnabled: (providerId: ProviderId) => void;
+  updateProviderSetting: (
+    providerId: ProviderId,
+    patch: Partial<Pick<ProviderRuntimeRecord, "onlyZetaMcp" | "nativeSubagents">>,
+  ) => void;
   installManagedProvider: (providerId: ProviderId) => Promise<void>;
   updateProvider: (providerId: ProviderId) => Promise<void>;
   uninstallManagedProvider: (providerId: ProviderId) => Promise<void>;
@@ -189,8 +219,9 @@ export const useProvidersStore = create<ProvidersState>()(
                 next[key] = {
                   ...existing,
                   installed: item.installed,
+                  enabled: item.installed ? (existing.enabled ?? true) : false,
                   source: item.source,
-                  version: item.version ?? existing.version,
+                  version: formatCliVersion(item.version) ?? formatCliVersion(existing.version),
                   executablePath: item.executablePath,
                 };
               }
@@ -223,6 +254,32 @@ export const useProvidersStore = create<ProvidersState>()(
         }
       },
 
+      toggleProviderEnabled: (providerId) => {
+        set((s) => {
+          const cur = s.runtimes[providerId];
+          if (!cur) return s;
+          return {
+            runtimes: {
+              ...s.runtimes,
+              [providerId]: { ...cur, enabled: !cur.enabled },
+            },
+          };
+        });
+      },
+
+      updateProviderSetting: (providerId, patch) => {
+        set((s) => {
+          const cur = s.runtimes[providerId];
+          if (!cur) return s;
+          return {
+            runtimes: {
+              ...s.runtimes,
+              [providerId]: { ...cur, ...patch },
+            },
+          };
+        });
+      },
+
       installManagedProvider: async (providerId) => {
         set((s) => ({
           runtimes: {
@@ -244,8 +301,9 @@ export const useProvidersStore = create<ProvidersState>()(
                 [providerId]: {
                   ...cur,
                   installed: true,
+                  enabled: true,
                   source: "managed",
-                  version: nativeRes?.version ?? cur.latestVersion,
+                  version: formatCliVersion(nativeRes?.version) ?? "Managed",
                   executablePath:
                     nativeRes?.executablePath ?? `~/.zetacode/runtimes/${providerId}`,
                   busyAction: null,
@@ -280,7 +338,6 @@ export const useProvidersStore = create<ProvidersState>()(
               ...s.runtimes,
               [providerId]: {
                 ...cur,
-                version: cur.latestVersion,
                 busyAction: null,
               },
             },
