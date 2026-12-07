@@ -84,6 +84,7 @@ interface SettingsState {
   customThemeName: string | null;
   backdropPreference: BackdropPreference;
   soundEffects: boolean;
+  osNotifications: boolean;
   closeToTray: boolean;
   keepAwakeScreenOff: boolean;
   matrixEffects: boolean;
@@ -109,6 +110,7 @@ interface SettingsState {
   setCustomThemeName: (name: string | null) => void;
   setBackdropPreference: (pref: BackdropPreference) => void;
   setSoundEffects: (enabled: boolean) => void;
+  setOsNotifications: (enabled: boolean) => void;
   setCloseToTray: (enabled: boolean) => void;
   setKeepAwakeScreenOff: (enabled: boolean) => void;
   setMatrixEffects: (enabled: boolean) => void;
@@ -140,6 +142,7 @@ const DEFAULTS = {
   customThemeName: null as string | null,
   backdropPreference: "world" as BackdropPreference,
   soundEffects: true,
+  osNotifications: true,
   closeToTray: true,
   keepAwakeScreenOff: true,
   matrixEffects: true,
@@ -171,6 +174,7 @@ export const useSettingsStore = create<SettingsState>()(
       setCustomThemeName: (customThemeName) => set({ customThemeName }),
       setBackdropPreference: (backdropPreference) => set({ backdropPreference }),
       setSoundEffects: (soundEffects) => set({ soundEffects }),
+      setOsNotifications: (osNotifications) => set({ osNotifications }),
       setCloseToTray: (closeToTray) => set({ closeToTray }),
       setKeepAwakeScreenOff: (keepAwakeScreenOff) => set({ keepAwakeScreenOff }),
       setMatrixEffects: (matrixEffects) => set({ matrixEffects }),

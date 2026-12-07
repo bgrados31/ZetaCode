@@ -7,6 +7,7 @@ import {
   FileCode2,
   Film,
   Folder,
+  GitBranch,
   GitFork,
   Image as ImageIcon,
   PanelRightOpen,
@@ -620,6 +621,7 @@ export const MessageItem = memo(function MessageItem({
   const [editDraft, setEditDraft] = useState("");
   const threadStatus = useZetaStore((s) => s.threads[message.threadId]?.status);
   const rollbackAndEditMessage = useZetaStore((s) => s.rollbackAndEditMessage);
+  const restoreGitCheckpoint = useZetaStore((s) => s.restoreGitCheckpoint);
   const forkThreadFromMessage = useZetaStore((s) => s.forkThreadFromMessage);
   const regenerateMessage = useZetaStore((s) => s.regenerateMessage);
   const isStreaming = Boolean(
@@ -757,6 +759,22 @@ export const MessageItem = memo(function MessageItem({
             <span className="font-mono text-[10.5px] text-faint/80 px-1">
               {checkpointLabel}
             </span>
+          )}
+          {message.gitCheckpointHash && (
+            <button
+              type="button"
+              onClick={() =>
+                void restoreGitCheckpoint(
+                  message.threadId,
+                  message.gitCheckpointHash!,
+                )
+              }
+              title={`Restore Git working tree to pre-turn snapshot (${message.gitCheckpointHash.slice(0, 7)})`}
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] text-faint hover:text-accent hover:bg-accent/10 transition-colors cursor-pointer"
+            >
+              <GitBranch className="h-3 w-3" />
+              <span>Restore checkpoint</span>
+            </button>
           )}
           <button
             type="button"

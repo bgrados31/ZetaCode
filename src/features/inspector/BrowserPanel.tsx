@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   ArrowLeftIcon,
@@ -9,9 +9,17 @@ import {
 } from "@solar-icons/react/Linear";
 import { ExternalLink, Smartphone, Tablet } from "lucide-react";
 import { cn } from "../../lib/cn";
-import { isTauriRuntime } from "../../lib/tauri";
+import {
+  detectLocalPortsNative,
+  isTauriRuntime,
+  type LocalPort,
+} from "../../lib/tauri";
 
 type ViewportMode = "desktop" | "tablet" | "mobile";
+
+interface BrowserPanelProps {
+  initialUrl?: string | null;
+}
 
 const QUICK_URLS = [
   { label: "localhost:1420", url: "http://localhost:1420" },
@@ -46,23 +54,54 @@ function normalizeUrl(raw: string): string {
   }
 }
 
-export function BrowserPanel() {
-  const [history, setHistory] = useState<string[]>(["http://localhost:1420"]);
+export function BrowserPanel({ initialUrl }: BrowserPanelProps) {
+  const defaultStart = initialUrl || "http://localhost:1420";
+  const [history, setHistory] = useState<string[]>([defaultStart]);
   const [historyIdx, setHistoryIdx] = useState(0);
-  const [urlInput, setUrlInput] = useState("http://localhost:1420");
+  const [urlInput, setUrlInput] = useState(defaultStart);
   const [reloadKey, setReloadKey] = useState(0);
   const [viewport, setViewport] = useState<ViewportMode>("desktop");
+  const [livePorts, setLivePorts] = useState<LocalPort[]>([]);
+  const [scanningPorts, setScanningPorts] = useState(false);
 
   const currentUrl = history[historyIdx] ?? "";
 
-  const navigate = (raw: string) => {
-    const next = normalizeUrl(raw);
-    if (!next) return;
-    const sliced = history.slice(0, historyIdx + 1);
-    setHistory([...sliced, next]);
-    setHistoryIdx(sliced.length);
-    setUrlInput(next);
-  };
+  const scanPorts = useCallback(async () => {
+    if (!isTauriRuntime()) return;
+    setScanningPorts(true);
+    try {
+      const detected = await detectLocalPortsNative();
+      setLivePorts(detected);
+    } catch {
+      // ignore probe errors
+    } finally {
+      setScanningPorts(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void scanPorts();
+  }, [scanPorts]);
+
+  const navigate = useCallback(
+    (raw: string) => {
+      const next = normalizeUrl(raw);
+      if (!next) return;
+      setHistory((prev) => {
+        const sliced = prev.slice(0, historyIdx + 1);
+        return [...sliced, next];
+      });
+      setHistoryIdx((idx) => idx + 1);
+      setUrlInput(next);
+    },
+    [historyIdx],
+  );
+
+  useEffect(() => {
+    if (initialUrl && initialUrl !== currentUrl) {
+      navigate(initialUrl);
+    }
+  }, [initialUrl]);
 
   const goBack = () => {
     if (historyIdx <= 0) return;
@@ -180,19 +219,56 @@ export function BrowserPanel() {
         </button>
       </div>
 
-      {/* Quick Localhost Dev Server Bar */}
+      {/* Quick Localhost Dev Server Bar (Live detected ports + quick presets) */}
       <div className="flex items-center gap-1.5 px-2.5 py-1 border-b border-edge/60 bg-shell/40 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden shrink-0">
         <span className="text-[10px] font-mono text-faint shrink-0">Local:</span>
-        {QUICK_URLS.map((item) => (
+        {isTauriRuntime() && (
+          <button
+            type="button"
+            onClick={() => void scanPorts()}
+            title="Rescan local dev ports"
+            className="flex items-center justify-center h-5 w-5 rounded-md text-faint hover:text-ink hover:bg-raised transition-colors shrink-0 cursor-pointer"
+          >
+            <RefreshIcon
+              className={cn("w-3 h-3", scanningPorts && "animate-spin")}
+            />
+          </button>
+        )}
+        {livePorts.map((lp) => {
+          const active = currentUrl.replace(/\/$/, "") === lp.url;
+          return (
+            <button
+              key={lp.port}
+              type="button"
+              onClick={() => navigate(lp.url)}
+              title={`${lp.label} (${lp.url})`}
+              className={cn(
+                "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10.5px] font-mono border transition-colors whitespace-nowrap cursor-pointer shrink-0",
+                active
+                  ? "bg-accent/14 text-accent border-accent/35"
+                  : "bg-raised/70 text-ink/90 hover:text-ink border-edge/70",
+              )}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-success shrink-0" />
+              <span>:{lp.port}</span>
+              <span className="text-[9.5px] text-faint hidden sm:inline">
+                {lp.label}
+              </span>
+            </button>
+          );
+        })}
+        {QUICK_URLS.filter(
+          (q) => !livePorts.some((lp) => lp.url === q.url),
+        ).map((item) => (
           <button
             key={item.url}
             type="button"
             onClick={() => navigate(item.url)}
             className={cn(
-              "px-2 py-0.5 rounded-md text-[10.5px] font-mono border transition-colors whitespace-nowrap cursor-pointer",
-              currentUrl === item.url
+              "px-2 py-0.5 rounded-md text-[10.5px] font-mono border transition-colors whitespace-nowrap cursor-pointer shrink-0",
+              currentUrl.replace(/\/$/, "") === item.url
                 ? "bg-accent/14 text-accent border-accent/35"
-                : "bg-raised/60 text-muted hover:text-ink border-edge/60",
+                : "bg-raised/50 text-muted hover:text-ink border-edge/60",
             )}
           >
             {item.label}

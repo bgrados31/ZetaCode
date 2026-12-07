@@ -176,6 +176,8 @@ export interface Message {
   provider?: ProviderId;
   model?: string;
   createdAt: string;
+  /** Optional Git stash-create commit hash captured automatically right before this user turn. */
+  gitCheckpointHash?: string;
   blocks: MessageBlock[];
 }
 

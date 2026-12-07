@@ -20,6 +20,7 @@ import {
   HistoryIcon,
   MonitorIcon,
   ProgrammingIcon,
+  RefreshIcon,
 } from "@solar-icons/react/Linear";
 import {
   Check,
@@ -28,6 +29,7 @@ import {
   FileCode2,
   FileDiff,
   GitFork,
+  Search,
   WrapText,
   X,
 } from "lucide-react";
@@ -54,8 +56,13 @@ import {
   pulseUiInteraction,
 } from "../../lib/perfMode";
 import { detectLanguageLabel, highlightCodeLine } from "../../lib/syntaxHighlight";
-import { openInExternalEditor } from "../../lib/tauri";
-import type { SideChatSession } from "./SideChatPanel";
+import {
+  detectLocalPortsNative,
+  isTauriRuntime,
+  openInExternalEditor,
+  type LocalPort,
+} from "../../lib/tauri";
+import type { SideChatAttachment, SideChatSession } from "./SideChatPanel";
 
 const BrowserPanel = lazy(() =>
   import("./BrowserPanel").then((m) => ({ default: m.BrowserPanel })),
@@ -70,6 +77,9 @@ const IntegratedTerminal = lazy(() =>
 );
 const ProjectFilesPanel = lazy(() =>
   import("./ProjectFilesPanel").then((m) => ({ default: m.ProjectFilesPanel })),
+);
+const SearchPanel = lazy(() =>
+  import("./SearchPanel").then((m) => ({ default: m.SearchPanel })),
 );
 const SideChatPanel = lazy(() =>
   import("./SideChatPanel").then((m) => ({ default: m.SideChatPanel })),
@@ -272,10 +282,12 @@ function PanelLauncher({
   sideChats,
   onOpenSideChat,
   onCreateSideChat,
+  onOpenPortUrl,
 }: {
   sideChats: SideChatSession[];
   onOpenSideChat: (id: string) => void;
   onCreateSideChat: () => void;
+  onOpenPortUrl: (url: string) => void;
 }) {
   const thread = useZetaStore((s) =>
     s.activeThreadId ? s.threads[s.activeThreadId] : undefined,
@@ -285,6 +297,21 @@ function PanelLauncher({
   const forkThread = useZetaStore((s) => s.forkThread);
   const terminalFavorites = useSettingsStore((s) => s.terminalFavorites);
   const [showAllSideChats, setShowAllSideChats] = useState(false);
+  const [livePorts, setLivePorts] = useState<LocalPort[]>([]);
+  const [scanningPorts, setScanningPorts] = useState(false);
+
+  const scanPorts = () => {
+    if (!isTauriRuntime()) return;
+    setScanningPorts(true);
+    void detectLocalPortsNative()
+      .then((ports) => setLivePorts(ports))
+      .catch(() => {})
+      .finally(() => setScanningPorts(false));
+  };
+
+  useEffect(() => {
+    scanPorts();
+  }, []);
 
   const project = projects.find((p) => p.id === thread?.projectId) ?? projects[0];
   const visibleSideChats = showAllSideChats ? sideChats : sideChats.slice(0, 5);
@@ -310,6 +337,13 @@ function PanelLauncher({
       shortcut: "F",
       icon: SolarFolderIcon,
       action: () => setInspectorTab("files"),
+    },
+    {
+      id: "search",
+      label: "Search files",
+      shortcut: "⇧F",
+      icon: Search,
+      action: () => setInspectorTab("search"),
     },
     {
       id: "terminal",
@@ -437,6 +471,46 @@ function PanelLauncher({
         </HoverGlideList>
       </div>
 
+      {/* Live Local Ports section */}
+      {isTauriRuntime() && (
+        <div className="space-y-1">
+          <div className="flex items-center justify-between px-2 pb-0.5">
+            <span className="text-[11px] font-medium text-faint">Ports</span>
+            <button
+              type="button"
+              onClick={scanPorts}
+              title="Refresh active local ports"
+              className="flex items-center justify-center h-5 w-5 rounded-md text-faint hover:text-ink hover:bg-raised/60 transition-colors cursor-pointer"
+            >
+              <RefreshIcon
+                className={cn("w-3 h-3", scanningPorts && "animate-spin")}
+              />
+            </button>
+          </div>
+          {livePorts.length === 0 ? (
+            <div className="px-2 py-1 text-[11.5px] text-faint">
+              {scanningPorts ? "Scanning local ports…" : "No active dev servers detected"}
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-1.5 px-2">
+              {livePorts.map((lp) => (
+                <button
+                  key={lp.port}
+                  type="button"
+                  onClick={() => onOpenPortUrl(lp.url)}
+                  title={`Open ${lp.url} in Browser`}
+                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-raised/60 hover:bg-raised border border-edge/70 text-[11.5px] font-mono text-ink/90 hover:text-ink transition-colors cursor-pointer"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-success shrink-0" />
+                  <span>:{lp.port}</span>
+                  <span className="text-[10.5px] text-faint">{lp.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Zeron-style Side chats tree with curved SVG branches */}
       <div className="space-y-1">
         <div className="px-2 pb-0.5 text-[11px] font-medium text-faint">Side chats</div>
@@ -541,6 +615,7 @@ function PanelLauncher({
 }
 
 function InspectorBody() {
+  const adapter = useZetaStore((s) => s.adapter);
   const thread = useZetaStore((s) =>
     s.activeThreadId ? s.threads[s.activeThreadId] : undefined,
   );
@@ -574,9 +649,45 @@ function InspectorBody() {
     showToast("Sent task to active chat thread");
   };
 
+  const [filesInitialPath, setFilesInitialPath] = useState<string | null>(null);
+  const [browserInitialUrl, setBrowserInitialUrl] = useState<string | null>(null);
+  const [activeViewedFile, setActiveViewedFile] = useState<{
+    relativePath: string;
+    content: string;
+  } | null>(null);
+
+  const activeContextFile: SideChatAttachment | null = activeViewedFile
+    ? {
+        label: activeViewedFile.relativePath,
+        content: activeViewedFile.content,
+        kind: "file",
+      }
+    : activeFile
+      ? {
+          label: activeFile.path,
+          content: activeFile.diff,
+          kind: "diff",
+        }
+      : null;
+
+  const handleOpenPortUrl = (url: string) => {
+    setBrowserInitialUrl(url);
+    setInspectorTab("browser");
+  };
+
   const handleReferenceFileInChat = (relativePath: string) => {
     void navigator.clipboard?.writeText(`@${relativePath}`);
     showToast(`Copied @${relativePath} to clipboard`);
+  };
+
+  const handleCopySearchRef = (refText: string) => {
+    void navigator.clipboard?.writeText(refText);
+    showToast(`Copied ${refText} to clipboard`);
+  };
+
+  const handleOpenSearchResultInFiles = (relativePath: string) => {
+    setFilesInitialPath(relativePath);
+    setInspectorTab("files");
   };
 
   const parentId = thread?.id ?? "default";
@@ -615,33 +726,143 @@ function InspectorBody() {
     });
   };
 
-  const handleSendSideMessage = (sideChatId: string, text: string) => {
-    const now = new Date().toISOString();
-    const userMsg = {
-      id: `scm-u-${Date.now()}`,
-      role: "user" as const,
-      content: text,
-      createdAt: now,
-    };
-    const replyMsg = {
-      id: `scm-a-${Date.now() + 1}`,
-      role: "assistant" as const,
-      content: `Captured in side chat for "${project?.name ?? "ZetaCode"}" (${thread?.branch ?? "main"}):\n\n${text}\n\nUse "Send to main chat" below whenever you want to promote this into your active agent thread.`,
-      createdAt: now,
-    };
-    setSideChats((prev) =>
-      prev.map((c) =>
-        c.id === sideChatId
-          ? {
-              ...c,
-              title:
-                c.messages.length === 0 ? text.slice(0, 28) : c.title,
-              updatedAt: now,
-              messages: [...c.messages, userMsg, replyMsg],
+  useEffect(() => {
+    const unsubscribe = adapter.subscribe((event) => {
+      if (event.type !== "text_delta" && event.type !== "turn_completed") {
+        return;
+      }
+
+      setSideChats((prev) => {
+        const hasMatch = prev.some((c) => c.backendThreadId === event.threadId);
+        if (!hasMatch) return prev;
+
+        return prev.map((c) => {
+          if (c.backendThreadId !== event.threadId) return c;
+
+          if (event.type === "text_delta") {
+            const idx = c.messages.findIndex((m) => m.id === event.messageId);
+            if (idx !== -1) {
+              const nextMsgs = c.messages.map((m, i) =>
+                i === idx ? { ...m, content: m.content + event.delta } : m,
+              );
+              return { ...c, messages: nextMsgs, streaming: true };
             }
-          : c,
-      ),
-    );
+            // Fallback: append to last assistant message if ids differ
+            const lastIdx = c.messages.length - 1;
+            if (lastIdx >= 0 && c.messages[lastIdx].role === "assistant") {
+              const nextMsgs = c.messages.map((m, i) =>
+                i === lastIdx ? { ...m, content: m.content + event.delta } : m,
+              );
+              return { ...c, messages: nextMsgs, streaming: true };
+            }
+            return c;
+          }
+
+          // turn_completed
+          if (event.status === "error") {
+            const lastIdx = c.messages.length - 1;
+            const errNote = "\n[Turn ended with an error]";
+            const nextMsgs =
+              lastIdx >= 0 && c.messages[lastIdx].role === "assistant"
+                ? c.messages.map((m, i) =>
+                    i === lastIdx && !m.content.includes(errNote)
+                      ? { ...m, content: m.content + errNote }
+                      : m,
+                  )
+                : c.messages;
+            return {
+              ...c,
+              messages: nextMsgs,
+              streaming: false,
+              updatedAt: new Date().toISOString(),
+            };
+          }
+
+          return { ...c, streaming: false, updatedAt: new Date().toISOString() };
+        });
+      });
+    });
+
+    return () => unsubscribe();
+  }, [adapter]);
+
+  const handleSendSideMessage = async (
+    sideChatId: string,
+    text: string,
+    attachment?: SideChatAttachment | null,
+  ) => {
+    const now = new Date().toISOString();
+    const targetSession = sideChats.find((c) => c.id === sideChatId);
+    const provider = thread?.activeProvider ?? "claude";
+    const model = thread?.activeModel ?? "claude-sonnet-4-6";
+    const reasoningLevel = thread?.reasoningLevel ?? "medium";
+
+    let backendThreadId = targetSession?.backendThreadId;
+    if (!backendThreadId) {
+      try {
+        const created = await adapter.createThread({
+          projectId: project?.id ?? "proj-1",
+          provider,
+          model,
+          title: `[Side] ${text.slice(0, 32)}`,
+        });
+        backendThreadId = created.id;
+      } catch (err) {
+        showToast(
+          `Side chat error: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        return;
+      }
+    }
+
+    const promptToSend = attachment
+      ? `Context (${attachment.kind}: ${attachment.label}):\n\`\`\`\n${attachment.content.slice(0, 6000)}\n\`\`\`\n\n${text}`
+      : text;
+
+    try {
+      const { userMessage, assistantMessage } = await adapter.sendMessage({
+        threadId: backendThreadId,
+        content: promptToSend,
+        provider,
+        model,
+        reasoningLevel,
+        accessMode: "supervised",
+        planMode: false,
+      });
+
+      const uiUserMsg = {
+        id: userMessage.id,
+        role: "user" as const,
+        content: text,
+        createdAt: now,
+        attachedLabel: attachment?.label,
+      };
+      const uiAssistantMsg = {
+        id: assistantMessage.id,
+        role: "assistant" as const,
+        content: "",
+        createdAt: now,
+      };
+
+      setSideChats((prev) =>
+        prev.map((c) =>
+          c.id === sideChatId
+            ? {
+                ...c,
+                backendThreadId,
+                streaming: true,
+                title: c.messages.length === 0 ? text.slice(0, 28) : c.title,
+                updatedAt: now,
+                messages: [...c.messages, uiUserMsg, uiAssistantMsg],
+              }
+            : c,
+        ),
+      );
+    } catch (err) {
+      showToast(
+        `Side chat failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   };
 
   const toolTabMeta: Record<
@@ -655,6 +876,7 @@ function InspectorBody() {
       badge: files.length > 0 ? files.length : undefined,
     },
     files: { label: "Files", icon: SolarFolderIcon },
+    search: { label: "Search", icon: Search },
     browser: { label: "Browser", icon: GlobalIcon },
     sidechat: { label: "Side chat", icon: ChatRoundLineIcon },
     context: { label: "History", icon: HistoryIcon },
@@ -664,6 +886,7 @@ function InspectorBody() {
     inspectorTab === "terminal" ||
     inspectorTab === "git" ||
     inspectorTab === "files" ||
+    inspectorTab === "search" ||
     inspectorTab === "browser" ||
     inspectorTab === "sidechat" ||
     inspectorTab === "diff";
@@ -827,20 +1050,26 @@ function InspectorBody() {
               setInspectorTab("sidechat");
             }}
             onCreateSideChat={handleCreateSideChat}
+            onOpenPortUrl={handleOpenPortUrl}
           />
         )}
 
-        {inspectorTab === "browser" && <BrowserPanel />}
+        {inspectorTab === "browser" && (
+          <BrowserPanel initialUrl={browserInitialUrl} />
+        )}
 
         {inspectorTab === "sidechat" && (
           <SideChatPanel
             parentThreadId={parentId}
             activeSideChatId={activeSideChatId}
             sideChats={sideChats}
+            activeContextFile={activeContextFile}
             onSelectSideChat={setActiveSideChatId}
             onCreateSideChat={handleCreateSideChat}
             onDeleteSideChat={handleDeleteSideChat}
-            onSendSideMessage={handleSendSideMessage}
+            onSendSideMessage={(id, text, att) =>
+              void handleSendSideMessage(id, text, att)
+            }
             onSendToMainChat={handleDispatchPromptToChat}
           />
         )}
@@ -888,7 +1117,18 @@ function InspectorBody() {
         {inspectorTab === "files" && (
           <ProjectFilesPanel
             projectPath={projectPath}
+            initialFilePath={filesInitialPath}
             onReferenceInChat={handleReferenceFileInChat}
+            onActiveFileChange={setActiveViewedFile}
+          />
+        )}
+
+        {inspectorTab === "search" && (
+          <SearchPanel
+            projectPath={projectPath}
+            autoFocusTrigger={inspectorPulseSeq}
+            onOpenInFiles={handleOpenSearchResultInFiles}
+            onCopyReference={handleCopySearchRef}
           />
         )}
 

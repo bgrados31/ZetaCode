@@ -1,6 +1,13 @@
 import { create } from "zustand";
 import { playSignalCue } from "../../lib/sound";
-import { createLocalGitWorktree, getLocalGitDiffs } from "../../lib/tauri";
+import {
+  createGitCheckpointNative,
+  createLocalGitWorktree,
+  getLocalGitDiffs,
+  isTauriRuntime,
+  restoreGitCheckpointNative,
+  sendOsNotificationNative,
+} from "../../lib/tauri";
 import { useSettingsStore } from "./useSettingsStore";
 import { defaultAdapter } from "../adapters/mock";
 import { ZetaDaemonAdapter } from "../adapters/daemon";
@@ -23,6 +30,7 @@ export type ToolInspectorTab =
   | "terminal"
   | "git"
   | "files"
+  | "search"
   | "browser"
   | "sidechat"
   | "context";
@@ -126,6 +134,7 @@ interface ZetaState {
   regenerateMessage: (threadId: string, assistantMessageId: string) => Promise<void>;
   openSnippetInInspector: (title: string, lang: string, code: string) => void;
   rollbackAndEditMessage: (threadId: string, messageId: string, newContent: string) => Promise<void>;
+  restoreGitCheckpoint: (threadId: string, hash: string) => Promise<void>;
   resumeWithProviderAfterLimit: (threadId: string, blockId: string, toProvider: ProviderId) => Promise<void>;
   interruptActiveThread: () => Promise<void>;
   respondToApproval: (threadId: string, requestId: string, optionId: string) => Promise<void>;
@@ -142,6 +151,15 @@ interface ZetaState {
 
 let unsubscribeAdapter: (() => void) | null = null;
 let toastTimer: number | null = null;
+
+function maybeNotifyOs(title: string, body: string) {
+  if (!isTauriRuntime()) return;
+  if (!useSettingsStore.getState().osNotifications) return;
+  if (typeof document !== "undefined" && !document.hidden && document.hasFocus()) {
+    return;
+  }
+  void sendOsNotificationNative(title, body).catch(() => {});
+}
 
 export const useZetaStore = create<ZetaState>((set, get) => ({
   adapter: defaultAdapter,
@@ -729,6 +747,16 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
       },
     }));
 
+    const project = state.projects.find((p) => p.id === thread.projectId);
+    const repoPath = thread.worktreePath ?? project?.path;
+    const gitCheckpointHash =
+      isTauriRuntime() && repoPath
+        ? await createGitCheckpointNative(
+            repoPath,
+            `zetacode:${threadId.slice(0, 8)}:${trimmed.slice(0, 32)}`,
+          ).catch(() => null)
+        : null;
+
     const { userMessage, assistantMessage } = await state.adapter.sendMessage({
       threadId,
       content: trimmed,
@@ -739,12 +767,41 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
       planMode: thread.planMode,
     });
 
+    const enrichedUserMessage: Message = gitCheckpointHash
+      ? { ...userMessage, gitCheckpointHash }
+      : userMessage;
+
     set((s) => ({
       messagesByThread: {
         ...s.messagesByThread,
-        [threadId]: [...(s.messagesByThread[threadId] ?? []), userMessage, assistantMessage],
+        [threadId]: [
+          ...(s.messagesByThread[threadId] ?? []),
+          enrichedUserMessage,
+          assistantMessage,
+        ],
       },
     }));
+  },
+
+  restoreGitCheckpoint: async (threadId, hash) => {
+    const state = get();
+    const thread = state.threads[threadId];
+    if (!thread) return;
+    const project = state.projects.find((p) => p.id === thread.projectId);
+    const repoPath = thread.worktreePath ?? project?.path;
+    if (!repoPath || !isTauriRuntime()) {
+      state.showToast("Git checkpoint restore requires the desktop app");
+      return;
+    }
+    try {
+      const msg = await restoreGitCheckpointNative(repoPath, hash);
+      state.showToast(msg ?? `Restored checkpoint ${hash.slice(0, 7)}`);
+      await state.syncThreadGitDiffs(threadId);
+    } catch (err) {
+      state.showToast(
+        `Checkpoint restore failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   },
 
   interruptActiveThread: async () => {
@@ -1250,6 +1307,10 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
         }
 
         case "approval_requested": {
+          maybeNotifyOs(
+            "ZetaCode — Approval required",
+            `${thread.title}: ${event.approval.title}`,
+          );
           const updated = msgs.map((m) => {
             if (m.id !== event.messageId) return m;
             return {
@@ -1372,6 +1433,10 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
                 : "completed";
           if (nextStatus === "completed") {
             playSignalCue("completed");
+            maybeNotifyOs(
+              "ZetaCode — Turn completed",
+              `${thread.title} finished running.`,
+            );
           }
           const queued = s.queuedPromptsByThread[event.threadId] ?? [];
           if (nextStatus === "completed" && queued.length > 0) {

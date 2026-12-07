@@ -2320,6 +2320,531 @@ async fn git_commit_all(repo_path: String, message: String, push: bool) -> Resul
     .map_err(|e| format!("Task join error: {e}"))?
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchMatch {
+    pub file: String,
+    pub line: usize,
+    pub column: usize,
+    pub text: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalPort {
+    pub port: u16,
+    pub url: String,
+    pub label: String,
+}
+
+/// Atomically writes UTF-8 content to a file strictly inside `repo_path` (with traversal protection).
+#[tauri::command]
+async fn write_project_file(
+    repo_path: String,
+    relative_path: String,
+    content: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let trimmed = relative_path.trim().replace('\\', "/");
+        if trimmed.is_empty() || trimmed.starts_with('/') || trimmed.contains(':') {
+            return Err("Invalid relative file path".to_string());
+        }
+        let rel = Path::new(&trimmed);
+        for comp in rel.components() {
+            if matches!(
+                comp,
+                std::path::Component::ParentDir
+                    | std::path::Component::RootDir
+                    | std::path::Component::Prefix(_)
+            ) {
+                return Err("Access denied: path traversal is not allowed".to_string());
+            }
+        }
+
+        let root = PathBuf::from(&repo_path)
+            .canonicalize()
+            .map_err(|e| format!("Invalid project root: {e}"))?;
+        let candidate = root.join(rel);
+
+        let target = if candidate.exists() {
+            let canon = candidate
+                .canonicalize()
+                .map_err(|e| format!("Invalid target path: {e}"))?;
+            if !canon.starts_with(&root) {
+                return Err("Access denied: file outside project root".to_string());
+            }
+            if canon.is_dir() {
+                return Err("Target path is a directory".to_string());
+            }
+            canon
+        } else {
+            let parent = candidate
+                .parent()
+                .ok_or_else(|| "Target file has no parent directory".to_string())?;
+            let canon_parent = parent
+                .canonicalize()
+                .map_err(|e| format!("Parent directory does not exist: {e}"))?;
+            if !canon_parent.starts_with(&root) {
+                return Err("Access denied: parent outside project root".to_string());
+            }
+            let file_name = candidate
+                .file_name()
+                .ok_or_else(|| "Invalid file name".to_string())?;
+            canon_parent.join(file_name)
+        };
+
+        let parent_dir = target
+            .parent()
+            .ok_or_else(|| "Target file has no parent directory".to_string())?;
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let tmp_path = parent_dir.join(format!(
+            ".zetacode-tmp-{}-{stamp}",
+            std::process::id()
+        ));
+
+        {
+            let mut tmp_file = std::fs::File::create(&tmp_path)
+                .map_err(|e| format!("Cannot create temporary file: {e}"))?;
+            if let Err(e) = tmp_file.write_all(content.as_bytes()).and_then(|_| tmp_file.sync_all()) {
+                let _ = std::fs::remove_file(&tmp_path);
+                return Err(format!("Cannot write file: {e}"));
+            }
+        }
+
+        if let Err(e) = std::fs::rename(&tmp_path, &target) {
+            let _ = std::fs::remove_file(&tmp_path);
+            return Err(format!("Cannot replace target file: {e}"));
+        }
+
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+fn should_skip_search_dir(name: &str) -> bool {
+    matches!(
+        name,
+        ".git" | "node_modules" | "target" | "dist" | ".next" | ".venv" | ".turbo" | "coverage"
+    )
+}
+
+fn search_project_files_fallback(
+    root: &Path,
+    query: &str,
+    case_sensitive: bool,
+    max_matches: usize,
+) -> Vec<SearchMatch> {
+    let mut results = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    let needle = if case_sensitive {
+        query.to_string()
+    } else {
+        query.to_lowercase()
+    };
+
+    while let Some(dir) = stack.pop() {
+        if results.len() >= max_matches {
+            break;
+        }
+        let entries = match std::fs::read_dir(&dir) {
+            Ok(e) => e,
+            Err(_) => continue,
+        };
+        let mut children: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+        children.sort();
+
+        for path in children {
+            if results.len() >= max_matches {
+                break;
+            }
+            let file_name = match path.file_name().and_then(|n| n.to_str()) {
+                Some(n) => n,
+                None => continue,
+            };
+            let meta = match std::fs::symlink_metadata(&path) {
+                Ok(m) => m,
+                Err(_) => continue,
+            };
+            if meta.file_type().is_symlink() {
+                continue;
+            }
+            if meta.is_dir() {
+                if !should_skip_search_dir(file_name) {
+                    stack.push(path);
+                }
+                continue;
+            }
+            if !meta.is_file() || meta.len() > 512 * 1024 {
+                continue;
+            }
+
+            let bytes = match std::fs::read(&path) {
+                Ok(b) => b,
+                Err(_) => continue,
+            };
+            let sample = &bytes[..bytes.len().min(4096)];
+            if sample.contains(&0) {
+                continue;
+            }
+            let content = String::from_utf8_lossy(&bytes);
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+
+            for (idx, line) in content.lines().enumerate() {
+                let col_byte = if case_sensitive {
+                    line.find(&needle)
+                } else {
+                    line.to_lowercase().find(&needle)
+                };
+                if let Some(pos) = col_byte {
+                    let preview: String = line.trim().chars().take(240).collect();
+                    results.push(SearchMatch {
+                        file: rel.clone(),
+                        line: idx + 1,
+                        column: pos + 1,
+                        text: preview,
+                    });
+                    if results.len() >= max_matches {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    results
+}
+
+/// Searches project files via `rg --json` when available, with a pure-Rust recursive fallback.
+#[tauri::command]
+async fn search_project_files(
+    repo_path: String,
+    query: String,
+    case_sensitive: bool,
+) -> Result<Vec<SearchMatch>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        const MAX_MATCHES: usize = 150;
+        let trimmed_query = query.trim();
+        if trimmed_query.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let root = PathBuf::from(&repo_path)
+            .canonicalize()
+            .map_err(|e| format!("Invalid project root: {e}"))?;
+
+        let mut cmd = Command::new("rg");
+        cmd.args([
+            "--json",
+            "--fixed-strings",
+            "--max-count",
+            "30",
+            "--max-filesize",
+            "512K",
+            "--glob",
+            "!.git/**",
+            "--glob",
+            "!node_modules/**",
+            "--glob",
+            "!target/**",
+            "--glob",
+            "!dist/**",
+            "--glob",
+            "!.next/**",
+            "--glob",
+            "!.venv/**",
+        ]);
+        if !case_sensitive {
+            cmd.arg("-i");
+        }
+        cmd.arg("--").arg(trimmed_query).arg(".").current_dir(&root);
+        #[cfg(target_os = "windows")]
+        cmd.creation_flags(CREATE_NO_WINDOW);
+
+        match cmd.output() {
+            Ok(out) => {
+                // rg returns exit code 0 (matches), 1 (no matches), 2 (error)
+                if out.status.code() == Some(2) && out.stdout.is_empty() {
+                    return Ok(search_project_files_fallback(
+                        &root,
+                        trimmed_query,
+                        case_sensitive,
+                        MAX_MATCHES,
+                    ));
+                }
+                let stdout = String::from_utf8_lossy(&out.stdout);
+                let mut matches = Vec::new();
+                for line in stdout.lines() {
+                    if matches.len() >= MAX_MATCHES {
+                        break;
+                    }
+                    let val: serde_json::Value = match serde_json::from_str(line) {
+                        Ok(v) => v,
+                        Err(_) => continue,
+                    };
+                    if val.get("type").and_then(|v| v.as_str()) != Some("match") {
+                        continue;
+                    }
+                    let data = match val.get("data") {
+                        Some(d) => d,
+                        None => continue,
+                    };
+                    let raw_path = data
+                        .get("path")
+                        .and_then(|p| p.get("text"))
+                        .and_then(|t| t.as_str())
+                        .unwrap_or("");
+                    let file = raw_path
+                        .trim_start_matches("./")
+                        .trim_start_matches(".\\")
+                        .replace('\\', "/");
+                    let line_no = data
+                        .get("line_number")
+                        .and_then(|n| n.as_u64())
+                        .unwrap_or(1) as usize;
+                    let col_no = data
+                        .get("submatches")
+                        .and_then(|s| s.as_array())
+                        .and_then(|arr| arr.first())
+                        .and_then(|m| m.get("start"))
+                        .and_then(|s| s.as_u64())
+                        .map(|s| s as usize + 1)
+                        .unwrap_or(1);
+                    let raw_text = data
+                        .get("lines")
+                        .and_then(|l| l.get("text"))
+                        .and_then(|t| t.as_str())
+                        .unwrap_or("");
+                    let text: String = raw_text.trim().chars().take(240).collect();
+                    if !file.is_empty() {
+                        matches.push(SearchMatch {
+                            file,
+                            line: line_no,
+                            column: col_no,
+                            text,
+                        });
+                    }
+                }
+                Ok(matches)
+            }
+            Err(_) => Ok(search_project_files_fallback(
+                &root,
+                trimmed_query,
+                case_sensitive,
+                MAX_MATCHES,
+            )),
+        }
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// Probes common local development ports in parallel with a short timeout to detect live dev servers.
+#[tauri::command]
+async fn detect_local_ports() -> Result<Vec<LocalPort>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        const TARGETS: &[(u16, &str)] = &[
+            (1420, "Tauri / Vite"),
+            (3000, "Dev Server"),
+            (3001, "Dev Server"),
+            (3774, "ZetaDaemon"),
+            (4173, "Vite Preview"),
+            (4200, "Angular"),
+            (5173, "Vite"),
+            (5174, "Vite"),
+            (8000, "Python / API"),
+            (8080, "HTTP Server"),
+            (8787, "Worker"),
+            (9876, "Local Server"),
+        ];
+
+        let timeout = Duration::from_millis(120);
+        let found: Mutex<Vec<LocalPort>> = Mutex::new(Vec::new());
+
+        std::thread::scope(|s| {
+            for &(port, label) in TARGETS {
+                let found_ref = &found;
+                s.spawn(move || {
+                    let v4 = SocketAddr::from(([127, 0, 0, 1], port));
+                    let v6 = SocketAddr::from(([0, 0, 0, 0, 0, 0, 0, 1], port));
+                    let open = TcpStream::connect_timeout(&v4, timeout).is_ok()
+                        || TcpStream::connect_timeout(&v6, timeout).is_ok();
+                    if open {
+                        if let Ok(mut guard) = found_ref.lock() {
+                            guard.push(LocalPort {
+                                port,
+                                url: format!("http://localhost:{port}"),
+                                label: label.to_string(),
+                            });
+                        }
+                    }
+                });
+            }
+        });
+
+        let mut list = found.into_inner().unwrap_or_default();
+        list.sort_by_key(|p| p.port);
+        Ok(list)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// Creates a lightweight hidden Git snapshot (`git stash create`) without mutating the working tree.
+#[tauri::command]
+async fn create_git_checkpoint(repo_path: String, label: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = PathBuf::from(&repo_path)
+            .canonicalize()
+            .map_err(|e| format!("Invalid repository path: {e}"))?;
+        let root_str = root.to_string_lossy().to_string();
+
+        let trimmed_label = label.trim();
+        let out = if trimmed_label.is_empty() {
+            run_git_cmd(&root_str, &["stash", "create"])?
+        } else {
+            run_git_cmd(&root_str, &["stash", "create", trimmed_label])?
+        };
+
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            return Err(if err.is_empty() {
+                "Failed to create git checkpoint".to_string()
+            } else {
+                err
+            });
+        }
+
+        let hash = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if hash.is_empty() {
+            return Err("Nothing to checkpoint (working tree is clean)".to_string());
+        }
+
+        Ok(hash)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// Restores a previously created Git checkpoint commit hash into the working tree.
+#[tauri::command]
+async fn restore_git_checkpoint(repo_path: String, hash: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let trimmed = hash.trim();
+        if trimmed.len() < 7
+            || trimmed.len() > 40
+            || !trimmed.chars().all(|c| c.is_ascii_hexdigit())
+        {
+            return Err("Invalid checkpoint hash".to_string());
+        }
+
+        let root = PathBuf::from(&repo_path)
+            .canonicalize()
+            .map_err(|e| format!("Invalid repository path: {e}"))?;
+        let root_str = root.to_string_lossy().to_string();
+
+        let verify = run_git_cmd(&root_str, &["cat-file", "-t", trimmed])?;
+        if !verify.status.success()
+            || String::from_utf8_lossy(&verify.stdout).trim() != "commit"
+        {
+            return Err("Checkpoint commit not found in git object store".to_string());
+        }
+
+        // Discard tracked modifications before re-applying the checkpoint snapshot (preserves untracked files)
+        let reset = run_git_cmd(&root_str, &["checkout", "--", "."])?;
+        if !reset.status.success() {
+            let err = String::from_utf8_lossy(&reset.stderr).trim().to_string();
+            return Err(format!("Cannot prepare working tree for restore: {err}"));
+        }
+
+        let apply = run_git_cmd(&root_str, &["stash", "apply", trimmed])?;
+        if !apply.status.success() {
+            let err = String::from_utf8_lossy(&apply.stderr).trim().to_string();
+            return Err(if err.is_empty() {
+                "Failed to apply checkpoint snapshot".to_string()
+            } else {
+                err
+            });
+        }
+
+        Ok(format!(
+            "Restored checkpoint {}",
+            &trimmed[..trimmed.len().min(7)]
+        ))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// Fires a non-blocking native OS toast notification using platform-native facilities (WinRT on Windows).
+#[tauri::command]
+async fn send_os_notification(title: String, body: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let safe_title: String = title.trim().chars().take(120).collect();
+        let safe_body: String = body.trim().chars().take(280).collect();
+        if safe_title.is_empty() && safe_body.is_empty() {
+            return Ok(());
+        }
+
+        #[cfg(target_os = "windows")]
+        {
+            // Pass title & body via environment variables so arbitrary characters can never inject PowerShell code.
+            const PS_SCRIPT: &str = r#"
+$ErrorActionPreference = 'SilentlyContinue'
+[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
+$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+$xml.LoadXml('<toast><visual><binding template="ToastText02"><text id="1"></text><text id="2"></text></binding></visual></toast>')
+$nodes = $xml.GetElementsByTagName('text')
+$nodes.Item(0).AppendChild($xml.CreateTextNode($env:ZETA_NOTIF_TITLE)) | Out-Null
+$nodes.Item(1).AppendChild($xml.CreateTextNode($env:ZETA_NOTIF_BODY)) | Out-Null
+$toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('ZetaCode').Show($toast)
+"#;
+            let mut cmd = Command::new("powershell");
+            cmd.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", PS_SCRIPT])
+                .env("ZETA_NOTIF_TITLE", &safe_title)
+                .env("ZETA_NOTIF_BODY", &safe_body)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .creation_flags(CREATE_NO_WINDOW);
+            let _ = cmd.spawn();
+        }
+
+        #[cfg(target_os = "macos")]
+        {
+            let _ = Command::new("osascript")
+                .args([
+                    "-e",
+                    "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run",
+                    "--",
+                    &safe_title,
+                    &safe_body,
+                ])
+                .spawn();
+        }
+
+        #[cfg(target_os = "linux")]
+        {
+            let _ = Command::new("notify-send")
+                .args(["--app-name=ZetaCode", &safe_title, &safe_body])
+                .spawn();
+        }
+
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -2423,7 +2948,13 @@ pub fn run() {
             list_github_issues,
             checkout_github_pr,
             get_git_status_summary,
-            git_commit_all
+            git_commit_all,
+            write_project_file,
+            search_project_files,
+            detect_local_ports,
+            create_git_checkpoint,
+            restore_git_checkpoint,
+            send_os_notification
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

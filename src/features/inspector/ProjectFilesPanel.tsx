@@ -13,7 +13,11 @@ import {
   ChevronRight,
   Copy,
   ExternalLink,
+  Eye,
   FoldVertical,
+  Pencil,
+  RotateCcw,
+  Save,
   Search,
   WrapText,
 } from "lucide-react";
@@ -27,13 +31,16 @@ import {
   listProjectFilesNative,
   openInExternalEditor,
   readProjectFileNative,
+  writeProjectFileNative,
   type ProjectFileContent,
   type ProjectFileEntry,
 } from "../../lib/tauri";
 
 interface ProjectFilesPanelProps {
   projectPath: string;
+  initialFilePath?: string | null;
   onReferenceInChat?: (relativePath: string) => void;
+  onActiveFileChange?: (file: { relativePath: string; content: string } | null) => void;
 }
 
 function formatBytes(bytes: number): string {
@@ -44,7 +51,9 @@ function formatBytes(bytes: number): string {
 
 export function ProjectFilesPanel({
   projectPath,
+  initialFilePath,
   onReferenceInChat,
+  onActiveFileChange,
 }: ProjectFilesPanelProps) {
   const defaultEditor = useSettingsStore((s) => s.defaultEditor);
   const [treeOpen, setTreeOpen] = useState(true);
@@ -60,6 +69,13 @@ export function ProjectFilesPanel({
   const [loadingFile, setLoadingFile] = useState(false);
   const [wrapLines, setWrapLines] = useState(false);
   const [copiedFile, setCopiedFile] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [savedFlash, setSavedFlash] = useState(false);
+
+  const isDirty = isEditing && openFile !== null && draft !== openFile.content;
 
   const loadFolder = useCallback(
     async (subPath: string) => {
@@ -86,8 +102,44 @@ export function ProjectFilesPanel({
     setExpandedDirs({});
     setSelectedPath(null);
     setOpenFile(null);
+    setIsEditing(false);
+    setDraft("");
+    setSaveError(null);
+    onActiveFileChange?.(null);
     void loadFolder("");
-  }, [projectPath, loadFolder]);
+  }, [projectPath, loadFolder, onActiveFileChange]);
+
+  const openFileByRelativePath = useCallback(
+    async (relativePath: string) => {
+      if (!projectPath || !isTauriRuntime()) return;
+      setSelectedPath(relativePath);
+      setLoadingFile(true);
+      setError(null);
+      setSaveError(null);
+      setIsEditing(false);
+      try {
+        const content = await readProjectFileNative(projectPath, relativePath);
+        setOpenFile(content);
+        setDraft(content?.content ?? "");
+        onActiveFileChange?.(
+          content && !content.isBinary
+            ? { relativePath: content.relativePath, content: content.content }
+            : null,
+        );
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setLoadingFile(false);
+      }
+    },
+    [projectPath, onActiveFileChange],
+  );
+
+  useEffect(() => {
+    if (initialFilePath && initialFilePath !== selectedPath) {
+      void openFileByRelativePath(initialFilePath);
+    }
+  }, [initialFilePath, selectedPath, openFileByRelativePath]);
 
   const toggleDir = async (relPath: string) => {
     const nextOpen = !expandedDirs[relPath];
@@ -98,21 +150,55 @@ export function ProjectFilesPanel({
   };
 
   const handleSelectFile = async (entry: ProjectFileEntry) => {
-    setSelectedPath(entry.relativePath);
-    setLoadingFile(true);
-    setError(null);
-    try {
-      const content = await readProjectFileNative(
-        projectPath,
-        entry.relativePath,
-      );
-      setOpenFile(content);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoadingFile(false);
-    }
+    await openFileByRelativePath(entry.relativePath);
   };
+
+  const handleSave = useCallback(async () => {
+    if (!openFile || !isEditing || saving || draft === openFile.content) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await writeProjectFileNative(projectPath, openFile.relativePath, draft);
+      const nextByteSize = new TextEncoder().encode(draft).length;
+      const updated: ProjectFileContent = {
+        ...openFile,
+        content: draft,
+        size: nextByteSize,
+        lineCount: draft.split("\n").length,
+      };
+      setOpenFile(updated);
+      onActiveFileChange?.({
+        relativePath: updated.relativePath,
+        content: updated.content,
+      });
+      setSavedFlash(true);
+      setTimeout(() => setSavedFlash(false), 1600);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  }, [draft, isEditing, onActiveFileChange, openFile, projectPath, saving]);
+
+  const handleRevert = useCallback(() => {
+    if (!openFile) return;
+    setDraft(openFile.content);
+    setSaveError(null);
+    setIsEditing(false);
+  }, [openFile]);
+
+  const handleToggleEdit = useCallback(() => {
+    if (!openFile || openFile.isBinary || openFile.truncated) return;
+    if (isEditing) {
+      setDraft(openFile.content);
+      setSaveError(null);
+      setIsEditing(false);
+    } else {
+      setDraft(openFile.content);
+      setSaveError(null);
+      setIsEditing(true);
+    }
+  }, [isEditing, openFile]);
 
   const query = filter.trim().toLowerCase();
 
@@ -279,6 +365,66 @@ export function ProjectFilesPanel({
             <Badge variant="muted" className="font-mono text-[10px] hidden sm:inline-flex">
               {langLabel}
             </Badge>
+            {!openFile.isBinary && !openFile.truncated && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleToggleEdit}
+                  title={isEditing ? "Switch to read view" : "Edit file inline"}
+                  className={cn(
+                    "flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer",
+                    isEditing
+                      ? "bg-accent/15 text-accent"
+                      : "text-muted hover:text-ink hover:bg-raised",
+                  )}
+                >
+                  {isEditing ? (
+                    <>
+                      <Eye className="w-3 h-3" />
+                      <span className="hidden sm:inline">View</span>
+                    </>
+                  ) : (
+                    <>
+                      <Pencil className="w-3 h-3" />
+                      <span className="hidden sm:inline">Edit</span>
+                    </>
+                  )}
+                </button>
+                {isEditing && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void handleSave()}
+                      disabled={!isDirty || saving}
+                      title="Save file (Ctrl+S)"
+                      className={cn(
+                        "flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10.5px] font-medium transition-colors",
+                        isDirty && !saving
+                          ? "bg-accent text-accent-ink hover:opacity-90 cursor-pointer"
+                          : "bg-raised text-faint cursor-not-allowed",
+                      )}
+                    >
+                      {savedFlash ? (
+                        <Check className="w-3 h-3" />
+                      ) : (
+                        <Save className="w-3 h-3" />
+                      )}
+                      <span className="hidden sm:inline">
+                        {saving ? "Saving…" : savedFlash ? "Saved" : "Save"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRevert}
+                      title="Cancel and revert changes"
+                      className="p-1 rounded-md text-muted hover:text-ink hover:bg-raised transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                    </button>
+                  </>
+                )}
+              </>
+            )}
             <button
               type="button"
               onClick={() => setWrapLines((w) => !w)}
@@ -377,17 +523,61 @@ export function ProjectFilesPanel({
                   <span className="font-mono text-[11px] text-ink/90 truncate">
                     {openFile.relativePath}
                   </span>
+                  {isDirty && (
+                    <span
+                      title="Unsaved changes"
+                      className="w-2 h-2 rounded-full bg-warning shrink-0"
+                    />
+                  )}
+                  {savedFlash && !isDirty && (
+                    <span className="text-[10px] font-mono text-success shrink-0">
+                      Saved
+                    </span>
+                  )}
                 </div>
                 <span className="relative z-10 font-mono text-[10px] text-faint shrink-0">
                   {openFile.lineCount} lines · {formatBytes(openFile.size)}
                 </span>
               </div>
 
-              <div className="flex-1 min-h-0 overflow-auto font-mono text-[12px] leading-[22px] py-1.5">
+              {saveError && (
+                <div className="px-3 py-1.5 bg-danger-soft border-b border-danger/30 text-[11px] text-danger shrink-0">
+                  {saveError}
+                </div>
+              )}
+
+              <div className="flex-1 min-h-0 overflow-auto font-mono text-[12px] leading-[22px] py-1.5 flex flex-col">
                 {openFile.isBinary ? (
                   <div className="py-12 text-center text-xs text-faint">
                     Binary file ({formatBytes(openFile.size)}) — cannot preview inline.
                   </div>
+                ) : isEditing ? (
+                  <textarea
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+                        e.preventDefault();
+                        void handleSave();
+                      } else if (e.key === "Tab") {
+                        e.preventDefault();
+                        const target = e.currentTarget;
+                        const start = target.selectionStart;
+                        const end = target.selectionEnd;
+                        const next = `${draft.slice(0, start)}  ${draft.slice(end)}`;
+                        setDraft(next);
+                        requestAnimationFrame(() => {
+                          target.selectionStart = target.selectionEnd = start + 2;
+                        });
+                      }
+                    }}
+                    spellCheck={false}
+                    aria-label={`Editing ${openFile.relativePath}`}
+                    className={cn(
+                      "flex-1 w-full min-h-[240px] px-3 py-1.5 bg-terminal text-ink font-mono text-[12px] leading-[22px] resize-none focus:outline-none",
+                      wrapLines ? "whitespace-pre-wrap" : "whitespace-pre overflow-x-auto",
+                    )}
+                  />
                 ) : (
                   <div className={cn(!wrapLines && "min-w-max")}>
                     {fileLines.map((line, i) => {

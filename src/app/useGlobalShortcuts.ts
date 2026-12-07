@@ -39,6 +39,10 @@ export function useGlobalShortcuts() {
           state.setInspectorTab("terminal");
           state.setInspectorOpen(true);
         }
+      } else if (key === "f" && e.shiftKey) {
+        e.preventDefault();
+        state.setInspectorTab("search");
+        state.setInspectorOpen(true);
       } else if (key === "n" && !e.shiftKey) {
         e.preventDefault();
         void state.createThread();

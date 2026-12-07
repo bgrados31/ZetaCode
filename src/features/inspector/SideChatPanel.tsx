@@ -1,21 +1,37 @@
 import { useEffect, useRef, useState } from "react";
 import { ChatRoundLineIcon } from "@solar-icons/react/Linear";
-import { ArrowUpRight, CornerDownLeft, Plus, Trash2 } from "lucide-react";
+import {
+  ArrowUpRight,
+  CornerDownLeft,
+  Paperclip,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
+
+export interface SideChatAttachment {
+  label: string;
+  content: string;
+  kind: "file" | "diff";
+}
 
 export interface SideChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
   createdAt: string;
+  attachedLabel?: string;
 }
 
 export interface SideChatSession {
   id: string;
   parentThreadId: string;
+  backendThreadId?: string;
   title: string;
   updatedAt: string;
+  streaming?: boolean;
   messages: SideChatMessage[];
 }
 
@@ -23,16 +39,22 @@ interface SideChatPanelProps {
   parentThreadId: string;
   activeSideChatId: string | null;
   sideChats: SideChatSession[];
+  activeContextFile?: SideChatAttachment | null;
   onSelectSideChat: (id: string) => void;
   onCreateSideChat: () => void;
   onDeleteSideChat: (id: string) => void;
-  onSendSideMessage: (sideChatId: string, text: string) => void;
+  onSendSideMessage: (
+    sideChatId: string,
+    text: string,
+    attachment?: SideChatAttachment | null,
+  ) => void;
   onSendToMainChat?: (text: string) => void;
 }
 
 export function SideChatPanel({
   activeSideChatId,
   sideChats,
+  activeContextFile,
   onSelectSideChat,
   onCreateSideChat,
   onDeleteSideChat,
@@ -40,6 +62,7 @@ export function SideChatPanel({
   onSendToMainChat,
 }: SideChatPanelProps) {
   const [draft, setDraft] = useState("");
+  const [attachActive, setAttachActive] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const showToast = useZetaStore((s) => s.showToast);
 
@@ -48,12 +71,21 @@ export function SideChatPanel({
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [active?.messages.length]);
+  }, [active?.messages.length, active?.messages[active.messages.length - 1]?.content]);
+
+  useEffect(() => {
+    if (!activeContextFile) setAttachActive(false);
+  }, [activeContextFile]);
 
   const handleSubmit = () => {
-    if (!active || !draft.trim()) return;
-    onSendSideMessage(active.id, draft.trim());
+    if (!active || !draft.trim() || active.streaming) return;
+    onSendSideMessage(
+      active.id,
+      draft.trim(),
+      attachActive && activeContextFile ? activeContextFile : null,
+    );
     setDraft("");
+    setAttachActive(false);
   };
 
   return (
@@ -135,9 +167,23 @@ export function SideChatPanel({
                     : "bg-card/85 text-ink/95 border-edge",
                 )}
               >
-                {msg.content}
+                {msg.attachedLabel && (
+                  <div className="mb-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-accent/15 text-accent font-mono text-[10px]">
+                    <Paperclip className="w-2.5 h-2.5 shrink-0" />
+                    <span className="truncate max-w-[200px]">{msg.attachedLabel}</span>
+                  </div>
+                )}
+                <div>
+                  {msg.content ||
+                    (active.streaming && msg.role === "assistant" ? (
+                      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-accent">
+                        <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
+                        Thinking…
+                      </span>
+                    ) : null)}
+                </div>
               </div>
-              {msg.role === "assistant" && onSendToMainChat && (
+              {msg.role === "assistant" && msg.content && onSendToMainChat && (
                 <button
                   type="button"
                   onClick={() => {
@@ -157,8 +203,41 @@ export function SideChatPanel({
       </div>
 
       {/* Side Chat Composer */}
-      <div className="border-t border-edge bg-shell/90 p-2.5 shrink-0">
-        <div className="flex items-center gap-2 rounded-lg bg-bg/75 border border-edge focus-within:border-accent/45 px-2.5 py-1.5 transition-colors">
+      <div className="border-t border-edge bg-shell/90 p-2.5 space-y-1.5 shrink-0">
+        {attachActive && activeContextFile && (
+          <div className="flex items-center justify-between gap-2 px-2 py-1 rounded-md bg-accent/12 border border-accent/30 text-[11px] text-accent">
+            <span className="flex items-center gap-1.5 min-w-0 font-mono">
+              <Paperclip className="w-3 h-3 shrink-0" />
+              <span className="truncate">
+                Attached {activeContextFile.kind}: {activeContextFile.label}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setAttachActive(false)}
+              aria-label="Remove attached file"
+              className="text-accent/80 hover:text-accent cursor-pointer shrink-0"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+        <div className="flex items-center gap-1.5 rounded-lg bg-bg/75 border border-edge focus-within:border-accent/45 px-2 py-1.5 transition-colors">
+          {activeContextFile && (
+            <button
+              type="button"
+              onClick={() => setAttachActive((v) => !v)}
+              title={`Attach active ${activeContextFile.kind}: ${activeContextFile.label}`}
+              className={cn(
+                "flex items-center justify-center h-6 w-6 rounded-md transition-colors cursor-pointer shrink-0",
+                attachActive
+                  ? "bg-accent/20 text-accent"
+                  : "text-muted hover:text-ink hover:bg-raised",
+              )}
+            >
+              <Paperclip className="w-3.5 h-3.5" />
+            </button>
+          )}
           <input
             type="text"
             value={draft}
@@ -169,14 +248,18 @@ export function SideChatPanel({
                 handleSubmit();
               }
             }}
-            placeholder="Ask in side chat…"
+            placeholder={
+              active?.streaming
+                ? "Waiting for model response…"
+                : "Ask in side chat…"
+            }
             className="flex-1 min-w-0 bg-transparent text-xs text-ink placeholder:text-faint focus:outline-none"
           />
           <button
             type="button"
-            disabled={!draft.trim() || !active}
+            disabled={!draft.trim() || !active || Boolean(active.streaming)}
             onClick={handleSubmit}
-            className="flex items-center justify-center h-6 w-6 rounded-md bg-raised hover:bg-raised-hover text-ink disabled:opacity-35 transition-colors cursor-pointer"
+            className="flex items-center justify-center h-6 w-6 rounded-md bg-raised hover:bg-raised-hover text-ink disabled:opacity-35 transition-colors cursor-pointer shrink-0"
           >
             <CornerDownLeft className="w-3 h-3" />
           </button>

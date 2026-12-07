@@ -401,3 +401,72 @@ export async function gitCommitAllNative(
   if (!isTauriRuntime()) return null;
   return invoke<string>("git_commit_all", { repoPath, message, push });
 }
+
+export interface SearchMatch {
+  file: string;
+  line: number;
+  column: number;
+  text: string;
+}
+
+export interface LocalPort {
+  port: number;
+  url: string;
+  label: string;
+}
+
+export async function writeProjectFileNative(
+  repoPath: string,
+  relativePath: string,
+  content: string,
+): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  await invoke<void>("write_project_file", {
+    repoPath,
+    relativePath,
+    content,
+  });
+  return true;
+}
+
+export async function searchProjectFilesNative(
+  repoPath: string,
+  query: string,
+  caseSensitive = false,
+): Promise<SearchMatch[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<SearchMatch[]>("search_project_files", {
+    repoPath,
+    query,
+    caseSensitive,
+  });
+}
+
+export async function detectLocalPortsNative(): Promise<LocalPort[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<LocalPort[]>("detect_local_ports");
+}
+
+export async function createGitCheckpointNative(
+  repoPath: string,
+  label: string,
+): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<string>("create_git_checkpoint", { repoPath, label });
+}
+
+export async function restoreGitCheckpointNative(
+  repoPath: string,
+  hash: string,
+): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<string>("restore_git_checkpoint", { repoPath, hash });
+}
+
+export async function sendOsNotificationNative(
+  title: string,
+  body: string,
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke<void>("send_os_notification", { title, body });
+}
