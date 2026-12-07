@@ -123,6 +123,13 @@ export function Titlebar() {
     if (isTauriRuntime()) void getCurrentWindow().close();
   };
 
+  const handleHeaderMouseDown = (e: MouseEvent<HTMLElement>) => {
+    if (!isTauriRuntime() || e.button !== 0 || e.detail > 1) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, [role="tab"], input, a')) return;
+    void getCurrentWindow().startDragging();
+  };
+
   const buildMenuItems = (): ContextMenuItem[] => {
     if (!menu) return [];
 
@@ -229,11 +236,19 @@ export function Titlebar() {
   return (
     <header
       data-tauri-drag-region
-      onDoubleClick={handleToggleMaximize}
+      onMouseDown={handleHeaderMouseDown}
+      onDoubleClick={(e) => {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('button, [role="tab"], input, a')) return;
+        handleToggleMaximize();
+      }}
       className="flex items-center justify-between gap-2 h-10 px-2 sm:px-2.5 bg-transparent select-none shrink-0"
     >
       {/* Left navigation + multi-tab thread strip */}
-      <div className="flex items-center gap-1 min-w-0 flex-1 overflow-hidden">
+      <div
+        data-tauri-drag-region
+        className="flex items-center gap-1 min-w-0 flex-1 h-full overflow-hidden"
+      >
         <button
           type="button"
           onClick={() => setMobileSidebarOpen(true)}
