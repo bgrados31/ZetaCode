@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-08
+
+### Fixed
+- broken regex in the ACP agent delete route (d32e81c)
+
 ## [0.8.2] - 2026-12-08
 
 ### Added

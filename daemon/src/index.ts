@@ -275,7 +275,7 @@ const server = Bun.serve<{ afterSeq: number }>({
       return json({
         ok: true,
         service: "ZetaDaemon",
-        version: "0.8.2",
+        version: "0.8.3",
         orchestrationProtocolVersion: 2,
         port: PORT,
       });
