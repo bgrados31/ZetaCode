@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-08
+
+### Added
+- anchor latest prompt at top of viewport & right-aligned provider handoff badge (04cf69f)
+
 ## [0.8.4] - 2026-12-08
 
 ### Added
