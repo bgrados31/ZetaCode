@@ -28,7 +28,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "createUpdaterArtifacts": true,
+    "createUpdaterArtifacts": false,
     "publisher": "ZetaCode",
     "category": "DeveloperTool",
     "shortDescription": "Local-first multi-agent development environment",
