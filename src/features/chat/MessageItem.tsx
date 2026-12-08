@@ -30,6 +30,7 @@ import { ApprovalCard } from "./ApprovalCard";
 import { HandoffPill } from "./HandoffPill";
 import { RateLimitHandoffCard } from "./RateLimitHandoffCard";
 import { SubagentCard } from "./SubagentCard";
+import { buildTranscriptSegments, isShellTool } from "./transcriptSegments";
 import { tx } from "../../lib/i18n";
 
 const FILE_EXT_RE = /\.(tsx?|jsx?|css|json|sql|rs|md|luau|toml|html)$/i;
@@ -396,24 +397,24 @@ function ActivityRail({
   }
 
   const summaryParts: string[] = [];
-  if (fileCount > 0) {
-    summaryParts.push(`edited ${fileCount} ${fileCount === 1 ? "file" : "files"}`);
-  }
   if (toolCount > 0) {
-    summaryParts.push(`${toolCount} ${toolCount === 1 ? "command" : "commands"}`);
+    summaryParts.push(`${tx("Called")} ${toolCount} ${toolCount === 1 ? tx("tool") : tx("tools")}`);
+  }
+  if (fileCount > 0) {
+    summaryParts.push(`${tx("edited")} ${fileCount} ${fileCount === 1 ? tx("file") : tx("files")}`);
   }
 
   const hasRunningTool = toolBlocks.some((t) => t.status === "running");
   const livePhase = hasRunningTool
-    ? "EXECUTING"
+    ? tx("EXECUTING")
     : fileCount > 0
-      ? "PATCHING"
-      : "THINKING";
+      ? tx("PATCHING")
+      : tx("THINKING");
 
   const renderFileActionLabel = (file: FileChange) => {
-    if (file.kind === "created") return "Created";
-    if (file.kind === "deleted") return "Deleted";
-    return "Edited";
+    if (file.kind === "created") return tx("Created");
+    if (file.kind === "deleted") return tx("Deleted");
+    return tx("Edited");
   };
 
   return (
@@ -459,14 +460,8 @@ function ActivityRail({
         >
           <span className="flex items-center justify-center h-3 w-3 rounded-full border border-dashed border-faint/55" />
           <span className="font-medium text-muted/90 group-hover:text-ink transition-colors">
-            {tx("Thought process")}
+            {summaryParts.length > 0 ? summaryParts.join(" · ") : tx("Thought process")}
           </span>
-          {summaryParts.length > 0 && (
-            <>
-              <span className="opacity-45">·</span>
-              <span>{summaryParts.join(" · ")}</span>
-            </>
-          )}
           {expanded ? (
             <ChevronDown className="h-3 w-3 opacity-55" />
           ) : (
@@ -589,10 +584,20 @@ function ActivityRail({
                     <Terminal className="h-2.5 w-2.5 text-faint group-hover:text-ink transition-colors" />
                   </span>
                 )}
-                  <span className="text-faint shrink-0">{tx("Ran")}</span>
-                  <span className="font-mono text-muted group-hover:text-ink truncate">
-                    {t.summary}
-                  </span>
+                  {isShellTool(t.name) ? (
+                    <>
+                      <span className="text-faint shrink-0">{tx("Ran")}</span>
+                      <span className="font-mono text-muted group-hover:text-ink truncate">{t.summary}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-faint shrink-0">{tx("Used")}</span>
+                      <span className="font-mono text-muted group-hover:text-ink shrink-0">{t.name}</span>
+                      {t.summary && t.summary !== t.name && (
+                        <span className="text-faint truncate">{t.summary.replace(`${t.name} `, "")}</span>
+                      )}
+                    </>
+                  )}
                   {typeof t.exitCode === "number" && (
                     <span className="font-mono text-[10.5px] text-faint shrink-0">
                       exit {t.exitCode}
@@ -806,18 +811,9 @@ export const MessageItem = memo(function MessageItem({
     );
   }
 
-  const reasoningBlocks = message.blocks.filter(
-    (b): b is Extract<MessageBlock, { type: "reasoning" }> => b.type === "reasoning",
-  );
-  const allToolBlocks = message.blocks.filter(
-    (b): b is Extract<MessageBlock, { type: "tool" }> => b.type === "tool",
-  );
-  // Subagents get their own cards; their inner tool calls nest inside them, not in the rail
-  const subagentBlocks = allToolBlocks.filter((b) => b.subagent);
-  const toolBlocks = allToolBlocks.filter((b) => !b.subagent && !b.parentCallId);
-  const fileBlocks = message.blocks.filter(
-    (b): b is Extract<MessageBlock, { type: "file_change" }> => b.type === "file_change",
-  );
+  // Chronological "text → tools → text" flow, the way the agent actually worked
+  const segments = buildTranscriptSegments(message.blocks);
+  const lastSegment = segments[segments.length - 1];
   const textBlocks = message.blocks.filter(
     (b): b is Extract<MessageBlock, { type: "text" }> => b.type === "text",
   );
@@ -828,8 +824,9 @@ export const MessageItem = memo(function MessageItem({
     (b): b is Extract<MessageBlock, { type: "rate_limit" }> => b.type === "rate_limit",
   );
 
-  const isThinking = isStreaming && textBlocks.length === 0;
-  const isStreamingText = isStreaming && textBlocks.length > 0;
+  // Working = streaming and the newest thing on screen is not prose (or nothing arrived yet)
+  const isWorkingNow = isStreaming && (!lastSegment || lastSegment.kind !== "text");
+  const isStreamingText = isStreaming && lastSegment?.kind === "text";
   const plainText = textBlocks.map((b) => b.content).join("\n\n");
 
   const handleCopy = () => {
@@ -872,33 +869,32 @@ export const MessageItem = memo(function MessageItem({
         </div>
       )}
 
-      <ActivityRail
-        reasoningBlocks={reasoningBlocks}
-        toolBlocks={toolBlocks}
-        fileBlocks={fileBlocks}
-        isWorking={isThinking}
-        hasAnswer={textBlocks.length > 0}
-      />
+      {segments.map((seg) => {
+        const isLast = seg === lastSegment;
+        if (seg.kind === "text") {
+          return (
+            <EditorialProse key={seg.id} text={seg.block.content} isStreaming={isStreamingText && isLast} />
+          );
+        }
+        if (seg.kind === "subagent") {
+          return <SubagentCard key={seg.id} block={seg.block} steps={seg.steps} />;
+        }
+        return (
+          <ActivityRail
+            key={seg.id}
+            reasoningBlocks={seg.reasoning}
+            toolBlocks={seg.tools}
+            fileBlocks={seg.files}
+            isWorking={isWorkingNow && isLast}
+            hasAnswer={!isLast}
+          />
+        );
+      })}
 
-      {subagentBlocks.length > 0 && (
-        <div className="space-y-1.5">
-          {subagentBlocks.map((b) => (
-            <SubagentCard
-              key={b.id}
-              block={b}
-              steps={allToolBlocks.filter((s) => s.parentCallId === b.callId)}
-            />
-          ))}
-        </div>
+      {/* Nothing streamed yet: show the live working strip on its own */}
+      {isWorkingNow && lastSegment?.kind !== "activity" && (
+        <ActivityRail reasoningBlocks={[]} toolBlocks={[]} fileBlocks={[]} isWorking hasAnswer={false} />
       )}
-
-      {textBlocks.map((b, idx) => (
-        <EditorialProse
-          key={b.id}
-          text={b.content}
-          isStreaming={isStreamingText && idx === textBlocks.length - 1}
-        />
-      ))}
 
       {isStreamingText && (
         <div className="flex items-center gap-2 pt-0.5 text-[11px] font-mono text-faint select-none">

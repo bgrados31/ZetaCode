@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { BUILTIN_HARNESSES, isCliDefaultModel, resolveHarnessModel } from "../../../src/core/harnesses";
 import { migrateSettings } from "../../../src/core/store/useSettingsStore";
+import { buildTranscriptSegments } from "../../../src/features/chat/transcriptSegments";
 import { explicitModel, PROVIDER_SPECS } from "../drivers/providerSpecs";
 
 const claude = BUILTIN_HARNESSES.find((h) => h.id === "claude-code");
@@ -42,6 +43,24 @@ describe("provider CLI args", () => {
     expect(claudeArgs.join(" ")).toContain("--model opus");
     const codexArgs = PROVIDER_SPECS.codex.headless({ ...base, model: "gpt-x" });
     expect(codexArgs.join(" ")).toContain("-m gpt-x");
+  });
+});
+
+describe("chronological transcript segments", () => {
+  it("interleaves prose and activity, nesting subagent steps", () => {
+    const segs = buildTranscriptSegments([
+      { id: "t0", type: "text", content: "Let me look." },
+      { id: "c1", type: "tool", callId: "1", name: "Bash", summary: "ls", status: "success" },
+      { id: "c2", type: "tool", callId: "2", name: "Grep", summary: "Grep", status: "success" },
+      { id: "t1", type: "text", content: "Found it." },
+      { id: "s", type: "tool", callId: "s", name: "Agent", summary: "Audit", status: "running", subagent: { agentType: "Explore", description: "Audit" } },
+      { id: "c3", type: "tool", callId: "3", name: "Read", summary: "Read", status: "running", parentCallId: "s" },
+    ]);
+    expect(segs.map((s) => s.kind)).toEqual(["text", "activity", "text", "subagent"]);
+    const act = segs[1];
+    expect(act.kind === "activity" && act.tools.length).toBe(2);
+    const sub = segs[3];
+    expect(sub.kind === "subagent" && sub.steps.map((s) => s.id)).toEqual(["c3"]);
   });
 });
 

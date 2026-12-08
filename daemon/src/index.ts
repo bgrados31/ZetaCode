@@ -419,10 +419,25 @@ const server = Bun.serve<{ afterSeq: number }>({
           liveCmds.skills,
         );
 
-        const textBlockId = `blk_${Date.now()}_txt`;
-        const reasoningBlockId = `blk_${Date.now()}_rsn`;
-        let accumulatedText = "";
-        let accumulatedReasoning = "";
+        // The transcript is chronological: text that resumes after a tool call starts a new
+        // block, so the UI can render "text → tools → text" like the agent actually worked.
+        // `ordered` mirrors what the UI builds live and is what gets persisted for reloads.
+        const turnStamp = Date.now();
+        let segment = 0;
+        let textBlockId = `blk_${turnStamp}_txt_0`;
+        let reasoningBlockId = `blk_${turnStamp}_rsn_0`;
+        let textBreakPending = false;
+        let reasoningBreakPending = false;
+        const ordered: Array<Record<string, unknown>> = [];
+        const appendToBlock = (id: string, type: "text" | "reasoning", delta: string) => {
+          const last = ordered[ordered.length - 1];
+          if (last && last.id === id) last.content = String(last.content ?? "") + delta;
+          else ordered.push({ id, type, content: delta });
+        };
+        const breakSegments = () => {
+          textBreakPending = true;
+          reasoningBreakPending = true;
+        };
 
         runner.start({
           threadId,
@@ -458,7 +473,12 @@ const server = Bun.serve<{ afterSeq: number }>({
             });
           },
           onReasoningDelta: (delta) => {
-            accumulatedReasoning += delta;
+            if (reasoningBreakPending) {
+              reasoningBreakPending = false;
+              segment += 1;
+              reasoningBlockId = `blk_${turnStamp}_rsn_${segment}`;
+            }
+            appendToBlock(reasoningBlockId, "reasoning", delta);
             broadcastEvent(threadId, {
               type: "reasoning_delta",
               threadId,
@@ -468,6 +488,18 @@ const server = Bun.serve<{ afterSeq: number }>({
             });
           },
           onToolCall: (callId, name, summary, meta) => {
+            // Calls made inside a subagent don't interrupt the main agent's prose
+            if (!meta?.parentCallId) breakSegments();
+            ordered.push({
+              id: `tool-${callId}`,
+              type: "tool",
+              callId,
+              name,
+              summary,
+              status: "running",
+              ...(meta?.parentCallId ? { parentCallId: meta.parentCallId } : {}),
+              ...(meta?.subagent ? { subagent: meta.subagent } : {}),
+            });
             broadcastEvent(threadId, {
               type: "tool_call",
               threadId,
@@ -481,6 +513,12 @@ const server = Bun.serve<{ afterSeq: number }>({
             });
           },
           onToolResult: (callId, output, isError) => {
+            const tool = ordered.find((b) => b.type === "tool" && b.callId === callId);
+            if (tool) {
+              tool.status = isError ? "error" : "success";
+              tool.exitCode = isError ? 1 : 0;
+              tool.output = output;
+            }
             broadcastEvent(threadId, {
               type: "tool_result",
               threadId,
@@ -492,18 +530,21 @@ const server = Bun.serve<{ afterSeq: number }>({
             });
           },
           onFileChanged: (path, kind) => {
+            breakSegments();
+            const file = {
+              id: `fc_${Date.now()}_${path}`,
+              path,
+              kind,
+              additions: 0,
+              deletions: 0,
+              diff: "",
+            };
+            ordered.push({ id: `file-${file.id}`, type: "file_change", file });
             broadcastEvent(threadId, {
               type: "file_changed",
               threadId,
               messageId: assistantMessage.id,
-              file: {
-                id: `fc_${Date.now()}_${path}`,
-                path,
-                kind,
-                additions: 0,
-                deletions: 0,
-                diff: "",
-              },
+              file,
             });
           },
           onContextUsage: (usedTokens, maxTokens, cachedTokens) => {
@@ -536,7 +577,12 @@ const server = Bun.serve<{ afterSeq: number }>({
             });
           },
           onTextDelta: (chunk) => {
-            accumulatedText += chunk;
+            if (textBreakPending) {
+              textBreakPending = false;
+              segment += 1;
+              textBlockId = `blk_${turnStamp}_txt_${segment}`;
+            }
+            appendToBlock(textBlockId, "text", chunk);
             broadcastEvent(threadId, {
               type: "text_delta",
               threadId,
@@ -546,21 +592,13 @@ const server = Bun.serve<{ afterSeq: number }>({
             });
           },
           onComplete: (status, error) => {
-            const finalBlocks: unknown[] = [];
-            if (accumulatedReasoning) {
-              finalBlocks.push({
-                id: reasoningBlockId,
-                type: "reasoning",
-                content: accumulatedReasoning,
-              });
-            }
-            if (accumulatedText) {
-              finalBlocks.push({
-                id: textBlockId,
-                type: "text",
-                content: accumulatedText,
-              });
-            }
+            // Persist the whole chronological transcript (text, reasoning, tools, files) so a
+            // reload shows exactly what the agent did, not just its final prose.
+            const finalBlocks = ordered.map((b) =>
+              b.type === "tool" && b.status === "running"
+                ? { ...b, status: status === "error" ? "error" : "success" }
+                : b,
+            );
             if (finalBlocks.length > 0) {
               db.saveMessage({ ...assistantMessage, blocks: finalBlocks });
             }

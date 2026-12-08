@@ -432,6 +432,21 @@ export const ES_TEXT: Readonly<Record<string, string>> = {
   "Starting…": "Iniciando…",
   Running: "En ejecución",
 
+  // ── Live activity rail ──
+  Called: "Usó",
+  tool: "herramienta",
+  tools: "herramientas",
+  edited: "editó",
+  file: "archivo",
+  files: "archivos",
+  EXECUTING: "EJECUTANDO",
+  PATCHING: "EDITANDO",
+  THINKING: "PENSANDO",
+  Created: "Creado",
+  Deleted: "Eliminado",
+  Edited: "Editado",
+  Used: "Usó",
+
   // ── About / diagnostics ──
   Diagnostics: "Diagnóstico",
   "Copy diagnostics": "Copiar diagnóstico",
