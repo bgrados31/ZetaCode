@@ -1,15 +1,26 @@
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   FolderOpen,
   FolderPlus,
   GitBranch,
+  Globe,
   Loader2,
+  Lock,
+  RefreshCw,
+  Search,
   X,
 } from "lucide-react";
 import { Button, GitHubIcon, Input, Modal } from "../../components/ui";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
+import {
+  getGitHubAuthStatusNative,
+  launchGitHubAuthNative,
+  listGitHubReposNative,
+  type GitHubAuthStatus,
+  type GitHubRepoItem,
+} from "../../lib/tauri";
 
 interface LocalProjectInfo {
   name: string;
@@ -28,7 +39,14 @@ export function AddProjectModal() {
   const [repoUrl, setRepoUrl] = useState("");
   const [cloneParent, setCloneParent] = useState("");
   const [busy, setBusy] = useState(false);
+  const [cloningRepo, setCloningRepo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // GitHub connected repos state
+  const [ghStatus, setGhStatus] = useState<GitHubAuthStatus | null>(null);
+  const [ghRepos, setGhRepos] = useState<GitHubRepoItem[]>([]);
+  const [ghLoading, setGhLoading] = useState(false);
+  const [ghQuery, setGhQuery] = useState("");
 
   const open = useZetaStore((s) => s.addProjectModalOpen);
   const setOpen = useZetaStore((s) => s.setAddProjectModalOpen);
@@ -37,16 +55,55 @@ export function AddProjectModal() {
   const createThread = useZetaStore((s) => s.createThread);
   const showToast = useZetaStore((s) => s.showToast);
 
+  const loadGitHubRepos = useCallback(async () => {
+    if (!isTauriRuntime()) return;
+    setGhLoading(true);
+    try {
+      const status = await getGitHubAuthStatusNative();
+      setGhStatus(status);
+      if (status.authenticated) {
+        const list = await listGitHubReposNative(60);
+        setGhRepos(list);
+      } else {
+        setGhRepos([]);
+      }
+    } catch {
+      setGhRepos([]);
+    } finally {
+      setGhLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (open && tab === "github") {
+      void loadGitHubRepos();
+    }
+  }, [open, tab, loadGitHubRepos]);
+
+  const filteredRepos = useMemo(() => {
+    const q = ghQuery.trim().toLowerCase();
+    if (!q) return ghRepos;
+    return ghRepos.filter(
+      (r) =>
+        r.nameWithOwner.toLowerCase().includes(q) ||
+        (r.description?.toLowerCase().includes(q) ?? false) ||
+        (r.primaryLanguage?.toLowerCase().includes(q) ?? false),
+    );
+  }, [ghRepos, ghQuery]);
+
   const close = () => {
     setError(null);
     setBusy(false);
+    setCloningRepo(null);
     setOpen(false);
   };
 
   const handleBrowseNative = async () => {
     setError(null);
     if (!isTauriRuntime()) {
-      setError("Native folder picker requires Tauri desktop (`bun run tauri dev`). Enter a path below instead.");
+      setError(
+        "Native folder picker requires Tauri desktop (`bun run tauri dev`). Enter a path below instead.",
+      );
       return;
     }
     setBusy(true);
@@ -66,6 +123,26 @@ export function AddProjectModal() {
       setError(String(err));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handlePickPathInto = async (target: "local" | "cloneParent") => {
+    setError(null);
+    if (!isTauriRuntime()) {
+      setError("Native folder picker is only available in the ZetaCode desktop app.");
+      return;
+    }
+    try {
+      const info = await invoke<LocalProjectInfo | null>("pick_local_folder");
+      if (info?.path) {
+        if (target === "local") {
+          setLocalPath(info.path);
+        } else {
+          setCloneParent(info.path);
+        }
+      }
+    } catch (err) {
+      setError(String(err));
     }
   };
 
@@ -107,11 +184,12 @@ export function AddProjectModal() {
     }
   };
 
-  const handleCloneGithub = async () => {
-    const trimmed = repoUrl.trim();
+  const handleCloneGithub = async (overrideRepo?: string) => {
+    const trimmed = (overrideRepo ?? repoUrl).trim();
     if (!trimmed) return;
     setError(null);
     setBusy(true);
+    setCloningRepo(trimmed);
 
     try {
       if (isTauriRuntime()) {
@@ -147,6 +225,21 @@ export function AddProjectModal() {
       setError(String(err));
     } finally {
       setBusy(false);
+      setCloningRepo(null);
+    }
+  };
+
+  const handleConnectGitHub = async () => {
+    setError(null);
+    try {
+      const mode = await launchGitHubAuthNative();
+      if (mode === "install_gh") {
+        showToast("Opened GitHub CLI download page — install `gh` and click Refresh");
+      } else {
+        showToast("Complete GitHub sign-in in the terminal/browser, then click Refresh");
+      }
+    } catch (err) {
+      setError(String(err));
     }
   };
 
@@ -198,7 +291,7 @@ export function AddProjectModal() {
       </div>
 
       {/* Content */}
-      <div className="p-4 space-y-4">
+      <div className="p-4 space-y-4 max-h-[75vh] overflow-y-auto">
         {tab === "local" ? (
           <div className="space-y-3">
             <Button
@@ -225,15 +318,26 @@ export function AddProjectModal() {
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2">
-              <Input
-                value={localPath}
-                onChange={(e) => setLocalPath(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void handleAddLocalPath();
-                }}
-                placeholder="C:/Users/Bryan/Projects/my-app"
-                className="flex-1"
-              />
+              <div className="relative flex-1 min-w-0">
+                <Input
+                  value={localPath}
+                  onChange={(e) => setLocalPath(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void handleAddLocalPath();
+                  }}
+                  placeholder="C:/Users/Bryan/Projects/my-app"
+                  className="w-full pr-9"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handlePickPathInto("local")}
+                  title="Choose folder"
+                  aria-label="Choose local folder"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center h-7 w-7 rounded-md text-muted hover:text-accent hover:bg-raised transition-colors cursor-pointer"
+                >
+                  <FolderOpen className="h-4 w-4" />
+                </button>
+              </div>
               <Button
                 variant="primary"
                 size="md"
@@ -246,9 +350,125 @@ export function AddProjectModal() {
           </div>
         ) : (
           <div className="space-y-3">
+            {/* Connected GitHub Repositories */}
+            {isTauriRuntime() && (
+              <div className="rounded-xl border border-edge bg-shell/60 p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <GitHubIcon size={13} />
+                    <span className="text-xs font-medium text-ink truncate">
+                      {ghStatus?.authenticated
+                        ? `GitHub (@${ghStatus.username ?? "connected"})`
+                        : "Your GitHub Repositories"}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {!ghStatus?.authenticated && (
+                      <Button
+                        variant="secondary"
+                        size="xs"
+                        onClick={() => void handleConnectGitHub()}
+                      >
+                        Connect GitHub
+                      </Button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void loadGitHubRepos()}
+                      disabled={ghLoading}
+                      title="Refresh repositories"
+                      className="flex items-center justify-center h-6 w-6 rounded-md text-muted hover:text-ink hover:bg-raised transition-colors cursor-pointer"
+                    >
+                      <RefreshCw className={cn("h-3 w-3", ghLoading && "animate-spin")} />
+                    </button>
+                  </div>
+                </div>
+
+                {ghStatus?.authenticated ? (
+                  <>
+                    <div className="relative">
+                      <Search className="h-3.5 w-3.5 text-faint absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        value={ghQuery}
+                        onChange={(e) => setGhQuery(e.target.value)}
+                        placeholder="Filter your repositories..."
+                        className="w-full h-8 pl-8 pr-2.5 rounded-lg bg-card border border-edge text-xs text-ink placeholder:text-faint focus:outline-none focus:border-accent/60"
+                      />
+                    </div>
+                    <div className="max-h-40 overflow-y-auto space-y-1">
+                      {ghLoading && ghRepos.length === 0 ? (
+                        <div className="flex items-center justify-center gap-2 py-4 text-xs text-muted">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <span>Loading repositories…</span>
+                        </div>
+                      ) : filteredRepos.length === 0 ? (
+                        <div className="py-3 text-center text-[11px] text-faint">
+                          No matching repositories found.
+                        </div>
+                      ) : (
+                        filteredRepos.map((repo) => {
+                          const isCloningThis = cloningRepo === repo.nameWithOwner;
+                          return (
+                            <div
+                              key={repo.nameWithOwner}
+                              className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-edge/70 bg-card/60 hover:border-edge-strong transition-colors"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => setRepoUrl(repo.nameWithOwner)}
+                                className="min-w-0 flex-1 text-left cursor-pointer"
+                              >
+                                <div className="flex items-center gap-1.5">
+                                  {repo.isPrivate ? (
+                                    <Lock className="h-3 w-3 text-warning shrink-0" />
+                                  ) : (
+                                    <Globe className="h-3 w-3 text-faint shrink-0" />
+                                  )}
+                                  <span className="text-xs font-medium text-ink truncate">
+                                    {repo.nameWithOwner}
+                                  </span>
+                                  {repo.primaryLanguage && (
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-raised text-faint shrink-0">
+                                      {repo.primaryLanguage}
+                                    </span>
+                                  )}
+                                </div>
+                                {repo.description && (
+                                  <div className="text-[10px] text-faint truncate mt-0.5">
+                                    {repo.description}
+                                  </div>
+                                )}
+                              </button>
+                              <Button
+                                variant="secondary"
+                                size="xs"
+                                disabled={busy}
+                                onClick={() => void handleCloneGithub(repo.nameWithOwner)}
+                              >
+                                {isCloningThis ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  "Clone"
+                                )}
+                              </Button>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-[11px] text-faint">
+                    Sign in with GitHub CLI to browse your private &amp; public repos, or paste any
+                    public repository URL below.
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-muted">
-                GitHub repository (`owner/repo` or URL)
+                GitHub repository (owner/repo or public URL)
               </label>
               <Input
                 value={repoUrl}
@@ -264,11 +484,23 @@ export function AddProjectModal() {
               <label className="text-xs font-medium text-muted">
                 Clone into folder (optional)
               </label>
-              <Input
-                value={cloneParent}
-                onChange={(e) => setCloneParent(e.target.value)}
-                placeholder="Default: ~/Projects"
-              />
+              <div className="relative">
+                <Input
+                  value={cloneParent}
+                  onChange={(e) => setCloneParent(e.target.value)}
+                  placeholder="Default: ~/Projects"
+                  className="w-full pr-9"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handlePickPathInto("cloneParent")}
+                  title="Choose destination folder"
+                  aria-label="Choose clone destination folder"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center h-7 w-7 rounded-md text-muted hover:text-accent hover:bg-raised transition-colors cursor-pointer"
+                >
+                  <FolderOpen className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
             <Button

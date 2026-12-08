@@ -43,6 +43,16 @@
 └────────────────────────────────────────────────────────────────────┘
 ```
 
+### Project-less Quick Chats
+A thread may have `projectId = ""`. The daemon resolves its working directory as
+`thread.worktreePath → project.path → ~/.zetacode/scratchpad`, so agents never run in the
+daemon's own install folder. The sidebar groups these threads under **Quick Chats**.
+
+### Windows process hygiene
+Every background child process must be spawned without a console window: Rust uses the
+`silent_command()` helper (`CREATE_NO_WINDOW`), and the daemon passes `windowsHide: true`
+to `Bun.spawn` / `Bun.spawnSync`. Only user-initiated flows (e.g. `gh auth login`) may open a terminal.
+
 ## 2. Core Data Contracts (`src/core/contracts/`)
 
 ### Harness Capabilities (Capability-Driven UI)

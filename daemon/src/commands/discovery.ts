@@ -430,6 +430,8 @@ function introspectCliSkillsSync(providerKey: string, cwd?: string): string[] {
         stdout: "pipe",
         stderr: "ignore",
         timeout: 1500,
+        // Never flash a console window on Windows from the detached daemon
+        windowsHide: true,
       });
       if (proc.exitCode === 0 && proc.stdout) {
         const text = new TextDecoder().decode(proc.stdout);

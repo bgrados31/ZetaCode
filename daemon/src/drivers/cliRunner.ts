@@ -165,6 +165,8 @@ export class CliRunnerManager {
         env,
         stdout: "pipe",
         stderr: "pipe",
+        // Agent CLIs run headless; avoid console flashes on Windows (.cmd shims spawn conhost)
+        windowsHide: true,
       });
     } catch (err) {
       opts.onComplete(

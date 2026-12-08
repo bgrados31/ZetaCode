@@ -523,3 +523,38 @@ export async function updateProviderCliNative(providerId: string): Promise<strin
   if (!isTauriRuntime()) return null;
   return invoke<string>("update_provider_cli", { providerId });
 }
+
+export interface GitHubAuthStatus {
+  installed: boolean;
+  authenticated: boolean;
+  username: string | null;
+}
+
+export interface GitHubRepoItem {
+  nameWithOwner: string;
+  name: string;
+  description: string | null;
+  isPrivate: boolean;
+  updatedAt: string | null;
+  url: string;
+  primaryLanguage: string | null;
+  defaultBranch: string | null;
+}
+
+export async function getGitHubAuthStatusNative(): Promise<GitHubAuthStatus> {
+  if (!isTauriRuntime()) {
+    return { installed: false, authenticated: false, username: null };
+  }
+  return invoke<GitHubAuthStatus>("get_github_auth_status");
+}
+
+export async function listGitHubReposNative(limit = 60): Promise<GitHubRepoItem[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<GitHubRepoItem[]>("list_github_repos", { limit });
+}
+
+export async function launchGitHubAuthNative(): Promise<"terminal" | "install_gh" | null> {
+  if (!isTauriRuntime()) return null;
+  const res = await invoke<string>("launch_github_auth");
+  return res === "install_gh" ? "install_gh" : "terminal";
+}

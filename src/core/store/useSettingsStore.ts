@@ -89,6 +89,8 @@ interface SettingsState {
   osNotifications: boolean;
   subqAnalyzeEnabled: boolean;
   subqTipDismissed: boolean;
+  /** First-run Setup Wizard finished or skipped; set back to false to re-run it from Settings. */
+  setupCompleted: boolean;
   closeToTray: boolean;
   keepAwakeScreenOff: boolean;
   matrixEffects: boolean;
@@ -118,6 +120,7 @@ interface SettingsState {
   setOsNotifications: (enabled: boolean) => void;
   setSubqAnalyzeEnabled: (enabled: boolean) => void;
   setSubqTipDismissed: (dismissed: boolean) => void;
+  setSetupCompleted: (completed: boolean) => void;
   setCloseToTray: (enabled: boolean) => void;
   setKeepAwakeScreenOff: (enabled: boolean) => void;
   setMatrixEffects: (enabled: boolean) => void;
@@ -160,6 +163,7 @@ const DEFAULTS = {
   osNotifications: true,
   subqAnalyzeEnabled: true,
   subqTipDismissed: false,
+  setupCompleted: false,
   closeToTray: true,
   keepAwakeScreenOff: true,
   matrixEffects: true,
@@ -195,6 +199,7 @@ export const useSettingsStore = create<SettingsState>()(
       setOsNotifications: (osNotifications) => set({ osNotifications }),
       setSubqAnalyzeEnabled: (subqAnalyzeEnabled) => set({ subqAnalyzeEnabled }),
       setSubqTipDismissed: (subqTipDismissed) => set({ subqTipDismissed }),
+      setSetupCompleted: (setupCompleted) => set({ setupCompleted }),
       setCloseToTray: (closeToTray) => set({ closeToTray }),
       setKeepAwakeScreenOff: (keepAwakeScreenOff) => set({ keepAwakeScreenOff }),
       setMatrixEffects: (matrixEffects) => set({ matrixEffects }),
@@ -240,7 +245,8 @@ export const useSettingsStore = create<SettingsState>()(
           mcpServers: s.mcpServers.filter((m) => m.id !== id),
         })),
 
-      resetSettings: () => set({ ...DEFAULTS }),
+      // Keep setupCompleted on reset so resetting preferences doesn't re-trigger onboarding
+      resetSettings: () => set((s) => ({ ...DEFAULTS, setupCompleted: s.setupCompleted })),
     }),
     {
       name: "zetacode-settings-v1",

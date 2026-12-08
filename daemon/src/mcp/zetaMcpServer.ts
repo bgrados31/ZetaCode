@@ -40,7 +40,12 @@ async function queryStdioMcp(
 ): Promise<unknown> {
   const isWin = process.platform === "win32";
   const cmd = isWin ? ["cmd", "/c", target] : ["sh", "-lc", target];
-  const proc = Bun.spawn(cmd, { stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+  const proc = Bun.spawn(cmd, {
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "pipe",
+    windowsHide: true,
+  });
 
   const init = JSON.stringify({
     jsonrpc: "2.0",

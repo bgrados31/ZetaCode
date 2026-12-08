@@ -4,6 +4,7 @@ import { SelectionActionBar } from "./components/ui/SelectionActionBar";
 import { ThemeSync } from "./app/ThemeSync";
 import { Titlebar } from "./app/Titlebar";
 import { useGlobalShortcuts } from "./app/useGlobalShortcuts";
+import { useSettingsStore } from "./core/store/useSettingsStore";
 import { useZetaStore } from "./core/store/useZetaStore";
 import { ChatWorkspace } from "./features/chat/ChatWorkspace";
 import { CommandPalette } from "./features/command-palette/CommandPalette";
@@ -20,6 +21,11 @@ const ComponentGallery = lazy(() =>
     default: m.ComponentGallery,
   })),
 );
+const SetupWizardModal = lazy(() =>
+  import("./features/onboarding/SetupWizardModal").then((m) => ({
+    default: m.SetupWizardModal,
+  })),
+);
 const AddProjectModal = lazy(() =>
   import("./features/projects/AddProjectModal").then((m) => ({
     default: m.AddProjectModal,
@@ -32,6 +38,7 @@ export function App() {
   const inspectorOpen = useZetaStore((s) => s.inspectorOpen);
   const inspectorExpanded = useZetaStore((s) => s.inspectorExpanded);
   const toastMessage = useZetaStore((s) => s.toastMessage);
+  const setupCompleted = useSettingsStore((s) => s.setupCompleted);
 
   useGlobalShortcuts();
 
@@ -104,6 +111,8 @@ export function App() {
       <SelectionActionBar />
       <Suspense fallback={null}>
         <AddProjectModal />
+        {/* Only load the onboarding chunk when it actually needs to show */}
+        {!setupCompleted && <SetupWizardModal />}
       </Suspense>
 
       {/* Lightweight Matrix Toast */}

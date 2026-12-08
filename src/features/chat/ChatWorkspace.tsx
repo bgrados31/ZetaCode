@@ -27,6 +27,7 @@ import { useZetaStore } from "../../core/store/useZetaStore";
 import { useT } from "../../lib/i18n";
 import { Composer } from "./Composer";
 import { MessageItem } from "./MessageItem";
+import { QuickGitHubReposCard } from "./QuickGitHubReposCard";
 
 const EMPTY_MESSAGES: never[] = [];
 const INITIAL_VISIBLE_MESSAGES = 40;
@@ -397,6 +398,9 @@ export function ChatWorkspace() {
                   })}
                 </div>
               </HoverGlideList>
+
+              {/* Quick GitHub Repositories & Public Repo Clone */}
+              <QuickGitHubReposCard />
 
               {/* Optional First-Time Tip for /analyze (SubQ Savant repo indexing) */}
               {subqAnalyzeEnabled && !subqTipDismissed && (

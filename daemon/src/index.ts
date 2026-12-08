@@ -1,3 +1,6 @@
+import { mkdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import type { ServerWebSocket } from "bun";
 import {
   discoverCommandsForProvider,
@@ -10,6 +13,12 @@ import { CliRunnerManager, type DaemonMcpServer } from "./drivers/cliRunner";
 
 const PORT = Number(process.env.ZETA_PORT || 3774);
 const HOST = process.env.ZETA_HOST || "127.0.0.1";
+const SCRATCHPAD_DIR = join(homedir(), ".zetacode", "scratchpad");
+try {
+  mkdirSync(SCRATCHPAD_DIR, { recursive: true });
+} catch {
+  // best-effort scratchpad folder creation
+}
 
 const db = new ZetaDatabase();
 const runner = new CliRunnerManager();
@@ -381,7 +390,7 @@ const server = Bun.serve<{ afterSeq: number }>({
         const projects = db.listProjects();
         const thread = db.listThreads().find((t) => t.id === threadId);
         const project = projects.find((p) => p.id === thread?.projectId);
-        const cwd = thread?.worktreePath || project?.path || process.cwd();
+        const cwd = thread?.worktreePath || project?.path || SCRATCHPAD_DIR;
 
         const resumeSessionId = db.getProviderSession(threadId, provider);
         const pendingHandoffPacket = db.consumePendingHandoffPacket(threadId);

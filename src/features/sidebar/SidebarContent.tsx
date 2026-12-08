@@ -496,6 +496,52 @@ export function SidebarContent({ onCloseMobile }: SidebarContentProps) {
         <HoverGlideList>
           {groupByProject ? (
             <div className="space-y-2.5">
+              {/* Project-less Quick Chats */}
+              {(() => {
+                const projectIds = new Set(projects.map((p) => p.id));
+                const quickThreads = sortPinnedFirst(
+                  allThreads.filter(
+                    (t) => (!t.projectId || !projectIds.has(t.projectId)) && matchesFilter(t),
+                  ),
+                );
+                if (quickThreads.length === 0) return null;
+                return (
+                  <div className="space-y-0.5">
+                    <div className="group flex items-center justify-between gap-1 px-1.5 h-[26px] rounded-lg">
+                      <span className="text-[11px] font-medium text-faint truncate">
+                        Quick Chats
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void createThread("")}
+                        title="New quick chat (no project)"
+                        className="flex items-center justify-center h-5 w-5 rounded text-muted hover:text-ink hover:bg-raised-hover transition-colors cursor-pointer"
+                      >
+                        <Plus className="h-3 w-3" />
+                      </button>
+                    </div>
+                    <div className="space-y-0.5">
+                      {quickThreads.map((thread) => (
+                        <ThreadRow
+                          key={thread.id}
+                          thread={thread}
+                          active={activeView === "chat" && activeThreadId === thread.id}
+                          renaming={renamingId === thread.id}
+                          renameDraft={renameDraft}
+                          onRenameDraftChange={setRenameDraft}
+                          onRenameCommit={commitRename}
+                          onRenameCancel={() => setRenamingId(null)}
+                          onSelect={() => void selectThread(thread.id)}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            setCtxMenu({ kind: "thread", thread, x: e.clientX, y: e.clientY });
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
               {projects.map((project) => {
                 const projectThreads = sortPinnedFirst(
                   allThreads.filter((t) => t.projectId === project.id && matchesFilter(t)),

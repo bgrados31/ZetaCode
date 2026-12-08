@@ -16,6 +16,14 @@ use std::os::windows::process::CommandExt;
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// Creates a child `Command` that never flashes a console window on Windows.
+fn silent_command<S: AsRef<std::ffi::OsStr>>(program: S) -> Command {
+    let mut cmd = Command::new(program);
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd
+}
+
 #[cfg(target_os = "windows")]
 const ES_CONTINUOUS: u32 = 0x8000_0000;
 #[cfg(target_os = "windows")]
@@ -115,7 +123,7 @@ pub struct DetectedProviderCli {
 }
 
 fn detect_git_branch(dir: &Path) -> (String, bool) {
-    let output = Command::new("git")
+    let output = silent_command("git")
         .args(["rev-parse", "--abbrev-ref", "HEAD"])
         .current_dir(dir)
         .output();
@@ -241,7 +249,7 @@ async fn clone_github_repo(
             return build_project_info(&target_dir);
         }
 
-        let output = Command::new("git")
+        let output = silent_command("git")
             .args(["clone", "--depth", "1", &normalized_url])
             .arg(&target_dir)
             .output()
@@ -282,12 +290,12 @@ async fn open_in_editor(path: String, editor: String) -> Result<(), String> {
         };
 
         #[cfg(target_os = "windows")]
-        let spawn_result = Command::new("cmd")
+        let spawn_result = silent_command("cmd")
             .args(["/C", "start", "", bin, &target])
             .spawn();
 
         #[cfg(not(target_os = "windows"))]
-        let spawn_result = Command::new(bin).arg(&target).spawn();
+        let spawn_result = silent_command(bin).arg(&target).spawn();
 
         spawn_result
             .map(|_| ())
@@ -309,7 +317,7 @@ async fn get_git_diffs(repo_path: String) -> Result<Vec<GitFileDiff>, String> {
             return Err("Repository path is not a directory".to_string());
         }
 
-        let status_out = Command::new("git")
+        let status_out = silent_command("git")
             .args(["status", "--porcelain"])
             .current_dir(&canonical)
             .output()
@@ -356,7 +364,7 @@ async fn get_git_diffs(repo_path: String) -> Result<Vec<GitFileDiff>, String> {
                     Err(_) => format!("@@ -0,0 +1,1 @@ {rel_path}\n+ [Binary or unreadable file]"),
                 }
             } else {
-                let diff_out = Command::new("git")
+                let diff_out = silent_command("git")
                     .args(["diff", "HEAD", "--", &rel_path])
                     .current_dir(&canonical)
                     .output();
@@ -407,7 +415,7 @@ async fn list_git_worktrees(repo_path: String) -> Result<Vec<GitWorktreeInfo>, S
             .canonicalize()
             .map_err(|e| format!("Invalid repository path: {e}"))?;
 
-        let out = Command::new("git")
+        let out = silent_command("git")
             .args(["worktree", "list", "--porcelain"])
             .current_dir(&canonical)
             .output()
@@ -455,9 +463,9 @@ async fn list_git_worktrees(repo_path: String) -> Result<Vec<GitWorktreeInfo>, S
 fn find_executable_in_path(bins: &[&str]) -> Option<String> {
     for bin in bins {
         #[cfg(target_os = "windows")]
-        let out = Command::new("where.exe").arg(bin).output();
+        let out = silent_command("where.exe").arg(bin).output();
         #[cfg(not(target_os = "windows"))]
-        let out = Command::new("which").arg(bin).output();
+        let out = silent_command("which").arg(bin).output();
 
         if let Ok(o) = out {
             if o.status.success() {
@@ -476,9 +484,9 @@ fn find_executable_in_path(bins: &[&str]) -> Option<String> {
 
 fn read_cli_version(exe: &str) -> Option<String> {
     #[cfg(target_os = "windows")]
-    let out = Command::new("cmd").args(["/C", exe, "--version"]).output();
+    let out = silent_command("cmd").args(["/C", exe, "--version"]).output();
     #[cfg(not(target_os = "windows"))]
-    let out = Command::new(exe).arg("--version").output();
+    let out = silent_command(exe).arg("--version").output();
 
     let o = out.ok()?;
     let text = if o.status.success() {
@@ -621,12 +629,12 @@ async fn install_managed_provider(provider_id: String) -> Result<DetectedProvide
             .map_err(|e| format!("Failed to create runtime directory: {e}"))?;
 
         #[cfg(target_os = "windows")]
-        let output = Command::new("cmd")
+        let output = silent_command("cmd")
             .args(["/C", "bun", "add", pkg])
             .current_dir(&runtime_dir)
             .output()
             .or_else(|_| {
-                Command::new("cmd")
+                silent_command("cmd")
                     .args(["/C", "npm", "install", "--no-audit", "--no-fund", pkg])
                     .current_dir(&runtime_dir)
                     .output()
@@ -634,12 +642,12 @@ async fn install_managed_provider(provider_id: String) -> Result<DetectedProvide
             .map_err(|e| format!("Failed to run bun/npm installer: {e}"))?;
 
         #[cfg(not(target_os = "windows"))]
-        let output = Command::new("bun")
+        let output = silent_command("bun")
             .args(["add", pkg])
             .current_dir(&runtime_dir)
             .output()
             .or_else(|_| {
-                Command::new("npm")
+                silent_command("npm")
                     .args(["install", "--no-audit", "--no-fund", pkg])
                     .current_dir(&runtime_dir)
                     .output()
@@ -725,7 +733,7 @@ async fn create_git_worktree(
             .map_err(|e| format!("Failed to prepare worktrees folder: {e}"))?;
         let target = worktrees_root.join(&slug);
 
-        let output = Command::new("git")
+        let output = silent_command("git")
             .args(["worktree", "add", "-b", &safe_branch])
             .arg(&target)
             .current_dir(&canonical)
@@ -759,7 +767,7 @@ async fn remove_git_worktree(repo_path: String, worktree_path: String) -> Result
             .canonicalize()
             .map_err(|e| format!("Invalid repository path: {e}"))?;
 
-        let output = Command::new("git")
+        let output = silent_command("git")
             .args(["worktree", "remove", "--force", worktree_path.trim()])
             .current_dir(&canonical)
             .output()
@@ -809,7 +817,7 @@ fn spawn_detached_daemon(port: u16) -> Result<bool, String> {
             .into_iter()
             .find(|p| p.exists());
             if let Some(bin) = bundled {
-                let mut cmd = Command::new(bin);
+                let mut cmd = silent_command(bin);
                 cmd.env("ZETA_PORT", port.to_string());
                 #[cfg(target_os = "windows")]
                 cmd.creation_flags(CREATE_NO_WINDOW);
@@ -839,7 +847,7 @@ fn spawn_detached_daemon(port: u16) -> Result<bool, String> {
         .find(|p| p.exists())
         .ok_or_else(|| "daemon/src/index.ts not found".to_string())?;
 
-    let mut cmd = Command::new("bun");
+    let mut cmd = silent_command("bun");
     cmd.arg("run")
         .arg(&entry)
         .env("ZETA_PORT", port.to_string());
@@ -914,11 +922,11 @@ pub struct ImportedMcpServer {
 
 fn check_executable_on_path(bin: &str) -> bool {
     let mut cmd = if cfg!(target_os = "windows") {
-        let mut c = Command::new("where.exe");
+        let mut c = silent_command("where.exe");
         c.arg(bin);
         c
     } else {
-        let mut c = Command::new("which");
+        let mut c = silent_command("which");
         c.arg(bin);
         c
     };
@@ -953,7 +961,7 @@ async fn test_mcp_server(
         }
 
         if transport == "http" {
-            let mut curl = Command::new("curl");
+            let mut curl = silent_command("curl");
             curl.args(["-sS", "-o", if cfg!(target_os = "windows") { "NUL" } else { "/dev/null" }, "-w", "%{http_code}", "--max-time", "5", &trimmed]);
             #[cfg(target_os = "windows")]
             curl.creation_flags(CREATE_NO_WINDOW);
@@ -1006,11 +1014,11 @@ async fn test_mcp_server(
         }
 
         let mut cmd = if cfg!(target_os = "windows") {
-            let mut c = Command::new("cmd");
+            let mut c = silent_command("cmd");
             c.args(["/C", &trimmed]);
             c
         } else {
-            let mut c = Command::new("sh");
+            let mut c = silent_command("sh");
             c.args(["-lc", &trimmed]);
             c
         };
@@ -1306,7 +1314,7 @@ async fn terminal_exec(
                      Write-Output ('{cwd_sentinel}' + (Get-Location).Path); \
                      exit $__zeta_rc"
                 );
-                let mut c = Command::new("powershell");
+                let mut c = silent_command("powershell");
                 c.args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", &wrapped]);
                 c.creation_flags(CREATE_NO_WINDOW);
                 c
@@ -1316,7 +1324,7 @@ async fn terminal_exec(
                 let wrapped = format!(
                     "{trimmed_cmd}\n__zeta_rc=$?\nprintf '\\n{cwd_sentinel}%s\\n' \"$(pwd)\"\nexit $__zeta_rc"
                 );
-                let mut c = Command::new("sh");
+                let mut c = silent_command("sh");
                 c.args(["-c", &wrapped]);
                 c
             }
@@ -1432,14 +1440,14 @@ async fn terminal_kill(session_id: String) -> Result<bool, String> {
 
         #[cfg(target_os = "windows")]
         {
-            let mut cmd = Command::new("taskkill");
+            let mut cmd = silent_command("taskkill");
             cmd.args(["/PID", &pid.to_string(), "/T", "/F"])
                 .creation_flags(CREATE_NO_WINDOW);
             let _ = cmd.output();
         }
         #[cfg(not(target_os = "windows"))]
         {
-            let _ = Command::new("kill")
+            let _ = silent_command("kill")
                 .args(["-TERM", &pid.to_string()])
                 .output();
         }
@@ -1931,7 +1939,7 @@ fn classify_gh_error(stderr: &str) -> (&'static str, String) {
 }
 
 fn run_gh_command(repo_path: &str, args: &[&str]) -> Result<std::process::Output, String> {
-    let mut cmd = Command::new("gh");
+    let mut cmd = silent_command("gh");
     cmd.args(args).current_dir(repo_path);
     #[cfg(target_os = "windows")]
     cmd.creation_flags(CREATE_NO_WINDOW);
@@ -2207,7 +2215,7 @@ struct GitStatusSummary {
 }
 
 fn run_git_cmd(repo_path: &str, args: &[&str]) -> Result<std::process::Output, String> {
-    let mut cmd = Command::new("git");
+    let mut cmd = silent_command("git");
     cmd.args(args).current_dir(repo_path);
     #[cfg(target_os = "windows")]
     cmd.creation_flags(CREATE_NO_WINDOW);
@@ -2555,7 +2563,7 @@ async fn search_project_files(
             .canonicalize()
             .map_err(|e| format!("Invalid project root: {e}"))?;
 
-        let mut cmd = Command::new("rg");
+        let mut cmd = silent_command("rg");
         cmd.args([
             "--json",
             "--fixed-strings",
@@ -2823,7 +2831,7 @@ $nodes.Item(1).AppendChild($xml.CreateTextNode($env:ZETA_NOTIF_BODY)) | Out-Null
 $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('ZetaCode').Show($toast)
 "#;
-            let mut cmd = Command::new("powershell");
+            let mut cmd = silent_command("powershell");
             cmd.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", PS_SCRIPT])
                 .env("ZETA_NOTIF_TITLE", &safe_title)
                 .env("ZETA_NOTIF_BODY", &safe_body)
@@ -2836,7 +2844,7 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
 
         #[cfg(target_os = "macos")]
         {
-            let _ = Command::new("osascript")
+            let _ = silent_command("osascript")
                 .args([
                     "-e",
                     "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run",
@@ -2849,7 +2857,7 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
 
         #[cfg(target_os = "linux")]
         {
-            let _ = Command::new("notify-send")
+            let _ = silent_command("notify-send")
                 .args(["--app-name=ZetaCode", &safe_title, &safe_body])
                 .spawn();
         }
@@ -2934,7 +2942,7 @@ async fn check_app_update() -> Result<AppUpdateInfo, String> {
         let current = env!("CARGO_PKG_VERSION").to_string();
         let releases_page = "https://github.com/bgrados31/ZetaCode/releases".to_string();
 
-        let mut cmd = Command::new("curl");
+        let mut cmd = silent_command("curl");
         cmd.args([
             "-fsSL",
             "--max-time",
@@ -3023,7 +3031,7 @@ pub struct ProviderUpdateInfo {
 
 fn fetch_npm_latest_version(pkg: &str) -> Option<String> {
     let url = format!("https://registry.npmjs.org/{pkg}/latest");
-    let mut cmd = Command::new("curl");
+    let mut cmd = silent_command("curl");
     cmd.args(["-fsSL", "--max-time", "4", &url]);
     #[cfg(target_os = "windows")]
     cmd.creation_flags(CREATE_NO_WINDOW);
@@ -3116,14 +3124,14 @@ async fn update_provider_cli(provider_id: String) -> Result<String, String> {
 
         #[cfg(target_os = "windows")]
         let mut cmd = {
-            let mut c = Command::new("cmd");
+            let mut c = silent_command("cmd");
             c.args(["/C", "npm", "install", "-g", pkg])
                 .creation_flags(CREATE_NO_WINDOW);
             c
         };
         #[cfg(not(target_os = "windows"))]
         let mut cmd = {
-            let mut c = Command::new("npm");
+            let mut c = silent_command("npm");
             c.args(["install", "-g", pkg]);
             c
         };
@@ -3140,6 +3148,240 @@ async fn update_provider_cli(provider_id: String) -> Result<String, String> {
             });
         }
         Ok(format!("Updated {pkg}"))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitHubAuthStatus {
+    pub installed: bool,
+    pub authenticated: bool,
+    pub username: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitHubRepoItem {
+    pub name_with_owner: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub is_private: bool,
+    pub updated_at: Option<String>,
+    pub url: String,
+    pub primary_language: Option<String>,
+    pub default_branch: Option<String>,
+}
+
+/// Checks whether GitHub CLI (`gh`) is installed and signed in, returning the active username.
+#[tauri::command]
+async fn get_github_auth_status() -> Result<GitHubAuthStatus, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let out = match silent_command("gh").args(["auth", "status"]).output() {
+            Ok(o) => o,
+            Err(_) => {
+                return Ok(GitHubAuthStatus {
+                    installed: false,
+                    authenticated: false,
+                    username: None,
+                });
+            }
+        };
+
+        let combined = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let authenticated = out.status.success();
+        let mut username: Option<String> = None;
+
+        for line in combined.lines() {
+            let trimmed = line.trim();
+            if let Some(idx) = trimmed.find(" account ") {
+                let rest = &trimmed[idx + " account ".len()..];
+                if let Some(user) = rest.split_whitespace().next() {
+                    let clean = user.trim_matches(|c: char| !c.is_alphanumeric() && c != '-' && c != '_');
+                    if !clean.is_empty() {
+                        username = Some(clean.to_string());
+                        break;
+                    }
+                }
+            } else if let Some(idx) = trimmed.find(" as ") {
+                let rest = &trimmed[idx + " as ".len()..];
+                if let Some(user) = rest.split_whitespace().next() {
+                    let clean = user.trim_matches(|c: char| !c.is_alphanumeric() && c != '-' && c != '_');
+                    if !clean.is_empty() {
+                        username = Some(clean.to_string());
+                        break;
+                    }
+                }
+            }
+        }
+
+        Ok(GitHubAuthStatus {
+            installed: true,
+            authenticated,
+            username,
+        })
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// Lists the signed-in user's GitHub repositories via `gh repo list`.
+#[tauri::command]
+async fn list_github_repos(limit: Option<u32>) -> Result<Vec<GitHubRepoItem>, String> {
+    let lim = limit.unwrap_or(50).clamp(1, 200);
+    tauri::async_runtime::spawn_blocking(move || {
+        let out = silent_command("gh")
+            .args([
+                "repo",
+                "list",
+                "--limit",
+                &lim.to_string(),
+                "--json",
+                "nameWithOwner,name,description,isPrivate,updatedAt,url,primaryLanguage,defaultBranchRef",
+            ])
+            .output()
+            .map_err(|e| format!("GitHub CLI (`gh`) not available: {e}"))?;
+
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            return Err(if err.is_empty() {
+                "Not signed in to GitHub CLI".to_string()
+            } else {
+                err
+            });
+        }
+
+        let raw = String::from_utf8_lossy(&out.stdout);
+        let parsed: serde_json::Value = serde_json::from_str(&raw)
+            .map_err(|e| format!("Failed to parse GitHub repos JSON: {e}"))?;
+
+        let mut repos = Vec::new();
+        if let Some(arr) = parsed.as_array() {
+            for item in arr {
+                let name_with_owner = item
+                    .get("nameWithOwner")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                if name_with_owner.is_empty() {
+                    continue;
+                }
+                let name = item
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(&name_with_owner)
+                    .to_string();
+                let description = item
+                    .get("description")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty());
+                let is_private = item
+                    .get("isPrivate")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let updated_at = item
+                    .get("updatedAt")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
+                let url = item
+                    .get("url")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string())
+                    .unwrap_or_else(|| format!("https://github.com/{name_with_owner}"));
+                let primary_language = item
+                    .get("primaryLanguage")
+                    .and_then(|v| v.get("name"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
+                let default_branch = item
+                    .get("defaultBranchRef")
+                    .and_then(|v| v.get("name"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
+
+                repos.push(GitHubRepoItem {
+                    name_with_owner,
+                    name,
+                    description,
+                    is_private,
+                    updated_at,
+                    url,
+                    primary_language,
+                    default_branch,
+                });
+            }
+        }
+        Ok(repos)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// Launches interactive GitHub CLI web OAuth login (`gh auth login --web`) or opens cli.github.com if `gh` is missing.
+#[tauri::command]
+async fn launch_github_auth() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        if !check_executable_on_path("gh") {
+            #[cfg(target_os = "windows")]
+            let _ = silent_command("cmd")
+                .args(["/C", "start", "", "https://cli.github.com/"])
+                .spawn();
+            #[cfg(target_os = "macos")]
+            let _ = silent_command("open")
+                .arg("https://cli.github.com/")
+                .spawn();
+            #[cfg(all(unix, not(target_os = "macos")))]
+            let _ = silent_command("xdg-open")
+                .arg("https://cli.github.com/")
+                .spawn();
+            return Ok("install_gh".to_string());
+        }
+
+        #[cfg(target_os = "windows")]
+        {
+            Command::new("cmd")
+                .args([
+                    "/C",
+                    "start",
+                    "GitHub Sign In — ZetaCode",
+                    "cmd",
+                    "/K",
+                    "gh auth login --web --git-protocol https && echo. && echo Connected! You can close this window and return to ZetaCode.",
+                ])
+                .spawn()
+                .map_err(|e| format!("Failed to launch GitHub login: {e}"))?;
+        }
+
+        #[cfg(target_os = "macos")]
+        {
+            silent_command("osascript")
+                .args([
+                    "-e",
+                    "tell application \"Terminal\" to do script \"gh auth login --web --git-protocol https\"",
+                ])
+                .spawn()
+                .map_err(|e| format!("Failed to launch Terminal for GitHub login: {e}"))?;
+        }
+
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            let _ = silent_command("x-terminal-emulator")
+                .args(["-e", "gh auth login --web --git-protocol https"])
+                .spawn()
+                .or_else(|_| {
+                    silent_command("gnome-terminal")
+                        .args(["--", "gh", "auth", "login", "--web", "--git-protocol", "https"])
+                        .spawn()
+                });
+        }
+
+        Ok("terminal".to_string())
     })
     .await
     .map_err(|e| format!("Task join error: {e}"))?
@@ -3258,7 +3500,10 @@ pub fn run() {
             show_in_explorer,
             check_app_update,
             check_provider_updates,
-            update_provider_cli
+            update_provider_cli,
+            get_github_auth_status,
+            list_github_repos,
+            launch_github_auth
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

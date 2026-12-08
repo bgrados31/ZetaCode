@@ -251,6 +251,7 @@ export function SettingsView() {
   const setSoundEffects = useSettingsStore((s) => s.setSoundEffects);
   const setOsNotifications = useSettingsStore((s) => s.setOsNotifications);
   const setSubqAnalyzeEnabled = useSettingsStore((s) => s.setSubqAnalyzeEnabled);
+  const setSetupCompleted = useSettingsStore((s) => s.setSetupCompleted);
   const setCloseToTray = useSettingsStore((s) => s.setCloseToTray);
   const setKeepAwakeScreenOff = useSettingsStore((s) => s.setKeepAwakeScreenOff);
   const setBackdropPreference = useSettingsStore((s) => s.setBackdropPreference);
@@ -959,6 +960,23 @@ export function SettingsView() {
                       onChange={setSubqAnalyzeEnabled}
                       ariaLabel="Enable /analyze SubQ repo indexing"
                     />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 pt-3.5">
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-ink">{t("setup.rerun")}</div>
+                      <div className="text-[11px] text-faint mt-0.5">{t("setup.rerunDesc")}</div>
+                    </div>
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      onClick={() => {
+                        setActiveView("chat");
+                        setSetupCompleted(false);
+                      }}
+                    >
+                      {t("setup.open")}
+                    </Button>
                   </div>
                 </Card>
               </div>

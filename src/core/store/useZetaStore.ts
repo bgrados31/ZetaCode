@@ -411,6 +411,11 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
           : [],
       });
 
+      // Ensure a project-less Quick Chat is ready immediately on a clean workspace so the Composer is always usable
+      if (!firstId) {
+        await get().createThread(projects[0]?.id ?? "");
+      }
+
       if (!silent) {
         get().showToast(
           mode === "t3"
@@ -518,7 +523,9 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
 
   createThread: async (projectId) => {
     const state = get();
-    const targetProject = projectId ?? state.projects[0]?.id ?? "proj-zetacode";
+    // Allow project-less quick chats (projectId = "") when no project is open or explicitly requested
+    const targetProject =
+      projectId !== undefined ? projectId : (state.projects[0]?.id ?? "");
 
     // Reuse an existing empty "New thread" in the target project instead of spawning duplicates
     const existingEmptyId = state.threadOrder.find((id) => {
@@ -874,14 +881,20 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
   clearComposerSnippets: () => set({ composerSnippets: [] }),
 
   sendMessage: async (content) => {
-    const state = get();
-    const threadId = state.activeThreadId;
+    const trimmed = content.trim();
+    if (!trimmed) return;
+
+    let state = get();
+    let threadId = state.activeThreadId;
+    // Auto-create a project-less quick chat if user sends a message with no active thread
+    if (!threadId || !state.threads[threadId]) {
+      await get().createThread(state.projects[0]?.id ?? "");
+      state = get();
+      threadId = state.activeThreadId;
+    }
     if (!threadId) return;
     const thread = state.threads[threadId];
     if (!thread) return;
-
-    const trimmed = content.trim();
-    if (!trimmed) return;
 
     // Deferred cross-provider handoff: only generate & emit a compact/delta handoff
     // when the user actually sends a prompt to a different provider than the last
