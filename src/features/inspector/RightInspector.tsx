@@ -44,6 +44,7 @@ import {
   ZetaLogo,
 } from "../../components/ui";
 import type { FileChange } from "../../core/contracts/types";
+import { useDeviceStore } from "../../core/store/useDeviceStore";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
 import {
   useZetaStore,
@@ -300,6 +301,7 @@ function PanelLauncher({
   const setInspectorTab = useZetaStore((s) => s.setInspectorTab);
   const forkThread = useZetaStore((s) => s.forkThread);
   const terminalFavorites = useSettingsStore((s) => s.terminalFavorites);
+  const hostName = useDeviceStore((s) => s.hostName);
   const [showAllSideChats, setShowAllSideChats] = useState(false);
   const [livePorts, setLivePorts] = useState<LocalPort[]>([]);
   const [scanningPorts, setScanningPorts] = useState(false);
@@ -401,7 +403,7 @@ function PanelLauncher({
       <div className="space-y-2 px-2 text-xs text-muted">
         <div className="flex items-center gap-2.5">
           <MonitorIcon className="h-3.5 w-3.5 text-faint shrink-0" />
-          <span className="font-mono text-ink/90">LOCAL-PC</span>
+          <span className="font-mono text-ink/90">{hostName}</span>
         </div>
         <div className="flex items-center gap-2.5">
           <ZetaLogo size={14} className="text-accent" />
@@ -535,7 +537,7 @@ function PanelLauncher({
                 <MonitorIcon className="w-3 h-3" />
               </span>
               <span className="font-mono text-[11.5px] font-medium text-ink/90 truncate">
-                LOCAL-PC
+                {hostName}
               </span>
             </div>
           </div>
@@ -640,7 +642,7 @@ function InspectorBody() {
   const showToast = useZetaStore((s) => s.showToast);
 
   const project = projects.find((p) => p.id === thread?.projectId) ?? projects[0];
-  const projectPath = project?.path ?? "C:/Users/Bryan/Desktop/ZetaCode";
+  const projectPath = project?.path ?? "";
   const files: FileChange[] = thread?.changedFiles ?? [];
   const activeFile =
     files.find((f) => f.path === selectedFilePath) ??

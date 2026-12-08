@@ -23,6 +23,7 @@ import {
 import { AsciiMatrixSurface, HoverGlideList, ProviderBrandIcon } from "../../components/ui";
 import type { AccessMode, SlashCommandDef, SlashCommandSource } from "../../core/contracts/types";
 import { useProvidersStore } from "../../core/store/useProvidersStore";
+import { useDeviceStore } from "../../core/store/useDeviceStore";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
@@ -71,6 +72,7 @@ const SOURCE_BADGE_LABELS: Record<SlashCommandSource, string> = {
 
 export function Composer() {
   const t = useT();
+  const hostName = useDeviceStore((s) => s.hostName);
   const [draft, setDraft] = useState("");
   const [attachments, setAttachments] = useState<string[]>([]);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
@@ -878,7 +880,7 @@ export function Composer() {
                 )}
               >
                 <Folder className="h-3 w-3 shrink-0" />
-                <span className="truncate max-w-[90px]">LOCAL-PC</span>
+                <span className="truncate max-w-[90px]">{hostName}</span>
                 <ChevronRight className="h-3 w-3 opacity-60 shrink-0" />
                 <span className="truncate max-w-[110px]">{activeProject.name}</span>
                 <ChevronRight className="h-3 w-3 opacity-60 shrink-0" />

@@ -39,6 +39,7 @@ import {
   ZetaLogo,
 } from "../../components/ui";
 import { probeT3Server, type T3ProbeResult } from "../../core/adapters/t3";
+import { useDeviceStore } from "../../core/store/useDeviceStore";
 import {
   useSettingsStore,
   type AccentPreset,
@@ -52,7 +53,7 @@ import {
 import { useZetaStore, type SettingsSectionId } from "../../core/store/useZetaStore";
 import { BUILT_IN_THEMES, type BuiltInThemePreset } from "../../core/themes/presets";
 import { cn } from "../../lib/cn";
-import { useT, type TranslationKey } from "../../lib/i18n";
+import { tx, useT, type TranslationKey } from "../../lib/i18n";
 import {
   checkAppUpdateNative,
   ensureLocalDaemon,
@@ -203,6 +204,7 @@ function ThemePreviewSwatch({ preset }: { preset: BuiltInThemePreset }) {
 
 export function SettingsView() {
   const t = useT();
+  const userName = useDeviceStore((s) => s.userName);
   const section = useZetaStore((s) => s.settingsSection);
   const openSettings = useZetaStore((s) => s.openSettings);
   const setSection = (next: SettingsSection) => openSettings(next);
@@ -314,7 +316,7 @@ export function SettingsView() {
             onChange={(e) => setNavSearch(e.target.value)}
             placeholder={t("nav.searchSettings")}
             leadingIcon={<Search className="h-3.5 w-3.5" />}
-            trailing={<Kbd>Ctrl F</Kbd>}
+            trailing={<Kbd>{tx("Ctrl F")}</Kbd>}
             className="h-8 bg-bg/60"
           />
         </div>
@@ -363,12 +365,12 @@ export function SettingsView() {
         <div className="flex items-center justify-between px-3 py-2.5 border-t border-edge">
           <div className="flex items-center gap-2 min-w-0">
             <span className="flex items-center justify-center h-6 w-6 rounded-full bg-accent-soft text-accent text-[11px] font-semibold">
-              B
+              {userName.slice(0, 1).toUpperCase()}
             </span>
-            <span className="text-xs font-medium text-ink truncate">Bryan</span>
+            <span className="text-xs font-medium text-ink truncate">{userName}</span>
           </div>
           <Badge variant="muted" className="text-[10px]">
-            Local
+            {tx("Local")}
           </Badge>
         </div>
       </aside>
@@ -411,42 +413,42 @@ export function SettingsView() {
                   <div className="flex items-center justify-between gap-3 pb-3.5">
                     <div>
                       <div className="text-xs font-medium text-ink">
-                        Native OS notifications (when window is unfocused)
+                        {tx("Native OS notifications (when window is unfocused)")}
                       </div>
                       <div className="text-[11px] text-faint mt-0.5">
-                        Sends a Windows/macOS/Linux toast when an agent finishes a turn or pauses for approval.
+                        {tx("Sends a Windows/macOS/Linux toast when an agent finishes a turn or pauses for approval.")}
                       </div>
                     </div>
                     <ToggleSwitch
                       checked={osNotifications}
                       onChange={setOsNotifications}
-                      ariaLabel="Native OS notifications"
+                      ariaLabel={tx("Native OS notifications")}
                     />
                   </div>
 
                   <div className="flex items-center justify-between gap-3 py-3.5">
                     <div>
                       <div className="text-xs font-medium text-ink">
-                        Audio signal cues
+                        {tx("Audio signal cues")}
                       </div>
                       <div className="text-[11px] text-faint mt-0.5">
-                        Subtle synthesized chimes on completion, approval gates, and provider handoff.
+                        {tx("Subtle synthesized chimes on completion, approval gates, and provider handoff.")}
                       </div>
                     </div>
                     <ToggleSwitch
                       checked={soundEffects}
                       onChange={setSoundEffects}
-                      ariaLabel="Audio signal cues"
+                      ariaLabel={tx("Audio signal cues")}
                     />
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-3.5">
                     <div>
                       <div className="text-xs font-medium text-ink">
-                        Test desktop notification
+                        {tx("Test desktop notification")}
                       </div>
                       <div className="text-[11px] text-faint mt-0.5">
-                        Verify OS toast delivery right now.
+                        {tx("Verify OS toast delivery right now.")}
                       </div>
                     </div>
                     <Button
@@ -462,7 +464,7 @@ export function SettingsView() {
                       }}
                     >
                       <Bell className="h-3.5 w-3.5 text-accent" />
-                      <span>Send test</span>
+                      <span>{tx("Send test")}</span>
                     </Button>
                   </div>
                 </Card>
@@ -473,9 +475,9 @@ export function SettingsView() {
             {section === "archived" && (
               <div className="space-y-5">
                 <div>
-                  <h1 className="text-xl font-semibold text-ink">Archived Chats</h1>
+                  <h1 className="text-xl font-semibold text-ink">{tx("Archived Chats")}</h1>
                   <p className="text-xs text-muted mt-1">
-                    Restore archived sessions back to your sidebar or delete them permanently.
+                    {tx("Restore archived sessions back to your sidebar or delete them permanently.")}
                   </p>
                 </div>
 
@@ -520,7 +522,7 @@ export function SettingsView() {
                                   }}
                                 >
                                   <RotateCcw className="h-3 w-3 text-accent" />
-                                  <span>Restore</span>
+                                  <span>{tx("Restore")}</span>
                                 </Button>
                                 <Button
                                   variant="ghost"
@@ -548,9 +550,9 @@ export function SettingsView() {
             {section === "appearance" && (
               <div className="space-y-6">
                 <div>
-                  <h1 className="text-xl font-semibold text-ink">Appearance</h1>
+                  <h1 className="text-xl font-semibold text-ink">{tx("Appearance")}</h1>
                   <p className="text-xs text-muted mt-1">
-                    Colour palette, accent, New Chat backdrop, spacing density, and typography.
+                    {tx("Colour palette, accent, New Chat backdrop, spacing density, and typography.")}
                   </p>
                 </div>
 
@@ -558,7 +560,7 @@ export function SettingsView() {
                   {/* Color Scheme */}
                   <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 pb-3.5">
                     <div>
-                      <div className="text-xs font-medium text-ink">Color scheme</div>
+                      <div className="text-xs font-medium text-ink">{tx("Color scheme")}</div>
                       <div className="text-[11px] text-faint mt-0.5">
                         {!BUILT_IN_THEMES.find((t) => t.id === themePresetId)?.light
                           ? "Active theme is Dark only"
@@ -597,9 +599,9 @@ export function SettingsView() {
                   {themePresetId === "zetacode" && (
                     <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 py-3.5">
                       <div>
-                        <div className="text-xs font-medium text-ink">Accent colour</div>
+                        <div className="text-xs font-medium text-ink">{tx("Accent colour")}</div>
                         <div className="text-[11px] text-faint mt-0.5">
-                          Single phosphor accent for ZetaCode&apos;s default theme
+                          {tx("Single phosphor accent for ZetaCode's default theme")}
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -633,9 +635,9 @@ export function SettingsView() {
                   {/* New Chat Ambient Backdrop — calm segmented control */}
                   <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 py-3.5">
                     <div>
-                      <div className="text-xs font-medium text-ink">New Chat backdrop</div>
+                      <div className="text-xs font-medium text-ink">{tx("New Chat backdrop")}</div>
                       <div className="text-[11px] text-faint mt-0.5">
-                        Interactive 60 FPS dot-matrix figure behind empty threads
+                        {tx("Interactive 60 FPS dot-matrix figure behind empty threads")}
                       </div>
                     </div>
                     <div className="inline-flex flex-wrap items-center p-0.5 rounded-lg border border-edge bg-shell">
@@ -670,7 +672,7 @@ export function SettingsView() {
                   {/* Density & Font Size */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-ink">Density</span>
+                      <span className="text-xs font-medium text-ink">{tx("Density")}</span>
                       <div className="inline-flex items-center p-0.5 rounded-lg border border-edge bg-shell">
                         {(["comfortable", "compact"] as DensityMode[]).map((d) => (
                           <button
@@ -692,7 +694,7 @@ export function SettingsView() {
                     </div>
 
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-ink">Font size</span>
+                      <span className="text-xs font-medium text-ink">{tx("Font size")}</span>
                       <div className="inline-flex items-center p-0.5 rounded-lg border border-edge bg-shell">
                         {(["sm", "md", "lg"] as FontSizeMode[]).map((f) => (
                           <button
@@ -752,14 +754,14 @@ export function SettingsView() {
                       className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-ink transition-colors cursor-pointer"
                     >
                       <Upload className="h-3.5 w-3.5" />
-                      <span>Import VS Code theme</span>
+                      <span>{tx("Import VS Code theme")}</span>
                     </button>
                   </div>
 
                   <Input
                     value={themeSearch}
                     onChange={(e) => setThemeSearch(e.target.value)}
-                    placeholder="Search themes…"
+                    placeholder={tx("Search themes…")}
                     leadingIcon={<Search className="h-3.5 w-3.5" />}
                     className="bg-shell/70"
                   />
@@ -767,7 +769,7 @@ export function SettingsView() {
                   <div className="divide-y divide-edge/60 rounded-2xl border border-edge/80 bg-card/60 overflow-hidden">
                     {filteredThemes.length === 0 ? (
                       <div className="p-8 text-center text-xs text-faint">
-                        No custom themes imported yet. Click &ldquo;Import VS Code theme&rdquo; to add one.
+                        {tx("No custom themes imported yet. Click “Import VS Code theme” to add one.")}
                       </div>
                     ) : (
                       filteredThemes.map((preset) => {
@@ -786,7 +788,7 @@ export function SettingsView() {
                                   </span>
                                   {isActive && (
                                     <span className="px-1.5 py-[1px] rounded bg-accent-soft text-accent font-mono text-[9.5px]">
-                                      In use
+                                      {tx("In use")}
                                     </span>
                                   )}
                                 </div>
@@ -805,7 +807,7 @@ export function SettingsView() {
                                   showToast(`Theme switched to ${preset.name}`);
                                 }}
                               >
-                                Use
+                                {tx("Use")}
                               </Button>
                             )}
                           </div>
@@ -868,10 +870,10 @@ export function SettingsView() {
                   <div className="flex flex-wrap items-center justify-between gap-3 py-3.5">
                     <div>
                       <div className="text-xs font-medium text-ink">
-                        Detached Local ZetaDaemon (:3774)
+                        {tx("Detached Local ZetaDaemon (:3774)")}
                       </div>
                       <div className="text-[11px] text-faint mt-0.5">
-                        Keeps agent sessions &amp; SQLite event journal alive even when the window is closed.
+                        {tx("Keeps agent sessions & SQLite event journal alive even when the window is closed.")}
                       </div>
                     </div>
                     <Button
@@ -890,17 +892,17 @@ export function SettingsView() {
                       }}
                     >
                       <Play className="h-3 w-3 text-accent" />
-                      <span>Ensure running</span>
+                      <span>{tx("Ensure running")}</span>
                     </Button>
                   </div>
 
                   <div className="flex items-center justify-between gap-3 py-3.5">
                     <div>
                       <div className="text-xs font-medium text-ink">
-                        Keep PC awake while screen is off
+                        {tx("Keep PC awake while screen is off")}
                       </div>
                       <div className="text-[11px] text-faint mt-0.5">
-                        Lets your laptop display turn off while keeping CPU, Wi-Fi, remote access, and running agents alive.
+                        {tx("Lets your laptop display turn off while keeping CPU, Wi-Fi, remote access, and running agents alive.")}
                       </div>
                     </div>
                     <ToggleSwitch
@@ -914,7 +916,7 @@ export function SettingsView() {
                             : "Normal OS sleep behavior restored",
                         );
                       }}
-                      ariaLabel="Keep PC awake while screen is off"
+                      ariaLabel={tx("Keep PC awake while screen is off")}
                     />
                   </div>
 
@@ -924,29 +926,29 @@ export function SettingsView() {
                         Hide to Windows System Tray on Close (✕)
                       </div>
                       <div className="text-[11px] text-faint mt-0.5">
-                        Keeps ZetaCode tucked in the taskbar tray so running agents never stop.
+                        {tx("Keeps ZetaCode tucked in the taskbar tray so running agents never stop.")}
                       </div>
                     </div>
                     <ToggleSwitch
                       checked={closeToTray}
                       onChange={setCloseToTray}
-                      ariaLabel="Hide to Windows System Tray on Close"
+                      ariaLabel={tx("Hide to Windows System Tray on Close")}
                     />
                   </div>
 
                   <div className="flex items-center justify-between gap-3 py-3.5">
                     <div>
                       <div className="text-xs font-medium text-ink">
-                        Tactile Signal Sounds
+                        {tx("Tactile Signal Sounds")}
                       </div>
                       <div className="text-[11px] text-faint mt-0.5">
-                        Subtle harmonic audio cue on turn completion, approval requests, and provider handoff.
+                        {tx("Subtle harmonic audio cue on turn completion, approval requests, and provider handoff.")}
                       </div>
                     </div>
                     <ToggleSwitch
                       checked={soundEffects}
                       onChange={setSoundEffects}
-                      ariaLabel="Tactile Signal Sounds"
+                      ariaLabel={tx("Tactile Signal Sounds")}
                     />
                   </div>
 
@@ -956,13 +958,13 @@ export function SettingsView() {
                         Enable <span className="font-mono text-accent">/analyze</span> (SubQ Savant repo indexing)
                       </div>
                       <div className="text-[11px] text-faint mt-0.5">
-                        Optional 1-click repository audit command to index large codebases without bloating your main chat context.
+                        {tx("Optional 1-click repository audit command to index large codebases without bloating your main chat context.")}
                       </div>
                     </div>
                     <ToggleSwitch
                       checked={subqAnalyzeEnabled}
                       onChange={setSubqAnalyzeEnabled}
-                      ariaLabel="Enable /analyze SubQ repo indexing"
+                      ariaLabel={tx("Enable /analyze SubQ repo indexing")}
                     />
                   </div>
 
@@ -999,15 +1001,15 @@ export function SettingsView() {
             {section === "workspace" && (
               <div className="space-y-5">
                 <div>
-                  <h1 className="text-xl font-semibold text-ink">Editor &amp; Git</h1>
+                  <h1 className="text-xl font-semibold text-ink">{tx("Editor & Git")}</h1>
                   <p className="text-xs text-muted mt-1">
-                    Default external editor and Git worktree isolation per thread.
+                    {tx("Default external editor and Git worktree isolation per thread.")}
                   </p>
                 </div>
 
                 <Card className="p-4 space-y-4">
                   <div className="space-y-2">
-                    <label className="text-xs font-medium text-muted">External Editor</label>
+                    <label className="text-xs font-medium text-muted">{tx("External Editor")}</label>
                     <div className="flex flex-wrap gap-2">
                       {(["vscode", "cursor", "antigravity", "zed"] as ExternalEditor[]).map(
                         (ed) => (
@@ -1028,32 +1030,32 @@ export function SettingsView() {
                   <div className="flex items-center justify-between gap-3 pt-2 border-t border-edge">
                     <div>
                       <div className="text-xs font-medium text-ink">
-                        Auto-open Diff Inspector on file click
+                        {tx("Auto-open Diff Inspector on file click")}
                       </div>
                       <div className="text-[11px] text-faint">
-                        Opens the right inspector split view when clicking a File Change Card.
+                        {tx("Opens the right inspector split view when clicking a File Change Card.")}
                       </div>
                     </div>
                     <ToggleSwitch
                       checked={autoOpenDiffs}
                       onChange={setAutoOpenDiffs}
-                      ariaLabel="Auto-open Diff Inspector on file click"
+                      ariaLabel={tx("Auto-open Diff Inspector on file click")}
                     />
                   </div>
 
                   <div className="flex items-center justify-between gap-3 pt-2 border-t border-edge">
                     <div>
                       <div className="text-xs font-medium text-ink">
-                        Create isolated Git worktree per new thread
+                        {tx("Create isolated Git worktree per new thread")}
                       </div>
                       <div className="text-[11px] text-faint">
-                        Prevents parallel agents from colliding on the same working tree.
+                        {tx("Prevents parallel agents from colliding on the same working tree.")}
                       </div>
                     </div>
                     <ToggleSwitch
                       checked={defaultWorktrees}
                       onChange={setDefaultWorktrees}
-                      ariaLabel="Create isolated Git worktree per new thread"
+                      ariaLabel={tx("Create isolated Git worktree per new thread")}
                     />
                   </div>
                 </Card>
@@ -1065,9 +1067,9 @@ export function SettingsView() {
               <div className="space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h1 className="text-xl font-semibold text-ink">Remote / Mobile</h1>
+                    <h1 className="text-xl font-semibold text-ink">{tx("Remote / Mobile")}</h1>
                     <p className="text-xs text-muted mt-1">
-                      Live T3 Protocol v2 server connection &amp; native T3 iOS companion pairing over Tailscale.
+                      {tx("Live T3 Protocol v2 server connection & native T3 iOS companion pairing over Tailscale.")}
                     </p>
                   </div>
                   <Badge
@@ -1088,7 +1090,7 @@ export function SettingsView() {
                 <Card className="p-4 space-y-4">
                   <div className="space-y-2">
                     <label className="text-xs font-medium text-muted">
-                      Active Backend Adapter
+                      {tx("Active Backend Adapter")}
                     </label>
                     <div
                       className={cn(
@@ -1106,7 +1108,7 @@ export function SettingsView() {
                             await switchBackend("mock");
                           }}
                         >
-                          Mock (Demo)
+                          {tx("Mock (Demo)")}
                         </Button>
                       )}
                       <Button
@@ -1117,7 +1119,7 @@ export function SettingsView() {
                           if (ok) setBackendMode("daemon");
                         }}
                       >
-                        ZetaDaemon (Local)
+                        {tx("ZetaDaemon (Local)")}
                       </Button>
                       <Button
                         variant={backendMode === "t3" ? "primary" : "secondary"}
@@ -1127,14 +1129,14 @@ export function SettingsView() {
                           if (ok) setBackendMode("t3");
                         }}
                       >
-                        T3 Server (iOS)
+                        {tx("T3 Server (iOS)")}
                       </Button>
                     </div>
                   </div>
 
                   <div className="space-y-1.5 pt-2 border-t border-edge">
                     <label className="text-xs font-medium text-muted">
-                      T3 Server / Tailscale URL
+                      {tx("T3 Server / Tailscale URL")}
                     </label>
                     <Input
                       value={tailscaleAddress}
@@ -1145,13 +1147,13 @@ export function SettingsView() {
 
                   <div className="space-y-1.5">
                     <label className="text-xs font-medium text-muted">
-                      Auth / Pairing Bearer Token (optional for loopback)
+                      {tx("Auth / Pairing Bearer Token (optional for loopback)")}
                     </label>
                     <Input
                       type="password"
                       value={t3AuthToken}
                       onChange={(e) => setT3AuthToken(e.target.value)}
-                      placeholder="Paste Bearer token or pairing secret"
+                      placeholder={tx("Paste Bearer token or pairing secret")}
                     />
                   </div>
 
@@ -1190,7 +1192,7 @@ export function SettingsView() {
                   <div className="flex items-center justify-between gap-3 pt-2 border-t border-edge">
                     <div>
                       <div className="text-xs font-medium text-ink">
-                        T3 Protocol v2 iOS Compatibility Bridge
+                        {tx("T3 Protocol v2 iOS Compatibility Bridge")}
                       </div>
                       <div className="text-[11px] text-faint">
                         Preserves Effect RPC v2 frames &amp; pairing while isolating ZetaCode under /api/zeta/*.
@@ -1199,7 +1201,7 @@ export function SettingsView() {
                     <ToggleSwitch
                       checked={t3IosPairingEnabled}
                       onChange={setT3IosPairingEnabled}
-                      ariaLabel="T3 Protocol v2 iOS Compatibility Bridge"
+                      ariaLabel={tx("T3 Protocol v2 iOS Compatibility Bridge")}
                     />
                   </div>
                 </Card>
@@ -1210,9 +1212,9 @@ export function SettingsView() {
             {section === "terminal" && (
               <div className="space-y-5">
                 <div>
-                  <h1 className="text-xl font-semibold text-ink">Terminal / Shell</h1>
+                  <h1 className="text-xl font-semibold text-ink">{tx("Terminal / Shell")}</h1>
                   <p className="text-xs text-muted mt-1">
-                    Configure integrated terminal visuals, reactive Matrix effects, and typography.
+                    {tx("Configure integrated terminal visuals, reactive Matrix effects, and typography.")}
                   </p>
                 </div>
 
@@ -1220,42 +1222,42 @@ export function SettingsView() {
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <div className="text-xs font-medium text-ink">
-                        Matrix Animated Backdrop
+                        {tx("Matrix Animated Backdrop")}
                       </div>
                       <div className="text-[11px] text-faint">
-                        Subtle 60fps ASCII Matrix grid rendered behind the terminal viewport.
+                        {tx("Subtle 60fps ASCII Matrix grid rendered behind the terminal viewport.")}
                       </div>
                     </div>
                     <ToggleSwitch
                       checked={terminalMatrixBackdrop}
                       onChange={setTerminalMatrixBackdrop}
-                      ariaLabel="Matrix Animated Backdrop"
+                      ariaLabel={tx("Matrix Animated Backdrop")}
                     />
                   </div>
 
                   <div className="flex items-center justify-between gap-3 pt-3 border-t border-edge">
                     <div>
                       <div className="text-xs font-medium text-ink">
-                        Reactive Matrix Input &amp; Response Glow
+                        {tx("Reactive Matrix Input & Response Glow")}
                       </div>
                       <div className="text-[11px] text-faint">
-                        Highlights the terminal prompt border while typing and pulses subtly on command completion.
+                        {tx("Highlights the terminal prompt border while typing and pulses subtly on command completion.")}
                       </div>
                     </div>
                     <ToggleSwitch
                       checked={terminalMatrixPulse}
                       onChange={setTerminalMatrixPulse}
-                      ariaLabel="Reactive Matrix Input & Response Glow"
+                      ariaLabel={tx("Reactive Matrix Input & Response Glow")}
                     />
                   </div>
 
                   <div className="flex items-center justify-between gap-3 pt-3 border-t border-edge">
                     <div>
                       <div className="text-xs font-medium text-ink">
-                        Terminal Font Size
+                        {tx("Terminal Font Size")}
                       </div>
                       <div className="text-[11px] text-faint">
-                        Monospace font size inside the integrated shell.
+                        {tx("Monospace font size inside the integrated shell.")}
                       </div>
                     </div>
                     <div className="flex items-center gap-1 p-0.5 rounded-lg bg-raised border border-edge">
@@ -1284,9 +1286,9 @@ export function SettingsView() {
             {section === "shortcuts" && (
               <div className="space-y-5">
                 <div>
-                  <h1 className="text-xl font-semibold text-ink">Shortcuts</h1>
+                  <h1 className="text-xl font-semibold text-ink">{tx("Shortcuts")}</h1>
                   <p className="text-xs text-muted mt-1">
-                    Keyboard-first navigation across ZetaCode.
+                    {tx("Keyboard-first navigation across ZetaCode.")}
                   </p>
                 </div>
 
@@ -1320,9 +1322,9 @@ export function SettingsView() {
             {section === "about" && (
               <div className="space-y-5">
                 <div>
-                  <h1 className="text-xl font-semibold text-ink">About &amp; Local Data</h1>
+                  <h1 className="text-xl font-semibold text-ink">{tx("About & Local Data")}</h1>
                   <p className="text-xs text-muted mt-1">
-                    Local-first storage paths, build metadata, and configuration reset.
+                    {tx("Local-first storage paths, build metadata, and configuration reset.")}
                   </p>
                 </div>
 
@@ -1389,7 +1391,7 @@ export function SettingsView() {
                 <Card className="p-4 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="text-xs font-medium text-ink">Local Data Directory</div>
+                      <div className="text-xs font-medium text-ink">{tx("Local Data Directory")}</div>
                       <div className="font-mono text-[11px] text-faint truncate mt-0.5">
                         ~/.zetacode/ (zetacode.sqlite, runtimes/, profiles/)
                       </div>
@@ -1410,15 +1412,15 @@ export function SettingsView() {
                       }}
                     >
                       <FolderOpen className="h-3.5 w-3.5 text-accent" />
-                      <span>Open Data Folder</span>
+                      <span>{tx("Open Data Folder")}</span>
                     </Button>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-edge">
                     <div>
-                      <div className="text-xs font-medium text-ink">Reset Settings</div>
+                      <div className="text-xs font-medium text-ink">{tx("Reset Settings")}</div>
                       <div className="text-[11px] text-faint">
-                        Restores theme, editor, backdrop, and MCP defaults without deleting your chats.
+                        {tx("Restores theme, editor, backdrop, and MCP defaults without deleting your chats.")}
                       </div>
                     </div>
                     <Button
@@ -1430,7 +1432,7 @@ export function SettingsView() {
                       }}
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
-                      <span>Reset to Defaults</span>
+                      <span>{tx("Reset to Defaults")}</span>
                     </Button>
                   </div>
                 </Card>

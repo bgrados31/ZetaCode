@@ -30,6 +30,7 @@ import {
   type ContextMenuItem,
 } from "../../components/ui";
 import type { Project, Thread, ThreadStatus } from "../../core/contracts/types";
+import { useDeviceStore } from "../../core/store/useDeviceStore";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
@@ -208,6 +209,7 @@ interface SidebarContentProps {
 type SidebarFilter = "all" | "active" | "ask" | "archived";
 
 export function SidebarContent({ onCloseMobile }: SidebarContentProps) {
+  const userName = useDeviceStore((s) => s.userName);
   const [groupByProject, setGroupByProject] = useState(true);
   const [filter, setFilter] = useState<SidebarFilter>("all");
   const [collapsedProjects, setCollapsedProjects] = useState<Record<string, boolean>>({});
@@ -672,9 +674,9 @@ export function SidebarContent({ onCloseMobile }: SidebarContentProps) {
           className="flex items-center gap-2 px-1.5 h-[30px] rounded-lg hover:bg-raised transition-colors duration-150 cursor-pointer min-w-0 flex-1"
         >
           <span className="flex items-center justify-center h-5 w-5 rounded-full bg-accent-soft text-accent text-[10px] font-semibold shrink-0">
-            B
+            {userName.slice(0, 1).toUpperCase()}
           </span>
-          <span className="text-[13px] font-medium text-ink truncate">Bryan</span>
+          <span className="text-[13px] font-medium text-ink truncate">{userName}</span>
         </button>
 
         <button

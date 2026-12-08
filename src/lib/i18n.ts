@@ -1,4 +1,5 @@
 import { useSettingsStore, type AppLanguage } from "../core/store/useSettingsStore";
+import { ES_TEXT } from "./i18n-es-text";
 
 const EN = {
   // Navigation & Settings
@@ -276,6 +277,15 @@ const DICTIONARIES: Record<AppLanguage, Record<TranslationKey, string>> = {
   en: EN,
   es: ES,
 };
+
+/**
+ * Translates long-form English copy via the `ES_TEXT` catalogue. Not a hook: it reads the
+ * current language at render time, so it must only be called while rendering components that
+ * re-render on language change (Settings does, because `SettingsView` subscribes via `useT`).
+ */
+export function tx(en: string): string {
+  return useSettingsStore.getState().language === "es" ? (ES_TEXT[en] ?? en) : en;
+}
 
 export function translate(lang: AppLanguage, key: TranslationKey): string {
   return DICTIONARIES[lang]?.[key] ?? EN[key];

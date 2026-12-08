@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Folder, FolderPlus, GitFork, Monitor, Sparkles } from "lucide-react";
 import type { Project, Thread } from "../../core/contracts/types";
+import { useDeviceStore } from "../../core/store/useDeviceStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 
 interface WorkInPopoverProps {
@@ -21,6 +22,7 @@ export function WorkInPopover({
 }: WorkInPopoverProps) {
   const ref = useRef<HTMLDivElement>(null);
   const setAddProjectModalOpen = useZetaStore((s) => s.setAddProjectModalOpen);
+  const hostName = useDeviceStore((s) => s.hostName);
 
   useEffect(() => {
     if (!open) return;
@@ -49,7 +51,7 @@ export function WorkInPopover({
 
       <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs text-muted">
         <Monitor className="h-3.5 w-3.5 text-faint shrink-0" />
-        <span className="truncate font-mono">LOCAL-PC</span>
+        <span className="truncate font-mono">{hostName}</span>
       </div>
 
       <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs text-ink bg-raised/60">

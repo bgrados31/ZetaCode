@@ -16,10 +16,11 @@ import {
 } from "lucide-react";
 import { Badge, Button, Input } from "../../components/ui";
 import type { Project } from "../../core/contracts/types";
+import { useDeviceStore } from "../../core/store/useDeviceStore";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
-import { useT } from "../../lib/i18n";
+import { tx, useT } from "../../lib/i18n";
 import { openInExternalEditor, showInExplorerNative } from "../../lib/tauri";
 
 const AVATAR_COLOR_MAP: Record<string, string> = {
@@ -63,6 +64,7 @@ function ProjectAvatar({ project }: { project: Project }) {
 
 export function ProjectsSettingsPanel() {
   const t = useT();
+  const hostName = useDeviceStore((s) => s.hostName);
   const projects = useZetaStore((s) => s.projects);
   const threads = useZetaStore((s) => s.threads);
   const createThread = useZetaStore((s) => s.createThread);
@@ -159,7 +161,7 @@ export function ProjectsSettingsPanel() {
       <div className="space-y-2">
         <div className="flex items-center gap-2 px-1">
           <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted">
-            LOCAL-PC
+            {hostName}
           </span>
           <Badge variant="muted" className="text-[10px]">
             {t("settings.projects.thisDevice")}
@@ -215,7 +217,7 @@ export function ProjectsSettingsPanel() {
                             />
                             <button
                               type="submit"
-                              title="Save name"
+                              title={tx("Save name")}
                               className="p-1 rounded-md bg-accent/15 text-accent hover:bg-accent/25 cursor-pointer"
                             >
                               <Check className="h-3.5 w-3.5" />
@@ -223,7 +225,7 @@ export function ProjectsSettingsPanel() {
                             <button
                               type="button"
                               onClick={() => setRenamingId(null)}
-                              title="Cancel"
+                              title={tx("Cancel")}
                               className="p-1 rounded-md text-faint hover:text-ink hover:bg-raised cursor-pointer"
                             >
                               <X className="h-3.5 w-3.5" />
@@ -363,7 +365,7 @@ export function ProjectsSettingsPanel() {
                   {isIconOpen && (
                     <div className="mt-3 pt-3 border-t border-edge/60 flex flex-wrap items-center justify-between gap-3">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[11px] text-faint mr-1">Color:</span>
+                        <span className="text-[11px] text-faint mr-1">{tx("Color:")}</span>
                         {AVATAR_COLORS.map((colorKey) => (
                           <button
                             key={colorKey}
@@ -383,7 +385,7 @@ export function ProjectsSettingsPanel() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1">
-                        <span className="text-[11px] text-faint mr-1">Icon:</span>
+                        <span className="text-[11px] text-faint mr-1">{tx("Icon:")}</span>
                         {QUICK_ICONS.map((glyph) => (
                           <button
                             key={glyph || "letter"}
@@ -407,7 +409,7 @@ export function ProjectsSettingsPanel() {
                           onClick={() => setIconPickerId(null)}
                           className="ml-1 px-2 py-0.5 rounded-md text-[11px] text-faint hover:text-ink hover:bg-raised cursor-pointer"
                         >
-                          Done
+                          {tx("Done")}
                         </button>
                       </div>
                     </div>

@@ -325,7 +325,7 @@ export function AddProjectModal() {
                   onKeyDown={(e) => {
                     if (e.key === "Enter") void handleAddLocalPath();
                   }}
-                  placeholder="C:/Users/Bryan/Projects/my-app"
+                  placeholder="C:/Projects/my-app"
                   className="w-full pr-9"
                 />
                 <button

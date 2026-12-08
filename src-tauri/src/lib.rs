@@ -3544,6 +3544,32 @@ async fn set_git_identity(name: String, email: String) -> Result<(), String> {
     .map_err(|e| format!("Task join error: {e}"))?
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceInfo {
+    pub user_name: String,
+    pub host_name: String,
+}
+
+/// OS user and machine name, so the UI labels "this device" with real values.
+#[tauri::command]
+fn get_device_info() -> DeviceInfo {
+    let user_name = std::env::var("USERNAME")
+        .or_else(|_| std::env::var("USER"))
+        .unwrap_or_else(|_| "You".to_string());
+    let host_name = std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .ok()
+        .or_else(|| {
+            std::fs::read_to_string("/etc/hostname")
+                .ok()
+                .map(|s| s.trim().to_string())
+        })
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "This PC".to_string());
+    DeviceInfo { user_name, host_name }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -3665,7 +3691,8 @@ pub fn run() {
             switch_github_account,
             logout_github_account,
             get_git_identity,
-            set_git_identity
+            set_git_identity,
+            get_device_info
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

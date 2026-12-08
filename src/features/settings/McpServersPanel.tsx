@@ -27,6 +27,7 @@ import {
 import { useSettingsStore, type McpServerConfig } from "../../core/store/useSettingsStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
+import { tx } from "../../lib/i18n";
 import {
   importLocalMcpConfigs,
   testMcpServerNative,
@@ -290,9 +291,9 @@ export function McpServersPanel() {
       {/* Calm Header matching ProvidersPanel */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-ink">MCP Servers</h1>
+          <h1 className="text-xl font-semibold text-ink">{tx("MCP Servers")}</h1>
           <p className="text-xs text-muted mt-1">
-            Configure once — ZetaDaemon shares them cleanly across Claude, Codex, OpenCode &amp; Gemini.
+            {tx("Configure once — ZetaDaemon shares them cleanly across Claude, Codex, OpenCode & Gemini.")}
           </p>
         </div>
 
@@ -308,7 +309,7 @@ export function McpServersPanel() {
             ) : (
               <Download className="h-3.5 w-3.5" />
             )}
-            <span>Import from PC</span>
+            <span>{tx("Import from PC")}</span>
           </button>
 
           <Button
@@ -321,7 +322,7 @@ export function McpServersPanel() {
             }}
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>Add MCP</span>
+            <span>{tx("Add MCP")}</span>
           </Button>
         </div>
       </div>
@@ -377,7 +378,7 @@ export function McpServersPanel() {
                     type="button"
                     disabled={isTesting}
                     onClick={() => void handleTestServer(srv)}
-                    title="Run live MCP handshake & inspect tools"
+                    title={tx("Run live MCP handshake & inspect tools")}
                     className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-edge bg-shell hover:bg-raised text-[11.5px] text-muted hover:text-ink transition-colors cursor-pointer disabled:opacity-50"
                   >
                     {isTesting ? (
@@ -400,7 +401,7 @@ export function McpServersPanel() {
                       removeMcpServer(srv.id);
                       showToast(`Removed MCP server "${srv.name}"`);
                     }}
-                    title="Remove MCP server"
+                    title={tx("Remove MCP server")}
                     className="flex items-center justify-center h-7 w-7 rounded-lg text-faint hover:text-danger hover:bg-raised transition-colors cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -471,9 +472,9 @@ export function McpServersPanel() {
       </div>
 
       {/* Add MCP Modal (1-Click Presets + Custom) */}
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} ariaLabel="Add MCP server">
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} ariaLabel={tx("Add MCP server")}>
         <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-edge">
-          <div className="text-sm font-semibold text-ink">Add MCP Server</div>
+          <div className="text-sm font-semibold text-ink">{tx("Add MCP Server")}</div>
           <Button variant="ghost" size="icon" onClick={() => setModalOpen(false)}>
             <X className="h-4 w-4" />
           </Button>
@@ -503,7 +504,7 @@ export function McpServersPanel() {
                   : "text-muted hover:text-ink",
               )}
             >
-              Custom Server
+              {tx("Custom Server")}
             </button>
           </div>
         </div>
@@ -515,7 +516,7 @@ export function McpServersPanel() {
                 autoFocus
                 value={presetSearch}
                 onChange={(e) => setPresetSearch(e.target.value)}
-                placeholder="Search Blender, GitHub, Playwright, Postgres…"
+                placeholder={tx("Search Blender, GitHub, Playwright, Postgres…")}
                 leadingIcon={<Search className="h-3.5 w-3.5" />}
                 className="bg-shell/70"
               />
@@ -555,7 +556,7 @@ export function McpServersPanel() {
                       {alreadyAdded ? (
                         <span className="inline-flex items-center gap-1 text-[11px] text-faint shrink-0 px-2">
                           <Check className="h-3 w-3 text-success" />
-                          <span>Added</span>
+                          <span>{tx("Added")}</span>
                         </span>
                       ) : (
                         <Button
@@ -563,7 +564,7 @@ export function McpServersPanel() {
                           size="xs"
                           onClick={() => handleAddPreset(preset)}
                         >
-                          Add
+                          {tx("Add")}
                         </Button>
                       )}
                     </div>
@@ -578,7 +579,7 @@ export function McpServersPanel() {
                   autoFocus
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Name (e.g. Blender)"
+                  placeholder={tx("Name (e.g. Blender)")}
                 />
                 <div className="flex gap-1.5 sm:col-span-2">
                   <Button
@@ -588,7 +589,7 @@ export function McpServersPanel() {
                     className="flex-1"
                   >
                     <Terminal className="h-3.5 w-3.5" />
-                    <span>Local stdio</span>
+                    <span>{tx("Local stdio")}</span>
                   </Button>
                   <Button
                     variant={transport === "http" ? "primary" : "secondary"}
@@ -597,7 +598,7 @@ export function McpServersPanel() {
                     className="flex-1"
                   >
                     <Globe className="h-3.5 w-3.5" />
-                    <span>Remote HTTPS</span>
+                    <span>{tx("Remote HTTPS")}</span>
                   </Button>
                 </div>
               </div>
@@ -616,13 +617,13 @@ export function McpServersPanel() {
                 <Input
                   value={localPort}
                   onChange={(e) => setLocalPort(e.target.value)}
-                  placeholder="Optional local app bridge port (e.g. 9876 for Blender)"
+                  placeholder={tx("Optional local app bridge port (e.g. 9876 for Blender)")}
                 />
               )}
 
               <div className="flex items-center justify-end gap-2 pt-1">
                 <Button variant="ghost" size="xs" onClick={() => setModalOpen(false)}>
-                  Cancel
+                  {tx("Cancel")}
                 </Button>
                 <Button
                   variant="primary"
@@ -630,7 +631,7 @@ export function McpServersPanel() {
                   disabled={!name.trim() || !target.trim()}
                   onClick={handleAddCustom}
                 >
-                  Save MCP Server
+                  {tx("Save MCP Server")}
                 </Button>
               </div>
             </div>

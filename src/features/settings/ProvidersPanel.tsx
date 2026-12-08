@@ -35,6 +35,7 @@ import {
 import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
+import { tx } from "../../lib/i18n";
 import { AsciiEffortSlider } from "../chat/AsciiEffortSlider";
 
 /**
@@ -350,9 +351,9 @@ export function ProvidersPanel() {
       {/* Calm, zero-noise top header with quiet monochrome actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-ink">Providers</h1>
+          <h1 className="text-xl font-semibold text-ink">{tx("Providers")}</h1>
           <p className="text-xs text-muted mt-1">
-            The coding agents on this PC, and the accounts they sign in with.
+            {tx("The coding agents on this PC, and the accounts they sign in with.")}
           </p>
         </div>
 
@@ -381,7 +382,7 @@ export function ProvidersPanel() {
             }}
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>Add provider</span>
+            <span>{tx("Add provider")}</span>
           </Button>
         </div>
       </div>
@@ -496,7 +497,7 @@ export function ProvidersPanel() {
                           <BlurredEmail email={acc.email} />
                           {acc.isDefault && (
                             <span className="px-1.5 py-[1px] rounded bg-accent-soft text-accent font-mono text-[9.5px] shrink-0">
-                              In use
+                              {tx("In use")}
                             </span>
                           )}
                         </div>
@@ -511,7 +512,7 @@ export function ProvidersPanel() {
                       <button
                         type="button"
                         onClick={(e) => openAccountMenu(e, rt.id, acc)}
-                        title="Account actions"
+                        title={tx("Account actions")}
                         className="flex items-center justify-center h-7 w-7 rounded-lg text-faint hover:text-ink hover:bg-raised transition-colors cursor-pointer"
                       >
                         <MoreHorizontal className="h-4 w-4" />
@@ -547,7 +548,7 @@ export function ProvidersPanel() {
                         autoFocus
                         value={newLabel}
                         onChange={(e) => setNewLabel(e.target.value)}
-                        placeholder="Label (e.g. Work, Alt #2)"
+                        placeholder={tx("Label (e.g. Work, Alt #2)")}
                         className="h-8 text-xs"
                       />
                       <Input
@@ -557,7 +558,7 @@ export function ProvidersPanel() {
                           if (e.key === "Enter") void handleCreateAccount(rt.id);
                           if (e.key === "Escape") setAddingAccountFor(null);
                         }}
-                        placeholder="Email (auto-blurred)"
+                        placeholder={tx("Email (auto-blurred)")}
                         className="h-8 text-xs"
                       />
                       <Button
@@ -566,7 +567,7 @@ export function ProvidersPanel() {
                         onClick={() => setAddingAccountFor(null)}
                         className="shrink-0"
                       >
-                        Cancel
+                        {tx("Cancel")}
                       </Button>
                       <Button
                         variant="primary"
@@ -575,7 +576,7 @@ export function ProvidersPanel() {
                         onClick={() => void handleCreateAccount(rt.id)}
                         className="shrink-0"
                       >
-                        Add
+                        {tx("Add")}
                       </Button>
                     </div>
                   )}
@@ -591,10 +592,10 @@ export function ProvidersPanel() {
         <div className="flex items-center justify-between gap-2">
           <div>
             <div className="text-xs font-medium text-ink">
-              Compact Handoff Budget
+              {tx("Compact Handoff Budget")}
             </div>
             <div className="text-[11px] text-faint mt-0.5">
-              Structured context size transferred when switching agents in the same thread.
+              {tx("Structured context size transferred when switching agents in the same thread.")}
             </div>
           </div>
           <span className="font-mono text-xs text-ink/90 px-2 py-0.5 rounded-md bg-raised tabular-nums shrink-0">
@@ -625,7 +626,7 @@ export function ProvidersPanel() {
       <Modal
         open={addProviderOpen}
         onClose={() => setAddProviderOpen(false)}
-        ariaLabel="Add Provider"
+        ariaLabel={tx("Add Provider")}
       >
         <div>
           <div className="relative overflow-hidden flex items-center justify-between px-5 h-12 bg-terminal border-b border-edge">
@@ -664,7 +665,7 @@ export function ProvidersPanel() {
                   spellCheck={false}
                   value={catalogSearch}
                   onChange={(e) => setCatalogSearch(e.target.value)}
-                  placeholder="Search Claude, Codex, Antigravity, Cursor, Devin, Ollama…"
+                  placeholder={tx("Search Claude, Codex, Antigravity, Cursor, Devin, Ollama…")}
                   className="flex-1 bg-transparent text-xs text-ink placeholder:text-faint focus:outline-none"
                 />
               </div>
@@ -710,11 +711,11 @@ export function ProvidersPanel() {
           ) : (
             <div className="p-5 space-y-3.5">
               <p className="text-xs text-muted">
-                Register any local CLI or ACP-compatible coding agent with automatic multi-account profile isolation.
+                {tx("Register any local CLI or ACP-compatible coding agent with automatic multi-account profile isolation.")}
               </p>
               <div className="space-y-2.5">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-muted">Display Name</label>
+                  <label className="text-[11px] font-medium text-muted">{tx("Display Name")}</label>
                   <Input
                     autoFocus
                     value={customName}
@@ -723,7 +724,7 @@ export function ProvidersPanel() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-muted">CLI Command</label>
+                  <label className="text-[11px] font-medium text-muted">{tx("CLI Command")}</label>
                   <Input
                     value={customCli}
                     onChange={(e) => setCustomCli(e.target.value)}
@@ -732,7 +733,7 @@ export function ProvidersPanel() {
                 </div>
                 <div className="space-y-1">
                   <label className="text-[11px] font-medium text-muted">
-                    Profile Isolation Env Variable (optional)
+                    {tx("Profile Isolation Env Variable (optional)")}
                   </label>
                   <Input
                     value={customEnv}
@@ -743,7 +744,7 @@ export function ProvidersPanel() {
               </div>
               <div className="flex items-center justify-end gap-2 pt-2">
                 <Button variant="ghost" size="sm" onClick={() => setAddProviderOpen(false)}>
-                  Cancel
+                  {tx("Cancel")}
                 </Button>
                 <Button
                   variant="primary"
@@ -752,7 +753,7 @@ export function ProvidersPanel() {
                   onClick={handleAddCustomProvider}
                 >
                   <Terminal className="h-3.5 w-3.5" />
-                  <span>Add Custom Provider</span>
+                  <span>{tx("Add Custom Provider")}</span>
                 </Button>
               </div>
             </div>
@@ -764,7 +765,7 @@ export function ProvidersPanel() {
       <Modal
         open={Boolean(activeSettingsRuntime)}
         onClose={() => setSettingsFor(null)}
-        ariaLabel="Agent settings"
+        ariaLabel={tx("Agent settings")}
       >
         {activeSettingsRuntime && (
           <div>
@@ -789,7 +790,7 @@ export function ProvidersPanel() {
                 <div className="flex items-center justify-between gap-4 px-4 py-3">
                   <div>
                     <div className="text-xs font-medium text-ink">
-                      Only ZetaCode&apos;s MCP servers
+                      {tx("Only ZetaCode's MCP servers")}
                     </div>
                     <div className="text-[11px] text-faint mt-0.5">
                       Use Settings → MCP (including local apps like Blender) without duplicate CLI configs.
@@ -806,10 +807,10 @@ export function ProvidersPanel() {
                 <div className="flex items-center justify-between gap-4 px-4 py-3">
                   <div>
                     <div className="text-xs font-medium text-ink">
-                      Native subagents
+                      {tx("Native subagents")}
                     </div>
                     <div className="text-[11px] text-faint mt-0.5">
-                      Off delegates sub-tasks through ZetaCode side threads.
+                      {tx("Off delegates sub-tasks through ZetaCode side threads.")}
                     </div>
                   </div>
                   <ToggleSwitch
@@ -825,16 +826,16 @@ export function ProvidersPanel() {
 
               <div className="rounded-xl border border-edge bg-shell/50 px-3.5 py-2.5 space-y-1 font-mono text-[11px] text-faint">
                 <div className="flex items-center justify-between gap-2">
-                  <span>CLI command</span>
+                  <span>{tx("CLI command")}</span>
                   <span className="text-ink/85">{activeSettingsRuntime.cliCommand}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span>Profile isolation</span>
+                  <span>{tx("Profile isolation")}</span>
                   <span className="text-ink/85">{activeSettingsRuntime.envIsolationVar}</span>
                 </div>
                 {activeSettingsRuntime.executablePath && (
                   <div className="flex items-center justify-between gap-2">
-                    <span>Binary path</span>
+                    <span>{tx("Binary path")}</span>
                     <span
                       className="text-ink/85 truncate max-w-[260px]"
                       title={activeSettingsRuntime.executablePath}
@@ -860,10 +861,10 @@ export function ProvidersPanel() {
                     }}
                   >
                     <Trash2 className="h-3 w-3 text-danger" />
-                    <span className="text-danger">Uninstall managed</span>
+                    <span className="text-danger">{tx("Uninstall managed")}</span>
                   </Button>
                 ) : (
-                  <span className="text-[11px] text-faint">Detected from System PATH</span>
+                  <span className="text-[11px] text-faint">{tx("Detected from System PATH")}</span>
                 )}
 
                 <Button
@@ -871,7 +872,7 @@ export function ProvidersPanel() {
                   size="sm"
                   onClick={() => setSettingsFor(null)}
                 >
-                  Done
+                  {tx("Done")}
                 </Button>
               </div>
             </div>
