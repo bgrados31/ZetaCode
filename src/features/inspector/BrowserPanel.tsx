@@ -14,6 +14,7 @@ import {
   isTauriRuntime,
   type LocalPort,
 } from "../../lib/tauri";
+import { tx } from "../../lib/i18n";
 
 type ViewportMode = "desktop" | "tablet" | "mobile";
 
@@ -139,7 +140,7 @@ export function BrowserPanel({ initialUrl }: BrowserPanelProps) {
             type="button"
             disabled={historyIdx <= 0}
             onClick={goBack}
-            title="Back"
+            title={tx("Back")}
             className="flex items-center justify-center h-6 w-6 rounded-md text-muted hover:text-ink hover:bg-raised disabled:opacity-30 transition-colors cursor-pointer"
           >
             <ArrowLeftIcon className="w-3.5 h-3.5" />
@@ -148,7 +149,7 @@ export function BrowserPanel({ initialUrl }: BrowserPanelProps) {
             type="button"
             disabled={historyIdx >= history.length - 1}
             onClick={goForward}
-            title="Forward"
+            title={tx("Forward")}
             className="flex items-center justify-center h-6 w-6 rounded-md text-muted hover:text-ink hover:bg-raised disabled:opacity-30 transition-colors cursor-pointer"
           >
             <ArrowRightIcon className="w-3.5 h-3.5" />
@@ -156,7 +157,7 @@ export function BrowserPanel({ initialUrl }: BrowserPanelProps) {
           <button
             type="button"
             onClick={() => setReloadKey((k) => k + 1)}
-            title="Reload"
+            title={tx("Reload")}
             className="flex items-center justify-center h-6 w-6 rounded-md text-muted hover:text-ink hover:bg-raised transition-colors cursor-pointer"
           >
             <RefreshIcon className="w-3.5 h-3.5" />
@@ -175,7 +176,7 @@ export function BrowserPanel({ initialUrl }: BrowserPanelProps) {
             type="text"
             value={urlInput}
             onChange={(e) => setUrlInput(e.target.value)}
-            placeholder="Enter localhost port or URL…"
+            placeholder={tx("Enter localhost port or URL…")}
             className="w-full pl-8 pr-2.5 py-1 rounded-lg bg-bg/80 border border-edge text-xs font-mono text-ink placeholder:text-faint focus:outline-none focus:border-accent/50"
           />
         </form>
@@ -212,7 +213,7 @@ export function BrowserPanel({ initialUrl }: BrowserPanelProps) {
         <button
           type="button"
           onClick={() => void handleOpenExternal()}
-          title="Open in system browser"
+          title={tx("Open in system browser")}
           className="flex items-center justify-center h-6 w-6 rounded-md text-muted hover:text-ink hover:bg-raised transition-colors shrink-0 cursor-pointer"
         >
           <ExternalLink className="w-3.5 h-3.5" />
@@ -221,12 +222,12 @@ export function BrowserPanel({ initialUrl }: BrowserPanelProps) {
 
       {/* Quick Localhost Dev Server Bar (Live detected ports + quick presets) */}
       <div className="flex items-center gap-1.5 px-2.5 py-1 border-b border-edge/60 bg-shell/40 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden shrink-0">
-        <span className="text-[10px] font-mono text-faint shrink-0">Local:</span>
+        <span className="text-[10px] font-mono text-faint shrink-0">{tx("Local:")}</span>
         {isTauriRuntime() && (
           <button
             type="button"
             onClick={() => void scanPorts()}
-            title="Rescan local dev ports"
+            title={tx("Rescan local dev ports")}
             className="flex items-center justify-center h-5 w-5 rounded-md text-faint hover:text-ink hover:bg-raised transition-colors shrink-0 cursor-pointer"
           >
             <RefreshIcon
@@ -289,7 +290,7 @@ export function BrowserPanel({ initialUrl }: BrowserPanelProps) {
           <iframe
             key={`${currentUrl}-${reloadKey}`}
             src={currentUrl}
-            title="ZetaCode Internal Browser"
+            title={tx("ZetaCode Internal Browser")}
             className="w-full h-full border-0"
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"
           />

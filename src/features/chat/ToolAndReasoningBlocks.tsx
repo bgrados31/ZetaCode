@@ -8,6 +8,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { AsciiSignalBar } from "../../components/ui";
+import { tx } from "../../lib/i18n";
 
 export function ReasoningBlock({
   content,
@@ -27,7 +28,7 @@ export function ReasoningBlock({
       >
         <span className="flex items-center gap-2 min-w-0">
           <Brain className="h-3.5 w-3.5 text-accent shrink-0" />
-          <span className="font-medium truncate">Reasoning</span>
+          <span className="font-medium truncate">{tx("Reasoning")}</span>
           {durationMs && (
             <span className="text-[11px] text-faint font-mono">
               {(durationMs / 1000).toFixed(1)}s

@@ -4,6 +4,7 @@ import { HoverGlideList } from "../../components/ui";
 import type { AccessMode, HarnessCapabilities, Thread } from "../../core/contracts/types";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
+import { tx } from "../../lib/i18n";
 
 interface AccessModePopoverProps {
   open: boolean;
@@ -124,9 +125,9 @@ export function AccessModePopover({
             <div className="flex items-start gap-3 min-w-0">
               <Send className="h-4 w-4 mt-0.5 shrink-0 text-muted" />
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-ink">Plan mode</div>
+                <div className="text-xs font-semibold text-ink">{tx("Plan mode")}</div>
                 <div className="text-[11px] text-faint mt-0.5 leading-snug">
-                  Explore and propose a plan before changing anything.
+                  {tx("Explore and propose a plan before changing anything.")}
                 </div>
               </div>
             </div>

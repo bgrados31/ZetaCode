@@ -17,6 +17,7 @@ import {
 import type { ApprovalRequest } from "../../core/contracts/types";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
+import { tx } from "../../lib/i18n";
 
 interface ApprovalCardProps {
   threadId: string;
@@ -162,7 +163,7 @@ export function ApprovalCard({ threadId, approval }: ApprovalCardProps) {
                         </span>
                         {opt.recommended && (
                           <span className="px-1.5 py-0.5 rounded bg-raised text-[10px] font-medium text-accent">
-                            Recommended
+                            {tx("Recommended")}
                           </span>
                         )}
                       </div>
@@ -189,7 +190,7 @@ export function ApprovalCard({ threadId, approval }: ApprovalCardProps) {
                       handleCustomSubmit();
                     }
                   }}
-                  placeholder="Or type your own direction…"
+                  placeholder={tx("Or type your own direction…")}
                   className="flex-1 min-w-0 bg-transparent text-xs text-ink placeholder:text-faint focus:outline-none"
                 />
                 <button
@@ -198,7 +199,7 @@ export function ApprovalCard({ threadId, approval }: ApprovalCardProps) {
                   onClick={handleCustomSubmit}
                   className="inline-flex items-center gap-1 px-2 h-6 rounded-md bg-raised hover:bg-raised-hover text-[11px] text-ink disabled:opacity-35 transition-colors cursor-pointer"
                 >
-                  <span>Send</span>
+                  <span>{tx("Send")}</span>
                   <CornerDownLeft className="h-3 w-3" />
                 </button>
               </div>

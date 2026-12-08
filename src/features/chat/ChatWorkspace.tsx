@@ -432,7 +432,7 @@ export function ChatWorkspace() {
                     <button
                       type="button"
                       onClick={() => setSubqTipDismissed(true)}
-                      aria-label="Dismiss /analyze tip"
+                      aria-label={tx("Dismiss /analyze tip")}
                       className="p-1 rounded-md text-faint hover:text-ink hover:bg-raised transition-colors cursor-pointer"
                     >
                       <X className="h-3.5 w-3.5" />
@@ -466,7 +466,7 @@ export function ChatWorkspace() {
                       onClick={() => setVisibleCount(messages.length)}
                       className="px-2.5 py-1.5 rounded-full border border-edge/60 text-[11px] text-faint hover:text-ink hover:bg-raised/60 transition-colors cursor-pointer"
                     >
-                      Show all
+                      {tx("Show all")}
                     </button>
                   )}
                 </div>
@@ -513,7 +513,7 @@ export function ChatWorkspace() {
               <button
                 type="button"
                 disabled={compacting}
-                title="Builds a local ~2k-token handoff summary (0 LLM tokens) and resets the heavy provider session."
+                title={tx("Builds a local ~2k-token handoff summary (0 LLM tokens) and resets the heavy provider session.")}
                 onClick={async () => {
                   setCompacting(true);
                   try {
@@ -530,7 +530,7 @@ export function ChatWorkspace() {
               <button
                 type="button"
                 onClick={() => setDismissedCompactThreadId(activeThreadId)}
-                aria-label="Dismiss compact suggestion"
+                aria-label={tx("Dismiss compact suggestion")}
                 className="p-1 rounded-md text-faint hover:text-ink hover:bg-raised transition-colors cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />

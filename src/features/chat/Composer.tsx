@@ -27,7 +27,7 @@ import { useDeviceStore } from "../../core/store/useDeviceStore";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
-import { useT } from "../../lib/i18n";
+import { tx, useT } from "../../lib/i18n";
 import { isTauriRuntime, listProjectFilesNative } from "../../lib/tauri";
 import { AccessModePopover } from "./AccessModePopover";
 import { ModelReasoningPopover } from "./ModelReasoningPopover";
@@ -570,7 +570,7 @@ export function Composer() {
         {mentionSuggestions.length > 0 && (
           <div className="absolute left-0 bottom-full mb-2 z-40 w-full max-w-[380px] rounded-xl border border-edge-strong bg-overlay backdrop-blur-2xl shadow-2xl p-1.5 max-h-64 overflow-y-auto">
             <div className="flex items-center justify-between px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-faint">
-              <span>Mention file</span>
+              <span>{tx("Mention file")}</span>
               <span>↑↓ · Tab · Enter</span>
             </div>
             <HoverGlideList>
@@ -619,16 +619,16 @@ export function Composer() {
                   <button
                     type="button"
                     onClick={() => void sendQueuedPromptNow(activeThreadId, q.id)}
-                    title="Interrupt current turn and send now"
+                    title={tx("Interrupt current turn and send now")}
                     className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10.5px] text-accent hover:bg-accent-soft transition-colors cursor-pointer"
                   >
                     <CornerDownLeft className="h-2.5 w-2.5" />
-                    <span>Send now</span>
+                    <span>{tx("Send now")}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => removeQueuedPrompt(activeThreadId, q.id)}
-                    title="Remove from queue"
+                    title={tx("Remove from queue")}
                     className="flex items-center justify-center h-5 w-5 rounded hover:bg-raised text-faint hover:text-ink transition-colors cursor-pointer"
                   >
                     <X className="h-3 w-3" />
@@ -718,7 +718,7 @@ export function Composer() {
               <button
                 type="button"
                 onClick={() => setAddProjectModalOpen(true)}
-                title="Add or open project"
+                title={tx("Add or open project")}
                 className="flex items-center justify-center h-7 w-7 rounded-full bg-raised hover:bg-raised-hover text-muted hover:text-ink transition-colors cursor-pointer shrink-0"
               >
                 <Plus className="h-4 w-4" />
@@ -744,17 +744,17 @@ export function Composer() {
                     <button
                       type="button"
                       onClick={handleSend}
-                      title="Queue follow-up prompt (Enter)"
+                      title={tx("Queue follow-up prompt (Enter)")}
                       className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full bg-accent-soft border border-accent/35 text-accent text-[11px] font-medium hover:bg-accent/25 transition-colors cursor-pointer"
                     >
                       <Clock className="h-3 w-3" />
-                      <span>Queue</span>
+                      <span>{tx("Queue")}</span>
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => void interruptActiveThread()}
-                    title="Pause / Stop generation"
+                    title={tx("Pause / Stop generation")}
                     className="flex items-center justify-center h-8 w-8 rounded-full bg-ink text-bg hover:opacity-90 transition-opacity cursor-pointer shrink-0"
                   >
                     <Square className="h-3 w-3 fill-current" />
@@ -765,7 +765,7 @@ export function Composer() {
                   type="button"
                   disabled={!draft.trim() && attachments.length === 0}
                   onClick={handleSend}
-                  title="Send message (Enter)"
+                  title={tx("Send message (Enter)")}
                   className="flex items-center justify-center h-8 w-8 rounded-full bg-ink text-bg hover:opacity-90 disabled:opacity-35 disabled:pointer-events-none transition-opacity cursor-pointer shrink-0"
                 >
                   <ArrowUp className="h-4 w-4 stroke-[2.25]" />
@@ -787,7 +787,7 @@ export function Composer() {
                 <button
                   type="button"
                   onClick={() => setAddProjectModalOpen(true)}
-                  title="Add or open project"
+                  title={tx("Add or open project")}
                   className="flex items-center justify-center h-7 w-7 rounded-full bg-raised hover:bg-raised-hover text-muted hover:text-ink transition-colors cursor-pointer"
                 >
                   <Plus className="h-4 w-4" />
@@ -796,7 +796,7 @@ export function Composer() {
                   <button
                     type="button"
                     onClick={() => void interruptActiveThread()}
-                    title="Pause / Stop generation"
+                    title={tx("Pause / Stop generation")}
                     className="flex items-center justify-center h-8 w-8 rounded-full bg-ink text-bg hover:opacity-90 transition-opacity cursor-pointer"
                   >
                     <Square className="h-3 w-3 fill-current" />
@@ -806,7 +806,7 @@ export function Composer() {
                     type="button"
                     disabled={!draft.trim() && attachments.length === 0}
                     onClick={handleSend}
-                    title="Send message (Enter)"
+                    title={tx("Send message (Enter)")}
                     className="flex items-center justify-center h-8 w-8 rounded-full bg-ink text-bg hover:opacity-90 disabled:opacity-35 disabled:pointer-events-none transition-opacity cursor-pointer"
                   >
                     <ArrowUp className="h-4 w-4 stroke-[2.25]" />
@@ -858,7 +858,7 @@ export function Composer() {
               <span>{ACCESS_LABELS[thread.accessMode]}</span>
               {thread.planMode && (
                 <span className="px-1 rounded bg-accent-soft text-accent text-[10px]">
-                  Plan
+                  {tx("Plan")}
                 </span>
               )}
             </button>
@@ -923,7 +923,7 @@ export function Composer() {
                 </div>
 
                 <div className="pt-1 border-t border-edge/60 text-[10.5px] text-faint">
-                  Click to switch model or account
+                  {tx("Click to switch model or account")}
                 </div>
               </div>
             )}
@@ -932,7 +932,7 @@ export function Composer() {
             {hoveredMetric === "context" && !modelPopoverOpen && (
               <div className="pointer-events-none absolute right-0 bottom-full mb-2 z-30 w-[224px] rounded-xl border border-edge-strong bg-overlay backdrop-blur-2xl shadow-2xl p-3 space-y-2 animate-[fadeRoll_140ms_ease-out]">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[12px] font-medium text-ink">Context window</span>
+                  <span className="text-[12px] font-medium text-ink">{tx("Context window")}</span>
                   <span className="font-mono text-[11.5px] tabular-nums text-accent">
                     {pct}%
                   </span>
@@ -955,7 +955,7 @@ export function Composer() {
                 </div>
 
                 <div className="pt-1 border-t border-edge/60 text-[10.5px] text-faint">
-                  Click to inspect context state
+                  {tx("Click to inspect context state")}
                 </div>
               </div>
             )}

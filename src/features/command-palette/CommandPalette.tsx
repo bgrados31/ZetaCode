@@ -27,6 +27,7 @@ import type { Thread } from "../../core/contracts/types";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
+import { tx } from "../../lib/i18n";
 
 function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -64,7 +65,7 @@ function ThreadStatusMini({ thread }: { thread: Thread }) {
     return (
       <span className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded bg-accent-soft border border-accent/35 font-mono text-[9.5px] uppercase text-accent">
         <span className="h-1.5 w-1.5 rounded-full bg-accent animate-pulse" />
-        Ask
+        {tx("Ask")}
       </span>
     );
   }
@@ -72,7 +73,7 @@ function ThreadStatusMini({ thread }: { thread: Thread }) {
     return (
       <span className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded bg-warning-soft border border-warning/35 font-mono text-[9.5px] uppercase text-warning">
         <Gauge className="h-2.5 w-2.5" />
-        Limit
+        {tx("Limit")}
       </span>
     );
   }
@@ -218,7 +219,7 @@ export function CommandPalette() {
           <span className="inline-flex items-center gap-1.5">
             {t.archived && (
               <span className="px-1.5 py-[1px] rounded bg-raised font-mono text-[9.5px] text-faint">
-                Archived
+                {tx("Archived")}
               </span>
             )}
             <ThreadStatusMini thread={t} />
@@ -306,7 +307,7 @@ export function CommandPalette() {
   });
 
   return (
-    <Modal open={open} onClose={close} ariaLabel="Command Palette">
+    <Modal open={open} onClose={close} ariaLabel={tx("Command Palette")}>
       {/* One-shot 60fps Matrix reveal sweep when opening the palette */}
       <AsciiMatrixSurface
         key={`palette-open-${pulseKey}`}
@@ -329,7 +330,7 @@ export function CommandPalette() {
             setSelectedIdx(0);
           }}
           onKeyDown={handleKeyDown}
-          placeholder="Type a command, branch, or jump to a thread…"
+          placeholder={tx("Type a command, branch, or jump to a thread…")}
           className="relative z-10 flex-1 bg-transparent text-sm text-ink placeholder:text-faint focus:outline-none"
         />
         {q && (
@@ -343,7 +344,7 @@ export function CommandPalette() {
           </div>
         )}
         <span className="relative z-10">
-          <Kbd>Esc</Kbd>
+          <Kbd>{tx("Esc")}</Kbd>
         </span>
       </div>
 
@@ -364,7 +365,7 @@ export function CommandPalette() {
               className="inline-flex items-center gap-1.5 h-7 px-3 rounded-lg border border-edge bg-raised hover:bg-raised-hover text-xs text-ink transition-colors cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5 text-accent" />
-              <span>Start a new thread instead</span>
+              <span>{tx("Start a new thread instead")}</span>
             </button>
           </div>
         ) : (
@@ -440,7 +441,7 @@ export function CommandPalette() {
             <Kbd>↵</Kbd> Open
           </span>
         </div>
-        <span className="font-mono text-[10px] opacity-75">ZetaCode Search</span>
+        <span className="font-mono text-[10px] opacity-75">{tx("ZetaCode Search")}</span>
       </div>
     </Modal>
   );

@@ -35,6 +35,7 @@ import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
 import { openInExternalEditor } from "../../lib/tauri";
+import { tx } from "../../lib/i18n";
 
 function CornerStatus({
   status,
@@ -55,7 +56,7 @@ function CornerStatus({
     return (
       <span
         className="inline-flex items-center gap-1.5 shrink-0"
-        title="Agent is waiting for your input"
+        title={tx("Agent is waiting for your input")}
       >
         <span className="h-1.5 w-1.5 rounded-full bg-accent animate-pulse" />
         <span className="text-[11px] tabular-nums text-faint">{shortAge}</span>
@@ -66,7 +67,7 @@ function CornerStatus({
     return (
       <span
         className="inline-flex items-center gap-1.5 shrink-0"
-        title="Provider usage limit reached — click to switch"
+        title={tx("Provider usage limit reached — click to switch")}
       >
         <span className="h-1.5 w-1.5 rounded-full bg-warning animate-pulse" />
         <span className="text-[11px] tabular-nums text-faint">{shortAge}</span>
@@ -77,7 +78,7 @@ function CornerStatus({
     return (
       <span
         className="inline-flex items-center gap-1.5 shrink-0"
-        title="Last turn ended with an error"
+        title={tx("Last turn ended with an error")}
       >
         <span className="h-1.5 w-1.5 rounded-full bg-danger" />
         <span className="text-[11px] tabular-nums text-faint">{shortAge}</span>
@@ -88,7 +89,7 @@ function CornerStatus({
     return (
       <span
         className="inline-flex items-center gap-1.5 shrink-0"
-        title="Completed"
+        title={tx("Completed")}
       >
         <span className="h-1.5 w-1.5 rounded-full bg-success" />
         <span className="text-[11px] tabular-nums text-faint">{shortAge}</span>
@@ -378,7 +379,7 @@ export function SidebarContent({ onCloseMobile }: SidebarContentProps) {
       {/* Mobile drawer close header */}
       {onCloseMobile && (
         <div className="flex items-center justify-between h-8 px-1 shrink-0">
-          <span className="text-xs font-semibold text-ink">ZetaCode</span>
+          <span className="text-xs font-semibold text-ink">{tx("ZetaCode")}</span>
           <Button variant="ghost" size="icon" onClick={onCloseMobile}>
             <X className="h-4 w-4" />
           </Button>
@@ -396,9 +397,9 @@ export function SidebarContent({ onCloseMobile }: SidebarContentProps) {
           >
             <span className="flex items-center gap-2.5 min-w-0">
               <Plus className="h-4 w-4 text-muted shrink-0" />
-              <span className="truncate">New chat</span>
+              <span className="truncate">{tx("New chat")}</span>
             </span>
-            <span className="text-[11px] text-faint tabular-nums shrink-0">Ctrl+N</span>
+            <span className="text-[11px] text-faint tabular-nums shrink-0">{tx("Ctrl+N")}</span>
           </button>
 
           <button
@@ -409,9 +410,9 @@ export function SidebarContent({ onCloseMobile }: SidebarContentProps) {
           >
             <span className="flex items-center gap-2.5 min-w-0">
               <Search className="h-4 w-4 shrink-0" />
-              <span className="truncate">Search</span>
+              <span className="truncate">{tx("Search")}</span>
             </span>
-            <span className="text-[11px] text-faint tabular-nums shrink-0">Ctrl+K</span>
+            <span className="text-[11px] text-faint tabular-nums shrink-0">{tx("Ctrl+K")}</span>
           </button>
 
           <button
@@ -421,7 +422,7 @@ export function SidebarContent({ onCloseMobile }: SidebarContentProps) {
             className="w-full flex items-center gap-2.5 px-2 h-[30px] rounded-lg text-[13px] text-muted hover:text-ink transition-colors duration-150 cursor-pointer"
           >
             <FolderPlus className="h-4 w-4 shrink-0" />
-            <span className="truncate">Open / Import project</span>
+            <span className="truncate">{tx("Open / Import project")}</span>
           </button>
         </div>
       </HoverGlideList>
@@ -484,12 +485,12 @@ export function SidebarContent({ onCloseMobile }: SidebarContentProps) {
             {groupByProject ? (
               <>
                 <List className="h-3 w-3" />
-                <span>All</span>
+                <span>{tx("All")}</span>
               </>
             ) : (
               <>
                 <Layers className="h-3 w-3" />
-                <span>By project</span>
+                <span>{tx("By project")}</span>
               </>
             )}
           </button>
@@ -511,12 +512,12 @@ export function SidebarContent({ onCloseMobile }: SidebarContentProps) {
                   <div className="space-y-0.5">
                     <div className="group flex items-center justify-between gap-1 px-1.5 h-[26px] rounded-lg">
                       <span className="text-[11px] font-medium text-faint truncate">
-                        Quick Chats
+                        {tx("Quick Chats")}
                       </span>
                       <button
                         type="button"
                         onClick={() => void createThread("")}
-                        title="New quick chat (no project)"
+                        title={tx("New quick chat (no project)")}
                         className="flex items-center justify-center h-5 w-5 rounded text-muted hover:text-ink hover:bg-raised-hover transition-colors cursor-pointer"
                       >
                         <Plus className="h-3 w-3" />
@@ -682,7 +683,7 @@ export function SidebarContent({ onCloseMobile }: SidebarContentProps) {
         <button
           type="button"
           onClick={() => setActiveView("settings")}
-          title="Settings"
+          title={tx("Settings")}
           className={cn(
             "flex items-center justify-center h-[30px] w-[30px] rounded-lg transition-colors duration-150 cursor-pointer shrink-0",
             activeView === "settings"

@@ -38,6 +38,7 @@ import {
   type ProjectFileContent,
   type ProjectFileEntry,
 } from "../../lib/tauri";
+import { tx } from "../../lib/i18n";
 
 interface ProjectFilesPanelProps {
   projectPath: string;
@@ -349,7 +350,7 @@ export function ProjectFilesPanel({
   if (!isTauriRuntime() && changedFiles.length === 0 && openFilePaths.length === 0) {
     return (
       <div className="flex items-center justify-center h-full rounded-xl border border-edge bg-card/50 p-6 text-xs text-muted text-center">
-        Project File Explorer reads your local workspace inside the ZetaCode
+        {tx("Project File Explorer reads your local workspace inside the ZetaCode")}
         desktop app.
       </div>
     );
@@ -370,7 +371,7 @@ export function ProjectFilesPanel({
           <button
             type="button"
             onClick={() => setTreeOpen((v) => !v)}
-            title="Toggle file tree"
+            title={tx("Toggle file tree")}
             className={cn(
               "flex items-center justify-center h-6 w-6 rounded-md transition-colors cursor-pointer shrink-0",
               treeOpen
@@ -387,7 +388,7 @@ export function ProjectFilesPanel({
               type="text"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
-              placeholder="Filter files"
+              placeholder={tx("Filter files")}
               className="w-full pl-6.5 pr-2 py-1 rounded-md bg-raised/70 border border-edge/80 text-[11.5px] text-ink placeholder:text-faint focus:outline-none focus:border-accent/50"
             />
           </div>
@@ -413,7 +414,7 @@ export function ProjectFilesPanel({
           <button
             type="button"
             onClick={() => setExpandedDirs({})}
-            title="Collapse all folders"
+            title={tx("Collapse all folders")}
             className="flex items-center justify-center h-6 w-6 rounded-md text-muted hover:text-ink hover:bg-raised transition-colors cursor-pointer shrink-0"
           >
             <FoldVertical className="w-3.5 h-3.5" />
@@ -422,7 +423,7 @@ export function ProjectFilesPanel({
           <button
             type="button"
             onClick={() => void loadFolder("")}
-            title="Refresh files"
+            title={tx("Refresh files")}
             className="flex items-center justify-center h-6 w-6 rounded-md text-muted hover:text-ink hover:bg-raised transition-colors cursor-pointer shrink-0"
           >
             <RefreshIcon
@@ -452,12 +453,12 @@ export function ProjectFilesPanel({
                   {isEditing ? (
                     <>
                       <Eye className="w-3 h-3" />
-                      <span className="hidden sm:inline">View</span>
+                      <span className="hidden sm:inline">{tx("View")}</span>
                     </>
                   ) : (
                     <>
                       <Pencil className="w-3 h-3" />
-                      <span className="hidden sm:inline">Edit</span>
+                      <span className="hidden sm:inline">{tx("Edit")}</span>
                     </>
                   )}
                 </button>
@@ -467,7 +468,7 @@ export function ProjectFilesPanel({
                       type="button"
                       onClick={() => void handleSave()}
                       disabled={!isDirty || saving}
-                      title="Save file (Ctrl+S)"
+                      title={tx("Save file (Ctrl+S)")}
                       className={cn(
                         "flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10.5px] font-medium transition-colors",
                         isDirty && !saving
@@ -487,7 +488,7 @@ export function ProjectFilesPanel({
                     <button
                       type="button"
                       onClick={handleRevert}
-                      title="Cancel and revert changes"
+                      title={tx("Cancel and revert changes")}
                       className="p-1 rounded-md text-muted hover:text-ink hover:bg-raised transition-colors cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
@@ -499,7 +500,7 @@ export function ProjectFilesPanel({
             <button
               type="button"
               onClick={() => setWrapLines((w) => !w)}
-              title="Toggle word wrap"
+              title={tx("Toggle word wrap")}
               className={cn(
                 "p-1 rounded-md transition-colors cursor-pointer",
                 wrapLines
@@ -516,7 +517,7 @@ export function ProjectFilesPanel({
                 setCopiedFile(true);
                 setTimeout(() => setCopiedFile(false), 1500);
               }}
-              title="Copy file contents"
+              title={tx("Copy file contents")}
               className="p-1 rounded-md text-muted hover:text-ink hover:bg-raised transition-colors cursor-pointer"
             >
               {copiedFile ? (
@@ -529,7 +530,7 @@ export function ProjectFilesPanel({
               <button
                 type="button"
                 onClick={() => onReferenceInChat(openFile.relativePath)}
-                title="Copy @path reference for chat"
+                title={tx("Copy @path reference for chat")}
                 className="flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-accent/15 text-accent hover:bg-accent/25 text-[10.5px] font-mono transition-colors cursor-pointer"
               >
                 <AtSign className="w-3 h-3" />
@@ -655,11 +656,11 @@ export function ProjectFilesPanel({
 
           {loadingFile && !activeDiff ? (
             <div className="flex-1 flex items-center justify-center text-xs font-mono text-faint">
-              Loading file…
+              {tx("Loading file…")}
             </div>
           ) : !openFile && !activeDiff ? (
             <div className="flex-1 flex items-center justify-center text-xs text-faint select-none">
-              Choose a file to see it here
+              {tx("Choose a file to see it here")}
             </div>
           ) : (
             <>
@@ -680,13 +681,13 @@ export function ProjectFilesPanel({
                   </span>
                   {isDirty && (
                     <span
-                      title="Unsaved changes"
+                      title={tx("Unsaved changes")}
                       className="w-2 h-2 rounded-full bg-warning shrink-0"
                     />
                   )}
                   {savedFlash && !isDirty && (
                     <span className="text-[10px] font-mono text-success shrink-0">
-                      Saved
+                      {tx("Saved")}
                     </span>
                   )}
                 </div>
@@ -708,7 +709,7 @@ export function ProjectFilesPanel({
                         )}
                       >
                         <FileDiff className="w-3 h-3" />
-                        <span>Diff</span>
+                        <span>{tx("Diff")}</span>
                       </button>
                       {openFile && (
                         <button
@@ -721,7 +722,7 @@ export function ProjectFilesPanel({
                               : "text-muted hover:text-ink",
                           )}
                         >
-                          File
+                          {tx("File")}
                         </button>
                       )}
                     </div>

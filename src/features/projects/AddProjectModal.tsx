@@ -21,6 +21,7 @@ import {
   type GitHubAuthStatus,
   type GitHubRepoItem,
 } from "../../lib/tauri";
+import { tx } from "../../lib/i18n";
 
 interface LocalProjectInfo {
   name: string;
@@ -244,12 +245,12 @@ export function AddProjectModal() {
   };
 
   return (
-    <Modal open={open} onClose={close} ariaLabel="Open or import project">
+    <Modal open={open} onClose={close} ariaLabel={tx("Open or import project")}>
       {/* Header */}
       <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-edge">
         <div className="flex items-center gap-2">
           <FolderPlus className="h-4 w-4 text-accent" />
-          <h2 className="text-sm font-semibold text-ink">Open or Import Project</h2>
+          <h2 className="text-sm font-semibold text-ink">{tx("Open or Import Project")}</h2>
         </div>
         <Button variant="ghost" size="icon" onClick={close}>
           <X className="h-4 w-4" />
@@ -271,7 +272,7 @@ export function AddProjectModal() {
             )}
           >
             <FolderOpen className="h-3.5 w-3.5" />
-            <span>Local Folder</span>
+            <span>{tx("Local Folder")}</span>
           </button>
           <button
             type="button"
@@ -285,7 +286,7 @@ export function AddProjectModal() {
             )}
           >
             <GitHubIcon size={14} />
-            <span>Import from GitHub</span>
+            <span>{tx("Import from GitHub")}</span>
           </button>
         </div>
       </div>
@@ -306,7 +307,7 @@ export function AddProjectModal() {
               ) : (
                 <FolderOpen className="h-4 w-4 text-accent" />
               )}
-              <span>Browse local folder…</span>
+              <span>{tx("Browse local folder…")}</span>
             </Button>
 
             <div className="flex items-center gap-2">
@@ -325,14 +326,14 @@ export function AddProjectModal() {
                   onKeyDown={(e) => {
                     if (e.key === "Enter") void handleAddLocalPath();
                   }}
-                  placeholder="C:/Projects/my-app"
+                  placeholder={tx("C:/Projects/my-app")}
                   className="w-full pr-9"
                 />
                 <button
                   type="button"
                   onClick={() => void handlePickPathInto("local")}
-                  title="Choose folder"
-                  aria-label="Choose local folder"
+                  title={tx("Choose folder")}
+                  aria-label={tx("Choose local folder")}
                   className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center h-7 w-7 rounded-md text-muted hover:text-accent hover:bg-raised transition-colors cursor-pointer"
                 >
                   <FolderOpen className="h-4 w-4" />
@@ -344,7 +345,7 @@ export function AddProjectModal() {
                 disabled={busy || !localPath.trim()}
                 onClick={() => void handleAddLocalPath()}
               >
-                Open
+                {tx("Open")}
               </Button>
             </div>
           </div>
@@ -369,14 +370,14 @@ export function AddProjectModal() {
                         size="xs"
                         onClick={() => void handleConnectGitHub()}
                       >
-                        Connect GitHub
+                        {tx("Connect GitHub")}
                       </Button>
                     )}
                     <button
                       type="button"
                       onClick={() => void loadGitHubRepos()}
                       disabled={ghLoading}
-                      title="Refresh repositories"
+                      title={tx("Refresh repositories")}
                       className="flex items-center justify-center h-6 w-6 rounded-md text-muted hover:text-ink hover:bg-raised transition-colors cursor-pointer"
                     >
                       <RefreshCw className={cn("h-3 w-3", ghLoading && "animate-spin")} />
@@ -391,7 +392,7 @@ export function AddProjectModal() {
                       <input
                         value={ghQuery}
                         onChange={(e) => setGhQuery(e.target.value)}
-                        placeholder="Filter your repositories..."
+                        placeholder={tx("Filter your repositories...")}
                         className="w-full h-8 pl-8 pr-2.5 rounded-lg bg-card border border-edge text-xs text-ink placeholder:text-faint focus:outline-none focus:border-accent/60"
                       />
                     </div>
@@ -399,11 +400,11 @@ export function AddProjectModal() {
                       {ghLoading && ghRepos.length === 0 ? (
                         <div className="flex items-center justify-center gap-2 py-4 text-xs text-muted">
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          <span>Loading repositories…</span>
+                          <span>{tx("Loading repositories…")}</span>
                         </div>
                       ) : filteredRepos.length === 0 ? (
                         <div className="py-3 text-center text-[11px] text-faint">
-                          No matching repositories found.
+                          {tx("No matching repositories found.")}
                         </div>
                       ) : (
                         filteredRepos.map((repo) => {
@@ -459,7 +460,7 @@ export function AddProjectModal() {
                   </>
                 ) : (
                   <p className="text-[11px] text-faint">
-                    Sign in with GitHub CLI to browse your private &amp; public repos, or paste any
+                    {tx("Sign in with GitHub CLI to browse your private & public repos, or paste any")}
                     public repository URL below.
                   </p>
                 )}
@@ -468,7 +469,7 @@ export function AddProjectModal() {
 
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-muted">
-                GitHub repository (owner/repo or public URL)
+                {tx("GitHub repository (owner/repo or public URL)")}
               </label>
               <Input
                 value={repoUrl}
@@ -482,20 +483,20 @@ export function AddProjectModal() {
 
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-muted">
-                Clone into folder (optional)
+                {tx("Clone into folder (optional)")}
               </label>
               <div className="relative">
                 <Input
                   value={cloneParent}
                   onChange={(e) => setCloneParent(e.target.value)}
-                  placeholder="Default: ~/Projects"
+                  placeholder={tx("Default: ~/Projects")}
                   className="w-full pr-9"
                 />
                 <button
                   type="button"
                   onClick={() => void handlePickPathInto("cloneParent")}
-                  title="Choose destination folder"
-                  aria-label="Choose clone destination folder"
+                  title={tx("Choose destination folder")}
+                  aria-label={tx("Choose clone destination folder")}
                   className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center h-7 w-7 rounded-md text-muted hover:text-accent hover:bg-raised transition-colors cursor-pointer"
                 >
                   <FolderOpen className="h-4 w-4" />
@@ -513,12 +514,12 @@ export function AddProjectModal() {
               {busy ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Cloning repository…</span>
+                  <span>{tx("Cloning repository…")}</span>
                 </>
               ) : (
                 <>
                   <GitHubIcon size={15} />
-                  <span>Clone &amp; Open Project</span>
+                  <span>{tx("Clone & Open Project")}</span>
                 </>
               )}
             </Button>
@@ -560,7 +561,7 @@ export function AddProjectModal() {
                       close();
                     }}
                   >
-                    New chat
+                    {tx("New chat")}
                   </Button>
                 </div>
               ))}

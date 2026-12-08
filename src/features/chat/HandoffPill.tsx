@@ -1,6 +1,7 @@
 import { ArrowRight, ArrowRightLeft, Layers } from "lucide-react";
 import { AsciiMatrixSurface, DecodeText } from "../../components/ui";
 import { useZetaStore } from "../../core/store/useZetaStore";
+import { tx } from "../../lib/i18n";
 
 interface HandoffPillProps {
   fromProvider: string;
@@ -43,7 +44,7 @@ export function HandoffPill({
           setInspectorOpen(true);
           setInspectorTab("context");
         }}
-        title="Click to inspect Compact Context State in side panel"
+        title={tx("Click to inspect Compact Context State in side panel")}
         className="group relative overflow-hidden inline-flex flex-wrap items-center justify-center gap-2.5 px-4 py-1.5 rounded-full border border-edge-strong hover:border-accent/45 bg-terminal transition-colors duration-200 text-xs text-muted cursor-pointer shadow-sm"
       >
         {/* Crisp 60fps continuous Matrix background matching ApprovalCard's header strip */}

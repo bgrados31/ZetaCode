@@ -1,6 +1,7 @@
 import { ArrowRight, CheckCircle2, Clock, Cpu, RefreshCw } from "lucide-react";
 import { AsciiMatrixSurface, DecodeText, HoverGlideList } from "../../components/ui";
 import { useZetaStore } from "../../core/store/useZetaStore";
+import { tx } from "../../lib/i18n";
 
 interface RateLimitHandoffCardProps {
   threadId: string;
@@ -73,7 +74,7 @@ export function RateLimitHandoffCard({
             {currentHarness?.displayName ?? provider} ({model}) reached its usage limit
           </h4>
           <p className="text-xs text-muted leading-relaxed">
-            Your work is safely checkpointed. Hand off the compact context state (
+            {tx("Your work is safely checkpointed. Hand off the compact context state (")}
             <span className="font-mono text-ink/90">
               ~{(compactTokens / 1000).toFixed(1)}k tokens
             </span>

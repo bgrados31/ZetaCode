@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { cn } from "../../lib/cn";
 import { isUiInteracting } from "../../lib/perfMode";
+import { tx } from "../../lib/i18n";
 
 const LEVEL_LABELS: Record<string, string> = {
   none: "None",
@@ -392,7 +393,7 @@ export function AsciiEffortSlider({
     <div className="space-y-2 select-none">
       <div className="px-0.5 space-y-0.5">
         <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-faint">
-          REASONING
+          {tx("REASONING")}
         </div>
         <div
           key={activeValue}
@@ -406,7 +407,7 @@ export function AsciiEffortSlider({
         ref={trackRef}
         role="slider"
         tabIndex={0}
-        aria-label="Reasoning effort"
+        aria-label={tx("Reasoning effort")}
         aria-valuemin={0}
         aria-valuemax={n - 1}
         aria-valuenow={activeIdx}

@@ -29,6 +29,7 @@ import { cn } from "../../lib/cn";
 import { ApprovalCard } from "./ApprovalCard";
 import { HandoffPill } from "./HandoffPill";
 import { RateLimitHandoffCard } from "./RateLimitHandoffCard";
+import { tx } from "../../lib/i18n";
 
 const FILE_EXT_RE = /\.(tsx?|jsx?|css|json|sql|rs|md|luau|toml|html)$/i;
 const VIDEO_EXT_RE = /\.(mp4|webm|mov|mkv)$/i;
@@ -201,11 +202,11 @@ const CodeFence = memo(function CodeFence({
           <button
             type="button"
             onClick={() => openSnippetInInspector(lang || "snippet", lang || "ts", code)}
-            title="Open snippet in side panel"
+            title={tx("Open snippet in side panel")}
             className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-raised hover:text-ink transition-colors cursor-pointer"
           >
             <PanelRightOpen className="h-3 w-3" />
-            <span>Panel</span>
+            <span>{tx("Panel")}</span>
           </button>
           <button
             type="button"
@@ -457,7 +458,7 @@ function ActivityRail({
         >
           <span className="flex items-center justify-center h-3 w-3 rounded-full border border-dashed border-faint/55" />
           <span className="font-medium text-muted/90 group-hover:text-ink transition-colors">
-            Thought process
+            {tx("Thought process")}
           </span>
           {summaryParts.length > 0 && (
             <>
@@ -587,7 +588,7 @@ function ActivityRail({
                     <Terminal className="h-2.5 w-2.5 text-faint group-hover:text-ink transition-colors" />
                   </span>
                 )}
-                  <span className="text-faint shrink-0">Ran</span>
+                  <span className="text-faint shrink-0">{tx("Ran")}</span>
                   <span className="font-mono text-muted group-hover:text-ink truncate">
                     {t.summary}
                   </span>
@@ -718,7 +719,7 @@ export const MessageItem = memo(function MessageItem({
               />
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-[10.5px] text-faint">
-                  Rewinds files &amp; transcript to this turn
+                  {tx("Rewinds files & transcript to this turn")}
                 </span>
                 <div className="flex items-center gap-2">
                   <button
@@ -726,7 +727,7 @@ export const MessageItem = memo(function MessageItem({
                     onClick={() => setEditing(false)}
                     className="h-7 px-2.5 rounded-lg text-xs text-muted hover:text-ink hover:bg-raised transition-colors cursor-pointer"
                   >
-                    Cancel
+                    {tx("Cancel")}
                   </button>
                   <button
                     type="button"
@@ -735,7 +736,7 @@ export const MessageItem = memo(function MessageItem({
                     className="inline-flex items-center gap-1.5 h-7 px-3 rounded-lg bg-ink text-bg text-xs font-medium hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer"
                   >
                     <RotateCcw className="h-3 w-3" />
-                    <span>Rollback &amp; Re-run</span>
+                    <span>{tx("Rollback & Re-run")}</span>
                   </button>
                 </div>
               </div>
@@ -787,17 +788,17 @@ export const MessageItem = memo(function MessageItem({
               className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] text-faint hover:text-accent hover:bg-accent/10 transition-colors cursor-pointer"
             >
               <GitBranch className="h-3 w-3" />
-              <span>Restore checkpoint</span>
+              <span>{tx("Restore checkpoint")}</span>
             </button>
           )}
           <button
             type="button"
             onClick={startEdit}
-            title="Edit prompt & rollback thread to this checkpoint"
+            title={tx("Edit prompt & rollback thread to this checkpoint")}
             className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] text-faint hover:text-ink hover:bg-raised transition-colors cursor-pointer"
           >
             <RotateCcw className="h-3 w-3" />
-            <span>Edit &amp; Rollback</span>
+            <span>{tx("Edit & Rollback")}</span>
           </button>
         </div>
       </div>
@@ -857,7 +858,7 @@ export const MessageItem = memo(function MessageItem({
           {isStreaming ? (
             <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-accent">
               <span className="h-1.5 w-1.5 rounded-full bg-accent animate-pulse" />
-              <span>LIVE</span>
+              <span>{tx("LIVE")}</span>
             </span>
           ) : (
             <span className="font-mono text-[10.5px] text-faint opacity-0 group-hover/msg:opacity-100 transition-opacity tabular-nums">
@@ -886,7 +887,7 @@ export const MessageItem = memo(function MessageItem({
       {isStreamingText && (
         <div className="flex items-center gap-2 pt-0.5 text-[11px] font-mono text-faint select-none">
           <AsciiSignalBar width={28} height={8} tone="accent" />
-          <span className="text-accent/90">Streaming</span>
+          <span className="text-accent/90">{tx("Streaming")}</span>
           <span className="opacity-45">·</span>
           <StreamingElapsedText active={isStreamingText} />
         </div>
@@ -927,20 +928,20 @@ export const MessageItem = memo(function MessageItem({
           <button
             type="button"
             onClick={() => void forkThreadFromMessage(message.threadId, message.id)}
-            title="Fork a new branch from this message"
+            title={tx("Fork a new branch from this message")}
             className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-raised hover:text-ink transition-colors cursor-pointer"
           >
             <GitFork className="h-3 w-3" />
-            <span>Fork from here</span>
+            <span>{tx("Fork from here")}</span>
           </button>
           <button
             type="button"
             onClick={() => void regenerateMessage(message.threadId, message.id)}
-            title="Regenerate response from this checkpoint"
+            title={tx("Regenerate response from this checkpoint")}
             className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-raised hover:text-ink transition-colors cursor-pointer"
           >
             <RefreshCw className="h-3 w-3" />
-            <span>Regenerate</span>
+            <span>{tx("Regenerate")}</span>
           </button>
           <span className="opacity-35 px-0.5">·</span>
           {message.model && <span className="font-mono">{message.model}</span>}

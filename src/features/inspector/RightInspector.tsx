@@ -64,6 +64,7 @@ import {
   type LocalPort,
 } from "../../lib/tauri";
 import type { SideChatAttachment, SideChatSession } from "./SideChatPanel";
+import { tx } from "../../lib/i18n";
 
 const BrowserPanel = lazy(() =>
   import("./BrowserPanel").then((m) => ({ default: m.BrowserPanel })),
@@ -168,7 +169,7 @@ function DiffViewer({
             <button
               type="button"
               onClick={() => setWrapLines((w) => !w)}
-              title="Toggle word wrap"
+              title={tx("Toggle word wrap")}
               className={cn(
                 "flex items-center justify-center h-6 w-6 rounded-md transition-colors cursor-pointer",
                 wrapLines
@@ -181,7 +182,7 @@ function DiffViewer({
             <button
               type="button"
               onClick={handleCopy}
-              title="Copy diff"
+              title={tx("Copy diff")}
               className="flex items-center justify-center h-6 w-6 rounded-md text-faint hover:text-ink hover:bg-raised transition-colors cursor-pointer"
             >
               {copied ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
@@ -417,7 +418,7 @@ function PanelLauncher({
 
       {/* Actions */}
       <div className="space-y-1">
-        <div className="px-2 text-[11px] font-medium text-faint">Actions</div>
+        <div className="px-2 text-[11px] font-medium text-faint">{tx("Actions")}</div>
         <HoverGlideList>
           <div className="space-y-0.5">
             {terminalFavorites.slice(0, 2).map((fav) => (
@@ -444,7 +445,7 @@ function PanelLauncher({
               className="w-full flex items-center gap-2.5 px-2 h-8 rounded-lg text-xs text-faint hover:text-ink transition-colors duration-150 cursor-pointer"
             >
               <AddIcon className="h-3.5 w-3.5 shrink-0" />
-              <span>Add action</span>
+              <span>{tx("Add action")}</span>
             </button>
           </div>
         </HoverGlideList>
@@ -452,7 +453,7 @@ function PanelLauncher({
 
       {/* Open tools with gliding hover wash */}
       <div className="space-y-0.5">
-        <div className="px-2 pb-1 text-[11px] font-medium text-faint">Open</div>
+        <div className="px-2 pb-1 text-[11px] font-medium text-faint">{tx("Open")}</div>
         <HoverGlideList>
           <div className="space-y-0.5">
             {openItems.map((item) => {
@@ -481,11 +482,11 @@ function PanelLauncher({
       {isTauriRuntime() && (
         <div className="space-y-1">
           <div className="flex items-center justify-between px-2 pb-0.5">
-            <span className="text-[11px] font-medium text-faint">Ports</span>
+            <span className="text-[11px] font-medium text-faint">{tx("Ports")}</span>
             <button
               type="button"
               onClick={scanPorts}
-              title="Refresh active local ports"
+              title={tx("Refresh active local ports")}
               className="flex items-center justify-center h-5 w-5 rounded-md text-faint hover:text-ink hover:bg-raised/60 transition-colors cursor-pointer"
             >
               <RefreshIcon
@@ -519,7 +520,7 @@ function PanelLauncher({
 
       {/* Zeron-style Side chats tree with curved SVG branches */}
       <div className="space-y-1">
-        <div className="px-2 pb-0.5 text-[11px] font-medium text-faint">Side chats</div>
+        <div className="px-2 pb-0.5 text-[11px] font-medium text-faint">{tx("Side chats")}</div>
         <div className="px-1.5">
           {/* Project root node */}
           <div className="flex items-center gap-2 h-7 px-1 text-xs text-ink font-medium">
@@ -553,7 +554,7 @@ function PanelLauncher({
                   className="flex-1 flex items-center gap-2 h-7 px-2 rounded-lg text-xs text-faint hover:text-ink hover:bg-raised/60 transition-colors cursor-pointer"
                 >
                   <AddIcon className="h-3.5 w-3.5 shrink-0" />
-                  <span>Start a side chat</span>
+                  <span>{tx("Start a side chat")}</span>
                 </button>
               </div>
             ) : (
@@ -600,7 +601,7 @@ function PanelLauncher({
                       {showAllSideChats ? (
                         <>
                           <AltArrowUpIcon className="w-3 h-3" />
-                          <span>Show less</span>
+                          <span>{tx("Show less")}</span>
                         </>
                       ) : (
                         <>
@@ -963,7 +964,7 @@ function InspectorBody() {
           <button
             type="button"
             onClick={() => setInspectorTab("launcher")}
-            title="Open a panel tab (Terminal, Git & GitHub, Files, Context)"
+            title={tx("Open a panel tab (Terminal, Git & GitHub, Files, Context)")}
             className={cn(
               "flex items-center justify-center h-7 w-7 rounded-lg transition-colors duration-150 cursor-pointer shrink-0 border",
               inspectorTab === "launcher"
@@ -979,7 +980,7 @@ function InspectorBody() {
           variant="ghost"
           size="icon"
           className="h-7 w-7 shrink-0"
-          title="Close panel (Ctrl+J)"
+          title={tx("Close panel (Ctrl+J)")}
           onClick={() => setInspectorOpen(false)}
         >
           <X className="h-3.5 w-3.5" />
@@ -996,7 +997,7 @@ function InspectorBody() {
         <Suspense
           fallback={
             <div className="flex-1 flex items-center justify-center text-xs font-mono text-faint">
-              Loading panel…
+              {tx("Loading panel…")}
             </div>
           }
         >
@@ -1057,13 +1058,13 @@ function InspectorBody() {
           <>
             {!activeFile ? (
               <div className="py-10 text-center space-y-2">
-                <p className="text-xs text-faint">No file open in this panel.</p>
+                <p className="text-xs text-faint">{tx("No file open in this panel.")}</p>
                 <Button
                   variant="secondary"
                   size="xs"
                   onClick={() => setInspectorTab("git")}
                 >
-                  Browse Git changes
+                  {tx("Browse Git changes")}
                 </Button>
               </div>
             ) : (
@@ -1098,7 +1099,7 @@ function InspectorBody() {
           <div className="space-y-3">
             <div className="rounded-xl border border-edge bg-card/60 p-3.5 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold text-ink">Compact Context State</h3>
+                <h3 className="text-xs font-semibold text-ink">{tx("Compact Context State")}</h3>
                 <Badge variant="accent">
                   ~{thread.compactState.estimatedTokens.toLocaleString()} tokens
                 </Badge>
@@ -1109,9 +1110,9 @@ function InspectorBody() {
             </div>
 
             <div className="rounded-xl border border-edge bg-card/60 p-3.5 space-y-2">
-              <h4 className="text-xs font-semibold text-ink">Key Decisions</h4>
+              <h4 className="text-xs font-semibold text-ink">{tx("Key Decisions")}</h4>
               {thread.compactState.decisions.length === 0 ? (
-                <p className="text-xs text-faint">None recorded yet.</p>
+                <p className="text-xs text-faint">{tx("None recorded yet.")}</p>
               ) : (
                 <ul className="space-y-1.5 text-xs text-muted list-disc pl-4">
                   {thread.compactState.decisions.map((d, idx) => (
@@ -1122,12 +1123,12 @@ function InspectorBody() {
             </div>
 
             <div className="rounded-xl border border-edge bg-card/60 p-3.5 space-y-2">
-              <h4 className="text-xs font-semibold text-ink">Next Step</h4>
+              <h4 className="text-xs font-semibold text-ink">{tx("Next Step")}</h4>
               <p className="text-xs text-muted">{thread.compactState.nextStep}</p>
             </div>
 
             <div className="rounded-xl border border-edge bg-card/60 p-3.5 space-y-2">
-              <h4 className="text-xs font-semibold text-ink">Live Provider Sessions</h4>
+              <h4 className="text-xs font-semibold text-ink">{tx("Live Provider Sessions")}</h4>
               <div className="space-y-1.5">
                 {Object.values(thread.providerSessions).map((ses) => (
                   <div
@@ -1295,7 +1296,7 @@ export function RightInspector() {
           <div
             role="separator"
             aria-orientation="vertical"
-            aria-label="Resize inspector (double-click to reset)"
+            aria-label={tx("Resize inspector (double-click to reset)")}
             onPointerDown={onResizePointerDown}
             onDoubleClick={() => setInspectorWidth(440)}
             className="absolute top-0 left-0 -ml-2 w-4 h-full cursor-col-resize z-20 group flex justify-center touch-none"
@@ -1319,7 +1320,7 @@ export function RightInspector() {
           open={inspectorOpen}
           onClose={() => setInspectorOpen(false)}
           side="right"
-          ariaLabel="Diff and Context Inspector"
+          ariaLabel={tx("Diff and Context Inspector")}
         >
           <InspectorBody />
         </Drawer>

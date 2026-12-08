@@ -24,6 +24,7 @@ import {
   type GitHubIssue,
   type GitHubPullRequest,
 } from "../../lib/tauri";
+import { tx } from "../../lib/i18n";
 
 type SubView = "prs" | "issues";
 type StateFilter = "open" | "all";
@@ -178,7 +179,7 @@ export function GitHubPanel({
               )}
             >
               <GitPullRequest className="w-3.5 h-3.5" />
-              <span>PRs</span>
+              <span>{tx("PRs")}</span>
               {prs.length > 0 && (
                 <span className="text-[10px] opacity-80">{prs.length}</span>
               )}
@@ -194,7 +195,7 @@ export function GitHubPanel({
               )}
             >
               <AlertCircle className="w-3.5 h-3.5" />
-              <span>Issues</span>
+              <span>{tx("Issues")}</span>
               {issues.length > 0 && (
                 <span className="text-[10px] opacity-80">{issues.length}</span>
               )}
@@ -220,7 +221,7 @@ export function GitHubPanel({
             type="button"
             onClick={() => void loadData()}
             disabled={loading}
-            title="Refresh from GitHub"
+            title={tx("Refresh from GitHub")}
             className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-raised/70 border border-edge transition-colors cursor-pointer disabled:opacity-40"
           >
             <RefreshCw className={cn("w-3.5 h-3.5", loading && "animate-spin")} />
@@ -274,13 +275,13 @@ export function GitHubPanel({
                 className="w-full justify-center text-xs"
               >
                 <Terminal className="w-3.5 h-3.5" />
-                Open Integrated Terminal
+                {tx("Open Integrated Terminal")}
               </Button>
             )}
           </div>
         ) : loading && prs.length === 0 && issues.length === 0 ? (
           <div className="py-10 text-center text-xs text-faint font-mono">
-            Fetching from GitHub…
+            {tx("Fetching from GitHub…")}
           </div>
         ) : subView === "prs" ? (
           filteredPrs.length === 0 ? (
@@ -299,15 +300,15 @@ export function GitHubPanel({
                       <span className="text-[11px] font-mono text-accent">
                         #{pr.number}
                       </span>
-                      {pr.isDraft && <Badge variant="muted">Draft</Badge>}
+                      {pr.isDraft && <Badge variant="muted">{tx("Draft")}</Badge>}
                       {pr.reviewDecision === "APPROVED" && (
-                        <Badge variant="success">Approved</Badge>
+                        <Badge variant="success">{tx("Approved")}</Badge>
                       )}
                       {pr.reviewDecision === "CHANGES_REQUESTED" && (
-                        <Badge variant="warning">Changes</Badge>
+                        <Badge variant="warning">{tx("Changes")}</Badge>
                       )}
                       {pr.state === "MERGED" && (
-                        <Badge variant="accent">Merged</Badge>
+                        <Badge variant="accent">{tx("Merged")}</Badge>
                       )}
                     </div>
                     <h4 className="text-xs font-medium text-ink mt-1 leading-snug break-words">
@@ -317,7 +318,7 @@ export function GitHubPanel({
                   <button
                     type="button"
                     onClick={() => void openExternalLink(pr.url)}
-                    title="Open on GitHub"
+                    title={tx("Open on GitHub")}
                     className="p-1 rounded-md text-faint hover:text-ink hover:bg-raised transition-colors shrink-0 cursor-pointer"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -351,7 +352,7 @@ export function GitHubPanel({
                       className="flex-1 flex items-center justify-center gap-1 px-2 py-1 rounded-lg bg-accent/15 text-accent hover:bg-accent/25 text-[11px] font-medium transition-colors cursor-pointer"
                     >
                       <Sparkles className="w-3 h-3" />
-                      <span>Review in Chat</span>
+                      <span>{tx("Review in Chat")}</span>
                     </button>
                   )}
                   <button
@@ -398,7 +399,7 @@ export function GitHubPanel({
                 <button
                   type="button"
                   onClick={() => void openExternalLink(issue.url)}
-                  title="Open on GitHub"
+                  title={tx("Open on GitHub")}
                   className="p-1 rounded-md text-faint hover:text-ink hover:bg-raised transition-colors shrink-0 cursor-pointer"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -430,7 +431,7 @@ export function GitHubPanel({
                     className="w-full flex items-center justify-center gap-1 px-2 py-1 rounded-lg bg-accent/15 text-accent hover:bg-accent/25 text-[11px] font-medium transition-colors cursor-pointer"
                   >
                     <Sparkles className="w-3 h-3" />
-                    <span>Solve Issue in Chat</span>
+                    <span>{tx("Solve Issue in Chat")}</span>
                   </button>
                 </div>
               )}

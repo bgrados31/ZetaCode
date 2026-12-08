@@ -35,6 +35,7 @@ import {
   terminalKillNative,
   type TerminalCompletion,
 } from "../../lib/tauri";
+import { tx } from "../../lib/i18n";
 
 interface TerminalLine {
   id: string;
@@ -616,7 +617,7 @@ export function IntegratedTerminal({
               <button
                 type="button"
                 onClick={handleNewTab}
-                title="New terminal shell"
+                title={tx("New terminal shell")}
                 className="p-1 rounded-lg text-muted hover:text-ink hover:bg-raised/60 transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -628,7 +629,7 @@ export function IntegratedTerminal({
             <button
               type="button"
               onClick={() => setSnippetsOpen((o) => !o)}
-              title="Favorite commands & clipboard"
+              title={tx("Favorite commands & clipboard")}
               className={cn(
                 "flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium border transition-colors cursor-pointer",
                 snippetsOpen
@@ -637,12 +638,12 @@ export function IntegratedTerminal({
               )}
             >
               <Bookmark className="w-3 h-3" />
-              <span>Commands</span>
+              <span>{tx("Commands")}</span>
             </button>
             <button
               type="button"
               onClick={() => void handleCopyOutput()}
-              title="Copy terminal output"
+              title={tx("Copy terminal output")}
               className="p-1 rounded-md text-muted hover:text-ink hover:bg-raised/60 transition-colors cursor-pointer"
             >
               {copied ? (
@@ -662,7 +663,7 @@ export function IntegratedTerminal({
                   ),
                 )
               }
-              title="Clear terminal (Ctrl+L)"
+              title={tx("Clear terminal (Ctrl+L)")}
               className="p-1 rounded-md text-muted hover:text-ink hover:bg-raised/60 transition-colors cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -670,7 +671,7 @@ export function IntegratedTerminal({
             <button
               type="button"
               onClick={() => openSettings("terminal")}
-              title="Terminal / Shell settings"
+              title={tx("Terminal / Shell settings")}
               className="p-1 rounded-md text-muted hover:text-ink hover:bg-raised/60 transition-colors cursor-pointer"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -745,7 +746,7 @@ export function IntegratedTerminal({
                 className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-accent/15 text-accent hover:bg-accent/25 border border-accent/35 transition-colors cursor-pointer"
               >
                 <Sparkles className="w-3 h-3" />
-                <span>Ask Agent to Fix</span>
+                <span>{tx("Ask Agent to Fix")}</span>
               </button>
             )}
           </div>
@@ -776,7 +777,7 @@ export function IntegratedTerminal({
                       : "text-muted hover:text-ink",
                   )}
                 >
-                  Favorites
+                  {tx("Favorites")}
                 </button>
                 <button
                   type="button"
@@ -788,7 +789,7 @@ export function IntegratedTerminal({
                       : "text-muted hover:text-ink",
                   )}
                 >
-                  Recent &amp; Clipboard
+                  {tx("Recent & Clipboard")}
                 </button>
               </div>
               <button
@@ -816,7 +817,7 @@ export function IntegratedTerminal({
                           inputRef.current?.focus();
                         }}
                         className="min-w-0 flex-1 text-left cursor-pointer"
-                        title="Insert into prompt"
+                        title={tx("Insert into prompt")}
                       >
                         <div className="text-xs font-medium text-ink truncate">
                           {fav.label}
@@ -829,7 +830,7 @@ export function IntegratedTerminal({
                         <button
                           type="button"
                           onClick={() => void executeCommand(fav.command)}
-                          title="Run now"
+                          title={tx("Run now")}
                           className="p-1.5 rounded-md bg-accent/15 text-accent hover:bg-accent/25 transition-colors cursor-pointer"
                         >
                           <Play className="w-3 h-3" />
@@ -837,7 +838,7 @@ export function IntegratedTerminal({
                         <button
                           type="button"
                           onClick={() => removeTerminalFavorite(fav.id)}
-                          title="Remove favorite"
+                          title={tx("Remove favorite")}
                           className="p-1.5 rounded-md text-faint hover:text-danger hover:bg-danger-soft transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3 h-3" />
@@ -849,13 +850,13 @@ export function IntegratedTerminal({
                   {/* Add Favorite Form */}
                   <div className="pt-2 mt-2 border-t border-edge space-y-1.5">
                     <div className="text-[10.5px] font-medium text-faint uppercase tracking-wider px-0.5">
-                      Add Favorite
+                      {tx("Add Favorite")}
                     </div>
                     <input
                       type="text"
                       value={newFavLabel}
                       onChange={(e) => setNewFavLabel(e.target.value)}
-                      placeholder="Label (e.g. Tauri Dev)"
+                      placeholder={tx("Label (e.g. Tauri Dev)")}
                       className="w-full px-2.5 py-1.5 rounded-lg bg-bg border border-edge text-xs text-ink placeholder:text-faint focus:outline-none focus:border-accent/50"
                     />
                     <div className="flex items-center gap-1.5">
@@ -870,7 +871,7 @@ export function IntegratedTerminal({
                             setNewFavCmd("");
                           }
                         }}
-                        placeholder="Command (e.g. bun run tauri dev)"
+                        placeholder={tx("Command (e.g. bun run tauri dev)")}
                         className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-bg border border-edge text-xs font-mono text-ink placeholder:text-faint focus:outline-none focus:border-accent/50"
                       />
                       <button
@@ -884,7 +885,7 @@ export function IntegratedTerminal({
                         }}
                         className="px-2.5 py-1.5 rounded-lg bg-accent/15 text-accent hover:bg-accent/25 disabled:opacity-40 text-xs font-medium cursor-pointer"
                       >
-                        Add
+                        {tx("Add")}
                       </button>
                     </div>
                   </div>
@@ -897,12 +898,12 @@ export function IntegratedTerminal({
                     className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-raised hover:bg-raised-hover border border-edge text-xs text-ink font-medium transition-colors cursor-pointer"
                   >
                     <ClipboardPaste className="w-3.5 h-3.5 text-accent" />
-                    <span>Paste Command from Clipboard</span>
+                    <span>{tx("Paste Command from Clipboard")}</span>
                   </button>
 
                   {activeSession.history.length === 0 ? (
                     <div className="py-6 text-center text-xs text-faint">
-                      No recent commands in this shell yet.
+                      {tx("No recent commands in this shell yet.")}
                     </div>
                   ) : (
                     activeSession.history.slice(0, 15).map((cmd, idx) => (
@@ -925,7 +926,7 @@ export function IntegratedTerminal({
                           type="button"
                           onClick={() => void executeCommand(cmd)}
                           className="p-1 rounded-md text-accent hover:bg-accent/15 cursor-pointer"
-                          title="Run again"
+                          title={tx("Run again")}
                         >
                           <Play className="w-3 h-3" />
                         </button>
@@ -942,7 +943,7 @@ export function IntegratedTerminal({
       {/* Interactive Real-Shell Tab-Completion Strip */}
       {completions.length > 0 && (
         <div className="relative z-10 border-t border-edge-strong bg-overlay/95 px-2.5 py-1.5 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden shrink-0">
-          <span className="text-[10px] font-mono text-faint shrink-0">Tab:</span>
+          <span className="text-[10px] font-mono text-faint shrink-0">{tx("Tab:")}</span>
           {completions.map((item, idx) => (
             <button
               key={`${item.kind}-${item.value}`}
@@ -1019,10 +1020,10 @@ export function IntegratedTerminal({
               type="button"
               onClick={() => void handleStop()}
               className="flex items-center gap-1 px-2 py-1 rounded-md bg-danger-soft text-danger hover:bg-danger/25 text-[11px] font-mono transition-colors cursor-pointer"
-              title="Stop process (Ctrl+C)"
+              title={tx("Stop process (Ctrl+C)")}
             >
               <Square className="w-3 h-3 fill-current" />
-              <span>Stop</span>
+              <span>{tx("Stop")}</span>
             </button>
           ) : (
             <button
@@ -1030,7 +1031,7 @@ export function IntegratedTerminal({
               onClick={() => void executeCommand(input)}
               disabled={!input.trim()}
               className="flex items-center gap-1 px-2 py-1 rounded-md bg-raised hover:bg-raised-hover text-ink disabled:opacity-35 text-[11px] font-mono transition-colors cursor-pointer"
-              title="Run command (Enter)"
+              title={tx("Run command (Enter)")}
             >
               <CornerDownLeft className="w-3 h-3" />
             </button>
@@ -1040,9 +1041,9 @@ export function IntegratedTerminal({
         <div className="relative z-10 mt-1.5 flex items-center gap-1 text-[10px] text-faint">
           <Kbd>↑↓</Kbd> history
           <span className="mx-1">·</span>
-          <Kbd>Tab</Kbd> complete
+          <Kbd>{tx("Tab")}</Kbd> complete
           <span className="mx-1">·</span>
-          <Kbd>Ctrl+L</Kbd> clear
+          <Kbd>{tx("Ctrl+L")}</Kbd> clear
         </div>
       </div>
     </div>

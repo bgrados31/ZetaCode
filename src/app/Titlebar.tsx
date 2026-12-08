@@ -40,6 +40,7 @@ import { cn } from "../lib/cn";
 import { useSettingsStore } from "../core/store/useSettingsStore";
 import { quitZetaApp } from "../lib/tauri";
 import { UpdatesPopover } from "./UpdatesPopover";
+import { tx } from "../lib/i18n";
 
 function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -290,7 +291,7 @@ export function Titlebar() {
         <button
           type="button"
           onClick={() => setMobileSidebarOpen(true)}
-          title="Open sidebar"
+          title={tx("Open sidebar")}
           className="lg:hidden flex items-center justify-center h-8 w-8 rounded-lg text-muted hover:text-ink hover:bg-raised transition-colors cursor-pointer shrink-0"
         >
           <Menu className="h-4 w-4" />
@@ -299,7 +300,7 @@ export function Titlebar() {
         <button
           type="button"
           onClick={toggleDesktopSidebar}
-          title="Toggle sidebar (Ctrl+B)"
+          title={tx("Toggle sidebar (Ctrl+B)")}
           className="hidden lg:flex items-center justify-center h-7 w-7 rounded-lg text-muted hover:text-ink hover:bg-raised transition-colors cursor-pointer shrink-0"
         >
           <PanelLeft className="h-4 w-4" />
@@ -310,7 +311,7 @@ export function Titlebar() {
             type="button"
             disabled={!canPrev && activeView === "chat"}
             onClick={goPrev}
-            title="Previous tab"
+            title={tx("Previous tab")}
             className="flex items-center justify-center h-7 w-7 rounded-lg text-muted hover:text-ink hover:bg-raised disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -319,7 +320,7 @@ export function Titlebar() {
             type="button"
             disabled={!canNext}
             onClick={goNext}
-            title="Next tab"
+            title={tx("Next tab")}
             className="flex items-center justify-center h-7 w-7 rounded-lg text-muted hover:text-ink hover:bg-raised disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
           >
             <ArrowRight className="h-3.5 w-3.5" />
@@ -327,7 +328,7 @@ export function Titlebar() {
           <button
             type="button"
             onClick={openMoreMenu}
-            title="Actions menu"
+            title={tx("Actions menu")}
             className="flex items-center justify-center h-7 w-7 rounded-lg text-muted hover:text-ink hover:bg-raised transition-colors cursor-pointer"
           >
             <MoreHorizontal className="h-3.5 w-3.5" />
@@ -395,7 +396,7 @@ export function Titlebar() {
                     ) : t.status === "awaiting_input" ? (
                       <span
                         className="h-1.5 w-1.5 rounded-full bg-accent animate-pulse shrink-0"
-                        title="Needs input"
+                        title={tx("Needs input")}
                       />
                     ) : t.status === "rate_limited" ? (
                       <Gauge className="h-3.5 w-3.5 text-warning shrink-0" />
@@ -435,7 +436,7 @@ export function Titlebar() {
             <button
               type="button"
               onClick={() => void createThread()}
-              title="New chat tab (Ctrl+N)"
+              title={tx("New chat tab (Ctrl+N)")}
               className="flex items-center justify-center h-7 w-7 rounded-lg text-faint hover:text-ink hover:bg-raised transition-colors cursor-pointer shrink-0"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -477,7 +478,7 @@ export function Titlebar() {
             <button
               type="button"
               onClick={toggleInspector}
-              title="Toggle side panel (Ctrl+J)"
+              title={tx("Toggle side panel (Ctrl+J)")}
               className={cn(
                 "flex items-center justify-center h-7 w-7 rounded-lg transition-colors duration-150 cursor-pointer",
                 inspectorOpen
@@ -496,7 +497,7 @@ export function Titlebar() {
           <button
             type="button"
             onClick={handleMinimize}
-            title="Minimize"
+            title={tx("Minimize")}
             className="flex items-center justify-center h-7 w-8 rounded-md text-muted hover:text-ink hover:bg-raised transition-colors cursor-pointer"
           >
             <Minus className="h-3.5 w-3.5" />
@@ -516,7 +517,7 @@ export function Titlebar() {
           <button
             type="button"
             onClick={handleClose}
-            title="Close"
+            title={tx("Close")}
             className="flex items-center justify-center h-7 w-8 rounded-md text-muted hover:text-accent-fg hover:bg-danger transition-colors cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />

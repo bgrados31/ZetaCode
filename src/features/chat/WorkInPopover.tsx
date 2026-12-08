@@ -3,6 +3,7 @@ import { Folder, FolderPlus, GitFork, Monitor, Sparkles } from "lucide-react";
 import type { Project, Thread } from "../../core/contracts/types";
 import { useDeviceStore } from "../../core/store/useDeviceStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
+import { tx } from "../../lib/i18n";
 
 interface WorkInPopoverProps {
   open: boolean;
@@ -47,7 +48,7 @@ export function WorkInPopover({
       ref={ref}
       className="absolute left-0 sm:left-24 bottom-full mb-2.5 z-40 w-[260px] rounded-2xl border border-edge-strong bg-overlay backdrop-blur-2xl shadow-2xl overflow-hidden p-2 space-y-1"
     >
-      <div className="px-2.5 py-1 text-[11px] font-medium text-faint">Work in</div>
+      <div className="px-2.5 py-1 text-[11px] font-medium text-faint">{tx("Work in")}</div>
 
       <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs text-muted">
         <Monitor className="h-3.5 w-3.5 text-faint shrink-0" />
@@ -83,7 +84,7 @@ export function WorkInPopover({
           className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs text-muted hover:text-ink hover:bg-raised transition-colors cursor-pointer"
         >
           <FolderPlus className="h-3.5 w-3.5 text-accent shrink-0" />
-          <span>Open or import project…</span>
+          <span>{tx("Open or import project…")}</span>
         </button>
       </div>
     </div>

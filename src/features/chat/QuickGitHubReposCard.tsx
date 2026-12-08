@@ -12,6 +12,7 @@ import {
   type GitHubAuthStatus,
   type GitHubRepoItem,
 } from "../../lib/tauri";
+import { tx } from "../../lib/i18n";
 
 interface LocalProjectInfo {
   name: string;
@@ -121,14 +122,14 @@ export function QuickGitHubReposCard() {
           <div className="flex items-center gap-1 shrink-0">
             {!status?.authenticated && (
               <Button variant="secondary" size="xs" onClick={() => void handleConnect()}>
-                Connect GitHub
+                {tx("Connect GitHub")}
               </Button>
             )}
             <button
               type="button"
               onClick={() => void load()}
               disabled={loading}
-              title="Refresh GitHub repositories"
+              title={tx("Refresh GitHub repositories")}
               className="flex items-center justify-center h-6 w-6 rounded-md text-muted hover:text-ink hover:bg-raised transition-colors cursor-pointer"
             >
               <RefreshCw className={cn("h-3 w-3", loading && "animate-spin")} />
@@ -175,7 +176,7 @@ export function QuickGitHubReposCard() {
               void handleClone(repoInput);
             }
           }}
-          placeholder="Paste public repo URL or owner/repo..."
+          placeholder={tx("Paste public repo URL or owner/repo...")}
           className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-card border border-edge text-xs text-ink placeholder:text-faint focus:outline-none focus:border-accent/60"
         />
         <Button

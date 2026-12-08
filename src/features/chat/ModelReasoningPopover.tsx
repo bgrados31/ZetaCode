@@ -24,6 +24,7 @@ import { useProvidersStore } from "../../core/store/useProvidersStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
 import { AsciiEffortSlider } from "./AsciiEffortSlider";
+import { tx } from "../../lib/i18n";
 
 const FAVORITES_KEY = "zetacode-favorite-models-v1";
 
@@ -249,8 +250,8 @@ export function ModelReasoningPopover({
             <div className="flex items-center gap-0.5 overflow-x-auto no-scrollbar">
               <button
                 type="button"
-                title="Favorite models"
-                aria-label="Favorite models"
+                title={tx("Favorite models")}
+                aria-label={tx("Favorite models")}
                 onClick={() => setActiveTab("favorites")}
                 className={cn(
                   "relative flex items-center justify-center h-8 w-8 rounded-t-lg transition-colors cursor-pointer shrink-0",
@@ -301,7 +302,7 @@ export function ModelReasoningPopover({
             <button
               type="button"
               onClick={() => setModelsExpanded(false)}
-              title="Collapse model list"
+              title={tx("Collapse model list")}
               className="flex items-center justify-center h-7 w-7 rounded-lg text-faint hover:text-ink hover:bg-raised transition-colors cursor-pointer shrink-0"
             >
               <ChevronUp className="h-3.5 w-3.5" />
@@ -403,7 +404,7 @@ export function ModelReasoningPopover({
             {willHandoff && (
               <div className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 border-t border-edge/50 bg-shell/40 text-[10.5px] text-faint">
                 <ArrowRightLeft className="h-3 w-3 text-accent shrink-0" />
-                <span>Handoff runs on your next prompt</span>
+                <span>{tx("Handoff runs on your next prompt")}</span>
               </div>
             )}
           </div>
@@ -418,7 +419,7 @@ export function ModelReasoningPopover({
           className="w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 hover:bg-raised/45 transition-colors cursor-pointer text-[13px]"
         >
           <span className="flex items-center gap-1.5 text-ink shrink-0">
-            <span>Account</span>
+            <span>{tx("Account")}</span>
             {accounts.length > 1 && (
               <span className="font-mono text-[10px] text-faint">
                 · {accounts.length}
@@ -432,7 +433,7 @@ export function ModelReasoningPopover({
                 {activeAccount.email}
               </span>
             ) : (
-              <span className="text-[12px] text-faint">Not signed in</span>
+              <span className="text-[12px] text-faint">{tx("Not signed in")}</span>
             )}
             {accountsExpanded ? (
               <ChevronDown className="h-3.5 w-3.5 text-faint shrink-0" />
@@ -506,7 +507,7 @@ export function ModelReasoningPopover({
               className="w-full flex items-center justify-center gap-1.5 h-7 rounded-lg text-[11.5px] text-faint hover:text-ink hover:bg-raised transition-colors cursor-pointer"
             >
               <Settings className="h-3 w-3" />
-              <span>Manage accounts &amp; providers</span>
+              <span>{tx("Manage accounts & providers")}</span>
             </button>
           </div>
         )}

@@ -4,7 +4,7 @@ import { Check, Download, ExternalLink, RefreshCw } from "lucide-react";
 import { ProviderBrandIcon, ZetaLogo } from "../components/ui";
 import { useZetaStore } from "../core/store/useZetaStore";
 import { cn } from "../lib/cn";
-import { useT } from "../lib/i18n";
+import { tx, useT } from "../lib/i18n";
 import {
   checkAppUpdateNative,
   checkProviderUpdatesNative,
@@ -132,7 +132,7 @@ export function UpdatesPopover() {
               type="button"
               disabled={checking}
               onClick={() => void runCheck()}
-              title="Re-check app & CLI providers"
+              title={tx("Re-check app & CLI providers")}
               className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-muted hover:text-ink hover:bg-raised transition-colors cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={cn("h-3 w-3", checking && "animate-spin")} />
@@ -148,7 +148,7 @@ export function UpdatesPopover() {
                   <ZetaLogo size={16} />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold text-ink">ZetaCode</div>
+                  <div className="text-xs font-semibold text-ink">{tx("ZetaCode")}</div>
                   <div className="text-[11px] text-faint truncate">
                     {appUpdate?.updateAvailable
                       ? `v${appUpdate.latestVersion} ${t("updates.isReady")}`
@@ -224,7 +224,7 @@ export function UpdatesPopover() {
 
             {!checking && providerUpdates.length === 0 && isTauriRuntime() && (
               <div className="px-2 py-1 text-[11px] text-faint text-center">
-                Click Check to scan installed provider CLIs.
+                {tx("Click Check to scan installed provider CLIs.")}
               </div>
             )}
           </div>

@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
+import { tx } from "../../lib/i18n";
 
 export interface SideChatAttachment {
   label: string;
@@ -116,7 +117,7 @@ export function SideChatPanel({
                       onDeleteSideChat(sc.id);
                     }}
                     className="opacity-0 group-hover:opacity-80 hover:!opacity-100 text-faint hover:text-danger cursor-pointer"
-                    title="Delete side chat"
+                    title={tx("Delete side chat")}
                   >
                     <Trash2 className="w-2.5 h-2.5" />
                   </button>
@@ -129,11 +130,11 @@ export function SideChatPanel({
         <button
           type="button"
           onClick={onCreateSideChat}
-          title="New side chat"
+          title={tx("New side chat")}
           className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-muted hover:text-ink hover:bg-raised transition-colors shrink-0 cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>New</span>
+          <span>{tx("New")}</span>
         </button>
       </div>
 
@@ -144,9 +145,9 @@ export function SideChatPanel({
             <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-raised border border-edge text-accent">
               <ChatRoundLineIcon className="w-4.5 h-4.5" />
             </div>
-            <div className="text-xs font-medium text-ink">Side Chat</div>
+            <div className="text-xs font-medium text-ink">{tx("Side Chat")}</div>
             <p className="text-[11.5px] text-faint max-w-[260px] leading-relaxed">
-              Ask quick questions, draft ideas, or explore code in parallel
+              {tx("Ask quick questions, draft ideas, or explore code in parallel")}
               without cluttering your main thread.
             </p>
           </div>
@@ -178,7 +179,7 @@ export function SideChatPanel({
                     (active.streaming && msg.role === "assistant" ? (
                       <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-accent">
                         <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
-                        Thinking…
+                        {tx("Thinking…")}
                       </span>
                     ) : null)}
                 </div>
@@ -193,7 +194,7 @@ export function SideChatPanel({
                   className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] text-faint hover:text-accent transition-colors cursor-pointer"
                 >
                   <ArrowUpRight className="w-3 h-3" />
-                  <span>Send to main chat</span>
+                  <span>{tx("Send to main chat")}</span>
                 </button>
               )}
             </div>
@@ -215,7 +216,7 @@ export function SideChatPanel({
             <button
               type="button"
               onClick={() => setAttachActive(false)}
-              aria-label="Remove attached file"
+              aria-label={tx("Remove attached file")}
               className="text-accent/80 hover:text-accent cursor-pointer shrink-0"
             >
               <X className="w-3 h-3" />

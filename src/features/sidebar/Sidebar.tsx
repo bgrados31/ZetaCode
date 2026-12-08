@@ -8,6 +8,7 @@ import {
   pulseUiInteraction,
 } from "../../lib/perfMode";
 import { SidebarContent } from "./SidebarContent";
+import { tx } from "../../lib/i18n";
 
 const MIN_SIDEBAR_W = 220;
 const MAX_SIDEBAR_W = 420;
@@ -118,7 +119,7 @@ export function Sidebar() {
           <div
             role="separator"
             aria-orientation="vertical"
-            aria-label="Resize sidebar (double-click to reset)"
+            aria-label={tx("Resize sidebar (double-click to reset)")}
             onPointerDown={onResizePointerDown}
             onDoubleClick={() => setSidebarWidth(DEFAULT_SIDEBAR_W)}
             className="absolute top-0 right-0 -mr-2 w-4 h-full cursor-col-resize z-20 group flex justify-center touch-none"
@@ -141,7 +142,7 @@ export function Sidebar() {
           open={mobileSidebarOpen}
           onClose={() => setMobileSidebarOpen(false)}
           side="left"
-          ariaLabel="Navigation sidebar"
+          ariaLabel={tx("Navigation sidebar")}
         >
           <SidebarContent onCloseMobile={() => setMobileSidebarOpen(false)} />
         </Drawer>

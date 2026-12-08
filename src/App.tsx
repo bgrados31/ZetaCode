@@ -42,6 +42,8 @@ export function App() {
   const inspectorExpanded = useZetaStore((s) => s.inspectorExpanded);
   const toastMessage = useZetaStore((s) => s.toastMessage);
   const setupCompleted = useSettingsStore((s) => s.setupCompleted);
+  // tx() reads the language imperatively, so re-key the tree to re-render every label on switch
+  const language = useSettingsStore((s) => s.language);
 
   useGlobalShortcuts();
 
@@ -101,7 +103,7 @@ export function App() {
   }
 
   return (
-    <div className="flex flex-col h-full w-full overflow-hidden bg-bg text-ink">
+    <div key={language} className="flex flex-col h-full w-full overflow-hidden bg-bg text-ink">
       <ThemeSync />
 
       {/* Unified frameless Zeron-style titlebar */}
