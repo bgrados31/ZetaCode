@@ -125,10 +125,12 @@ export function App() {
           {activeView === "chat" && (
             <>
               <div
-                className={`zc-pane flex min-w-0 h-full overflow-hidden transition-opacity duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                // The chat fades out faster than the panel grows (and back in only once it has
+                // shrunk), so its text is never seen reflowing into a narrow column.
+                className={`zc-pane flex flex-1 min-w-0 h-full overflow-hidden transition-opacity ease-out ${
                   inspectorOpen && inspectorExpanded
-                    ? "flex-[0_0_0%] w-0 opacity-0 pointer-events-none"
-                    : "flex-1 opacity-100"
+                    ? "opacity-0 pointer-events-none duration-100"
+                    : "opacity-100 duration-200 delay-200"
                 }`}
               >
                 <ChatWorkspace />

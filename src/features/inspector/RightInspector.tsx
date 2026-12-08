@@ -1164,7 +1164,6 @@ export function RightInspector() {
   const draggingRef = useRef(false);
   const liveWidthRef = useRef(inspectorWidth);
   const [isDragging, setIsDragging] = useState(false);
-  const [expandBurstKey, setExpandBurstKey] = useState(0);
   const prevExpandedRef = useRef(inspectorExpanded);
   const prevOpenRef = useRef(inspectorOpen);
 
@@ -1177,11 +1176,7 @@ export function RightInspector() {
 
   useEffect(() => {
     if (inspectorExpanded !== prevExpandedRef.current) {
-      if (inspectorExpanded) {
-        // Trigger Matrix shockwave right after width transition settles (no simultaneous overlap)
-        window.setTimeout(() => setExpandBurstKey((k) => k + 1), 180);
-      }
-      pulseUiInteraction(220);
+      pulseUiInteraction(320);
     }
     prevExpandedRef.current = inspectorExpanded;
   }, [inspectorExpanded]);
@@ -1264,34 +1259,22 @@ export function RightInspector() {
         style={
           !inspectorOpen
             ? { width: "0px" }
-            : inspectorExpanded
-              ? undefined
-              : { width: `${inspectorWidth}px` }
+            : // px ↔ % interpolates smoothly; flex-1 would snap without animating.
+              { width: inspectorExpanded ? "100%" : `${inspectorWidth}px` }
         }
         className={cn(
           "zc-pane hidden lg:flex relative shrink-0 h-full rounded-xl overflow-hidden",
           !isDragging &&
-            "transition-[width,flex,opacity,margin] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+            "transition-[width,opacity,margin,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
           !inspectorOpen
             ? "opacity-0 pointer-events-none border-0 ml-0"
             : inspectorExpanded
-              ? "flex-1 w-full min-w-0 opacity-100 ml-0 border border-accent/35"
+              ? "min-w-0 opacity-100 ml-0 border border-accent/35"
               : "opacity-100 ml-1 border border-edge",
         )}
       >
         {/* Block iframe pointer-stealing during drag */}
         {isDragging && <div className="fixed inset-0 z-50 cursor-col-resize" />}
-
-        {/* One-shot Matrix radial shockwave when expanding to full workspace */}
-        {expandBurstKey > 0 && inspectorOpen && inspectorExpanded && (
-          <AsciiMatrixSurface
-            key={`expand-burst-${expandBurstKey}`}
-            mode="radial-reveal"
-            revealDurationMs={950}
-            opacity={0.28}
-            className="pointer-events-none z-40"
-          />
-        )}
 
         {/* Accent border pulse overlay whenever a file or tab is focused */}
         {inspectorOpen && inspectorPulseSeq > 0 && (
