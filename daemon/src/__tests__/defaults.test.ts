@@ -2,6 +2,14 @@ import { describe, expect, it } from "bun:test";
 import { BUILTIN_HARNESSES, isCliDefaultModel, resolveHarnessModel } from "../../../src/core/harnesses";
 import { migrateSettings } from "../../../src/core/store/useSettingsStore";
 import { buildTranscriptSegments } from "../../../src/features/chat/transcriptSegments";
+import {
+  classifyPastedText,
+  linkAttachment,
+  parseUserMessage,
+  pasteAttachment,
+  pathAttachment,
+  serializePrompt,
+} from "../../../src/features/chat/composerAttachments";
 import { explicitModel, PROVIDER_SPECS } from "../drivers/providerSpecs";
 
 const claude = BUILTIN_HARNESSES.find((h) => h.id === "claude-code");
@@ -61,6 +69,39 @@ describe("chronological transcript segments", () => {
     expect(act.kind === "activity" && act.tools.length).toBe(2);
     const sub = segs[3];
     expect(sub.kind === "subagent" && sub.steps.map((s) => s.id)).toEqual(["c3"]);
+  });
+});
+
+describe("composer attachments", () => {
+  it("classifies pasted text", () => {
+    expect(classifyPastedText("https://github.com/a/b")).toBe("link");
+    expect(classifyPastedText("C:\\Users\\me\\shot.png")).toBe("path");
+    expect(classifyPastedText('"C:\\My Files\\a b.txt"')).toBe("path");
+    expect(classifyPastedText("/home/me/app/main.rs")).toBe("path");
+    expect(classifyPastedText("x\n".repeat(40))).toBe("long");
+    expect(classifyPastedText("fix the login bug")).toBe("plain");
+  });
+
+  it("round-trips every attachment kind without losing a character", () => {
+    const pasted = "line 1\n  </not-a-close> `code` \"quotes\"\n\nlast line";
+    const atts = [
+      pasteAttachment(pasted, 1),
+      pathAttachment("C:\\shots\\paste-1.png"),
+      pathAttachment("C:\\repo\\src\\main.ts"),
+      linkAttachment("https://example.org/docs?a=1"),
+    ];
+    const prompt = serializePrompt("Please check this", atts);
+    const parsed = parseUserMessage(prompt);
+    expect(parsed.body).toBe("Please check this");
+    expect(parsed.attachments.map((a) => a.kind)).toEqual(["paste", "image", "file", "link"]);
+    const paste = parsed.attachments[0];
+    expect(paste.kind === "paste" && paste.content).toBe(pasted);
+    const img = parsed.attachments[1];
+    expect(img.kind === "image" && img.path).toBe("C:\\shots\\paste-1.png");
+  });
+
+  it("leaves ordinary messages untouched", () => {
+    expect(parseUserMessage("just text\n- a list item")).toEqual({ body: "just text\n- a list item", attachments: [] });
   });
 });
 

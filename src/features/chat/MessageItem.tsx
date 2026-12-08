@@ -4,12 +4,8 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
-  FileCode2,
-  Film,
-  Folder,
   GitBranch,
   GitFork,
-  Image as ImageIcon,
   PanelRightOpen,
   Pencil,
   RefreshCw,
@@ -29,66 +25,13 @@ import { cn } from "../../lib/cn";
 import { ApprovalCard } from "./ApprovalCard";
 import { HandoffPill } from "./HandoffPill";
 import { RateLimitHandoffCard } from "./RateLimitHandoffCard";
+import { linkifyRefs, looksLikePath, PathChip, UserMessageBody } from "./MessageRefs";
 import { SubagentCard } from "./SubagentCard";
 import { buildTranscriptSegments, isShellTool } from "./transcriptSegments";
 import { tx } from "../../lib/i18n";
 
-const FILE_EXT_RE = /\.(tsx?|jsx?|css|json|sql|rs|md|luau|toml|html)$/i;
-const VIDEO_EXT_RE = /\.(mp4|webm|mov|mkv)$/i;
-const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|svg)$/i;
-const RAW_PATH_RE = /("[A-Za-z]:[\\/][^"\n\r]+"|[A-Za-z]:[\\/][^"\n\r]+?\.[a-zA-Z0-9]{2,5}(?=\s|$|[),.;:])|[A-Za-z]:[\\/][^\s"'<>]+|\b(?:src|docs|migrations|public)\/[\w./-]+\.[a-z0-9]+)/g;
-const RAW_PATH_MATCH_RE = /^("[A-Za-z]:[\\/][^"\n\r]+"|[A-Za-z]:[\\/][^"\n\r]+?\.[a-zA-Z0-9]{2,5}|[A-Za-z]:[\\/][^\s"'<>]+|(?:src|docs|migrations|public)\/[\w./-]+\.[a-z0-9]+)$/;
-
-function PathChip({ rawPath }: { rawPath: string }) {
-  const openFileInInspector = useZetaStore((s) => s.openFileInInspector);
-  const showToast = useZetaStore((s) => s.showToast);
-
-  const clean = rawPath.replace(/^"|"$/g, "");
-  const normalized = clean.replace(/\\/g, "/");
-  const basename = normalized.split("/").pop() || clean;
-  const isVideo = VIDEO_EXT_RE.test(basename);
-  const isImage = IMAGE_EXT_RE.test(basename);
-  const isCode = FILE_EXT_RE.test(basename);
-
-  const Icon = isVideo ? Film : isImage ? ImageIcon : isCode ? FileCode2 : Folder;
-
-  return (
-    <button
-      type="button"
-      title={clean}
-      onClick={() => {
-        if (isCode && !/^[A-Za-z]:/.test(clean)) {
-          openFileInInspector(normalized);
-        } else {
-          void navigator.clipboard?.writeText(clean);
-          showToast(`Path copied: ${basename}`);
-        }
-      }}
-      className="inline-flex items-center gap-1.5 mx-0.5 px-2 py-[1px] rounded-md border border-edge bg-terminal/85 hover:bg-raised-hover hover:border-edge-strong text-ink/95 font-mono text-[12.5px] transition-colors duration-150 cursor-pointer align-baseline max-w-full"
-    >
-      <Icon className="h-3 w-3 text-accent shrink-0" />
-      <span className="truncate max-w-[240px]">{basename}</span>
-    </button>
-  );
-}
-
-function UserMessageText({ text }: { text: string }) {
-  const parts = text.split(RAW_PATH_RE);
-  return (
-    <p className="text-[15px] leading-[1.65] tracking-[-0.006em] whitespace-pre-wrap break-words">
-      {parts.map((part, idx) =>
-        RAW_PATH_MATCH_RE.test(part) ? (
-          <PathChip key={idx} rawPath={part} />
-        ) : (
-          <span key={idx}>{part}</span>
-        ),
-      )}
-    </p>
-  );
-}
-
+/** Agent prose: inline code, bold, and clickable chips for files, paths and links. */
 function InlineProse({ text }: { text: string }) {
-  const openFileInInspector = useZetaStore((s) => s.openFileInInspector);
   const parts = text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
 
   return (
@@ -96,20 +39,8 @@ function InlineProse({ text }: { text: string }) {
       {parts.map((part, i) => {
         if (part.startsWith("`") && part.endsWith("`")) {
           const inner = part.slice(1, -1);
-          const isFile = FILE_EXT_RE.test(inner) && !inner.includes(" ");
-          if (isFile) {
-            return (
-              <button
-                key={i}
-                type="button"
-                onClick={() => openFileInInspector(inner)}
-                title={`Inspect ${inner} in side panel`}
-                className="inline-flex items-center gap-1 mx-0.5 px-1.5 py-[1px] rounded-[5px] bg-accent-soft/80 hover:bg-accent/25 text-accent font-mono text-[13px] transition-colors duration-150 cursor-pointer align-baseline"
-              >
-                <FileCode2 className="h-3 w-3 shrink-0 opacity-85" />
-                <span>{inner}</span>
-              </button>
-            );
+          if (looksLikePath(inner)) {
+            return <PathChip key={i} rawPath={inner} />;
           }
           // Calm neutral inline code pill (easy on the eyes, doesn't shout)
           return (
@@ -128,7 +59,7 @@ function InlineProse({ text }: { text: string }) {
             </strong>
           );
         }
-        return <span key={i}>{part}</span>;
+        return <span key={i}>{linkifyRefs(part, `p${i}`)}</span>;
       })}
     </>
   );
@@ -771,7 +702,7 @@ export const MessageItem = memo(function MessageItem({
         <div className="max-w-[82%] rounded-2xl bg-raised/90 px-4 py-2.5 text-ink/95">
           {message.blocks.map((block) =>
             block.type === "text" ? (
-              <UserMessageText key={block.id} text={block.content} />
+              <UserMessageBody key={block.id} text={block.content} />
             ) : null,
           )}
         </div>

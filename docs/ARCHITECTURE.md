@@ -61,6 +61,21 @@ Every background child process must be spawned without a console window: Rust us
 `silent_command()` helper (`CREATE_NO_WINDOW`), and the daemon passes `windowsHide: true`
 to `Bun.spawn` / `Bun.spawnSync`. Only user-initiated flows (e.g. `gh auth login`) may open a terminal.
 
+### Chat attachments
+`src/features/chat/composerAttachments.ts` defines the composer's attachments and their wire
+format. Everything is plain text in the prompt so every provider understands it without special
+support:
+- Long pastes (> 1500 chars or > 25 lines) become a chip and are sent verbatim inside
+  `<pasted_text name=… lines=…>` blocks.
+- Ctrl+V images are saved by `save_chat_attachment` to `~/.zetacode/attachments/` and listed as
+  local paths under "Attached images (local files — open them to view):".
+- Pasted or dropped paths (native Tauri drag-drop carries real paths) and URLs become file/link
+  chips listed as references.
+
+`parseUserMessage` reverses the format so sent messages render as clickable chips: image
+preview, full pasted text, open file (project files in the inspector, others with the OS) or link.
+Agent replies turn inline paths, URLs and markdown links into the same chips (`MessageRefs.tsx`).
+
 ### Provider accounts: official sign-in only
 ZetaCode never asks for provider emails or passwords. "Add account" creates an isolated
 profile under `~/.zetacode/profiles/<provider>/<id>` and opens the provider's own login

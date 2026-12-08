@@ -629,3 +629,27 @@ export async function launchGitHubAuthNative(): Promise<"terminal" | "install_gh
   const res = await invoke<string>("launch_github_auth");
   return res === "install_gh" ? "install_gh" : "terminal";
 }
+
+// ── Chat attachments ──
+
+/** Saves pasted bytes under ~/.zetacode/attachments and returns the absolute path. */
+export async function saveChatAttachmentNative(dataBase64: string, extension: string): Promise<string> {
+  if (!isTauriRuntime()) throw new Error("Attachments require the ZetaCode desktop app");
+  return invoke<string>("save_chat_attachment", { dataBase64, extension });
+}
+
+/** `data:` URL thumbnail for a local image path (null outside the desktop app or on error). */
+export async function readImageDataUrlNative(path: string): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  try {
+    return await invoke<string>("read_image_data_url", { path });
+  } catch {
+    return null;
+  }
+}
+
+/** Opens a local file or folder with the OS default app. */
+export async function openPathDefaultNative(path: string): Promise<void> {
+  if (!isTauriRuntime()) throw new Error("Opening files requires the ZetaCode desktop app");
+  await invoke<void>("open_path_default", { path });
+}

@@ -31,7 +31,10 @@ import { tx, useT } from "../../lib/i18n";
 import { isTauriRuntime, listProjectFilesNative } from "../../lib/tauri";
 import { AccessModePopover } from "./AccessModePopover";
 import { ModelReasoningPopover } from "./ModelReasoningPopover";
+import { AttachmentChipList } from "./AttachmentChips";
+import { serializePrompt } from "./composerAttachments";
 import { RunningSubagentsTray } from "./RunningSubagentsTray";
+import { useComposerAttachments } from "./useComposerAttachments";
 import { WorkInPopover } from "./WorkInPopover";
 
 const ACCESS_LABELS: Record<AccessMode, string> = {
@@ -75,8 +78,14 @@ export function Composer() {
   const t = useT();
   const hostName = useDeviceStore((s) => s.hostName);
   const [draft, setDraft] = useState("");
-  const [attachments, setAttachments] = useState<string[]>([]);
-  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const {
+    attachments,
+    remove: removeAttachment,
+    clear: clearAttachments,
+    onPaste,
+    isDraggingFile,
+    setIsDraggingFile,
+  } = useComposerAttachments();
   const [modelPopoverOpen, setModelPopoverOpen] = useState(false);
   const [accessPopoverOpen, setAccessPopoverOpen] = useState(false);
   const [workInPopoverOpen, setWorkInPopoverOpen] = useState(false);
@@ -424,8 +433,6 @@ export function Composer() {
 
   const handleSend = () => {
     if (!draft.trim() && attachments.length === 0 && composerSnippets.length === 0) return;
-    const filePrefix =
-      attachments.length > 0 ? `${attachments.join(" ")}\n` : "";
     const snippetPrefix =
       composerSnippets.length > 0
         ? `${composerSnippets
@@ -435,9 +442,10 @@ export function Composer() {
             )
             .join("\n\n")}\n\n`
         : "";
-    const text = `${filePrefix}${snippetPrefix}${draft.trim()}`.trim();
+    // Pasted text, images, files and links are serialised verbatim (see composerAttachments.ts)
+    const text = serializePrompt(`${snippetPrefix}${draft.trim()}`, attachments);
     setDraft("");
-    setAttachments([]);
+    clearAttachments();
     if (composerSnippets.length > 0) clearComposerSnippets();
     if (textareaRef.current) textareaRef.current.style.height = "auto";
     if (isWorking) {
@@ -503,10 +511,7 @@ export function Composer() {
   const handleDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDraggingFile(false);
-    const dropped = Array.from(e.dataTransfer.files).map((f) => f.name);
-    if (dropped.length > 0) {
-      setAttachments((prev) => Array.from(new Set([...prev, ...dropped])));
-    }
+    // Desktop drops arrive through Tauri's native drag-drop (with real paths): useComposerAttachments
   };
 
   return (
@@ -696,24 +701,7 @@ export function Composer() {
                   </button>
                 </span>
               ))}
-              {attachments.map((name) => (
-                <span
-                  key={name}
-                  className="inline-flex items-center gap-1.5 h-6 pl-2 pr-1 rounded-md border border-edge bg-terminal text-[11.5px] font-mono text-ink/90"
-                >
-                  <Paperclip className="h-3 w-3 text-accent shrink-0" />
-                  <span className="truncate max-w-[160px]">{name}</span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setAttachments((prev) => prev.filter((a) => a !== name))
-                    }
-                    className="flex items-center justify-center h-4 w-4 rounded hover:bg-raised text-faint hover:text-ink cursor-pointer"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </span>
-              ))}
+              <AttachmentChipList attachments={attachments} onRemove={removeAttachment} />
             </div>
           )}
 
@@ -733,6 +721,7 @@ export function Composer() {
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={onKeyDown}
+                onPaste={onPaste}
                 rows={1}
                 placeholder={
                   isWorking
@@ -783,8 +772,13 @@ export function Composer() {
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={onKeyDown}
+                onPaste={onPaste}
                 rows={3}
-                placeholder='Ask anything, @ to mention… (try "limit" or "ideas")'
+                placeholder={
+                  isWorking
+                    ? t("composer.placeholderWorking")
+                    : t("composer.placeholder")
+                }
                 className="w-full resize-none bg-transparent px-1 text-[14px] leading-[22px] text-ink placeholder:text-faint focus:outline-none max-h-52"
               />
               <div className="flex items-center justify-between">

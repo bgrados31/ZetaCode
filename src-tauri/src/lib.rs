@@ -10,6 +10,7 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, Manager, WindowEvent};
 
+mod chat_attachments;
 mod provider_auth;
 
 #[cfg(target_os = "windows")]
@@ -3697,7 +3698,10 @@ pub fn run() {
             get_device_info,
             provider_auth::get_provider_identity,
             provider_auth::launch_provider_login,
-            provider_auth::remove_provider_profile
+            provider_auth::remove_provider_profile,
+            chat_attachments::save_chat_attachment,
+            chat_attachments::read_image_data_url,
+            chat_attachments::open_path_default
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

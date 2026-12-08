@@ -447,6 +447,18 @@ export const ES_TEXT: Readonly<Record<string, string>> = {
   Edited: "Editado",
   Used: "Usó",
 
+  // ── Attachments ──
+  Copy: "Copiar",
+  Remove: "Quitar",
+  lines: "líneas",
+  characters: "caracteres",
+  link: "enlace",
+  "Pasted text": "Texto pegado",
+  "Preview not available": "Vista previa no disponible",
+  "Could not open, path copied": "No se pudo abrir; ruta copiada",
+  "Could not attach image": "No se pudo adjuntar la imagen",
+  "Pasting images requires the ZetaCode desktop app": "Pegar imágenes requiere la app de escritorio de ZetaCode",
+
   // ── About / diagnostics ──
   Diagnostics: "Diagnóstico",
   "Copy diagnostics": "Copiar diagnóstico",
