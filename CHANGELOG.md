@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-08
+
+### Added
+- sign in to provider accounts via official CLI login, never typed credentials (8eb8e0f)
+
 ## [0.4.0] - 2026-12-08
 
 ### Added
