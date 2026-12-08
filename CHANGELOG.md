@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
+### Added
+- Connections section with GitHub multi-account and git identity (b1f2135)
+- full-window first-run experience with matrix backdrop (4ccbfd2)
+
+### Fixed
+- translate Settings copy and replace hardcoded user/device names (b31270c)
+- remove placeholder providers, accounts and invented usage from production (7ff9be3)
+
 ## [0.3.0] - 2026-12-08
 
 ### Added
