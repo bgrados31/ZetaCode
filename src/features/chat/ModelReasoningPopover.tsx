@@ -342,7 +342,7 @@ export function ModelReasoningPopover({
                     openSettings("providers");
                     onClose();
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg bg-accent text-accent-ink text-xs font-medium hover:opacity-90 transition-opacity cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg bg-accent text-accent-fg text-xs font-medium hover:opacity-90 transition-opacity cursor-pointer"
                 >
                   <Settings className="h-3 w-3" />
                   <span>{tx("Configure providers")}</span>
@@ -587,7 +587,7 @@ function AccountFlyoutList({
             <button
               type="button"
               onClick={onSignIn}
-              className="w-full inline-flex items-center justify-center gap-1.5 h-8 rounded-lg bg-accent text-accent-ink text-xs font-medium hover:opacity-90 transition-opacity cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-1.5 h-8 rounded-lg bg-accent text-accent-fg text-xs font-medium hover:opacity-90 transition-opacity cursor-pointer"
             >
               <LogIn className="h-3.5 w-3.5" />
               <span>Sign in to {providerName}</span>

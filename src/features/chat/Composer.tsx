@@ -639,7 +639,7 @@ export function Composer() {
                     },
                   );
                 }}
-                className="shrink-0 px-2.5 py-1 rounded-lg bg-accent text-accent-ink text-[11px] font-medium hover:opacity-90 transition-opacity cursor-pointer"
+                className="shrink-0 px-2.5 py-1 rounded-lg bg-accent text-accent-fg text-[11px] font-medium hover:opacity-90 transition-opacity cursor-pointer"
               >
                 {tx("Sign in")}
               </button>

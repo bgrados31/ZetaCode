@@ -472,7 +472,7 @@ export function ProjectFilesPanel({
                       className={cn(
                         "flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10.5px] font-medium transition-colors",
                         isDirty && !saving
-                          ? "bg-accent text-accent-ink hover:opacity-90 cursor-pointer"
+                          ? "bg-accent text-accent-fg hover:opacity-90 cursor-pointer"
                           : "bg-raised text-faint cursor-not-allowed",
                       )}
                     >

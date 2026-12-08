@@ -275,7 +275,7 @@ export function GitPanel({
                   <button
                     type="submit"
                     disabled={!newBranchName.trim() || creatingWorktree}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-accent text-accent-ink text-xs font-medium hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer shrink-0"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-accent text-accent-fg text-xs font-medium hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>{creatingWorktree ? "Creating…" : "Create"}</span>

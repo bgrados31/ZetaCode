@@ -110,7 +110,7 @@ export function UpdatesPopover() {
         )}
       >
         {totalUpdates > 0 && (
-          <span className="flex items-center justify-center h-4.5 min-w-4.5 px-1 rounded-full bg-accent text-accent-ink font-mono text-[10px] font-bold leading-none">
+          <span className="flex items-center justify-center h-4.5 min-w-4.5 px-1 rounded-full bg-accent text-accent-fg font-mono text-[10px] font-bold leading-none">
             {totalUpdates}
           </span>
         )}
@@ -190,7 +190,7 @@ export function UpdatesPopover() {
                         type="button"
                         disabled={Boolean(updatingId)}
                         onClick={() => void handleUpdateProvider(prov)}
-                        className="h-6 px-2.5 rounded-full bg-accent text-accent-ink text-[11px] font-medium hover:opacity-90 disabled:opacity-45 transition-opacity cursor-pointer shrink-0"
+                        className="h-6 px-2.5 rounded-full bg-accent text-accent-fg text-[11px] font-medium hover:opacity-90 disabled:opacity-45 transition-opacity cursor-pointer shrink-0"
                       >
                         {busy ? t("updates.updating") : t("updates.update")}
                       </button>

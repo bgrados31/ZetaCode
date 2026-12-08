@@ -589,7 +589,7 @@ export function ChatWorkspace() {
                     setCompacting(false);
                   }
                 }}
-                className="px-2.5 py-1 rounded-lg bg-accent text-accent-ink text-[11px] font-medium hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer whitespace-nowrap"
+                className="px-2.5 py-1 rounded-lg bg-accent text-accent-fg text-[11px] font-medium hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer whitespace-nowrap"
               >
                 {compacting ? t("chat.compacting") : t("chat.compactBtn")}
               </button>
