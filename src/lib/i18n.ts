@@ -101,6 +101,20 @@ const EN = {
   "setup.github.cloneInto": "Clone into folder (optional)",
   "setup.github.import": "Import selected",
   "setup.github.importing": "Importing…",
+  "setup.welcome.title": "Welcome to ZetaCode",
+  "setup.welcome.desc": "A local-first workspace to run, switch and supervise coding agents. Let's set it up in under a minute.",
+  "setup.welcome.local": "Local-first & private",
+  "setup.welcome.localDesc": "No cloud account. Your code, chats and logins stay on this PC.",
+  "setup.welcome.multi": "Every agent, one thread",
+  "setup.welcome.multiDesc": "Switch between Claude, Codex, Gemini, OpenCode and more mid-conversation.",
+  "setup.welcome.git": "Git-native",
+  "setup.welcome.gitDesc": "Diffs, worktrees and checkpoints for every change an agent makes.",
+  "setup.ready.title": "You're all set",
+  "setup.ready.desc": "ZetaCode is ready. You can change any of this later in Settings.",
+  "setup.ready.providers": "agent CLIs detected",
+  "setup.ready.projects": "projects imported",
+  "setup.ready.quickChat": "Quick Chats work without opening a project",
+  "setup.ready.open": "Open ZetaCode",
 } as const;
 
 export type TranslationKey = keyof typeof EN;
@@ -206,6 +220,20 @@ const ES: Record<TranslationKey, string> = {
   "setup.github.cloneInto": "Clonar en carpeta (opcional)",
   "setup.github.import": "Importar seleccionados",
   "setup.github.importing": "Importando…",
+  "setup.welcome.title": "Bienvenido a ZetaCode",
+  "setup.welcome.desc": "Un entorno local-first para ejecutar, alternar y supervisar agentes de código. Configurémoslo en menos de un minuto.",
+  "setup.welcome.local": "Local y privado",
+  "setup.welcome.localDesc": "Sin cuenta en la nube. Tu código, chats y sesiones se quedan en esta PC.",
+  "setup.welcome.multi": "Todos los agentes, un hilo",
+  "setup.welcome.multiDesc": "Cambia entre Claude, Codex, Gemini, OpenCode y más a mitad de la conversación.",
+  "setup.welcome.git": "Nativo de Git",
+  "setup.welcome.gitDesc": "Diffs, worktrees y checkpoints de cada cambio que hace un agente.",
+  "setup.ready.title": "Todo listo",
+  "setup.ready.desc": "ZetaCode está listo. Puedes cambiar todo esto luego en Ajustes.",
+  "setup.ready.providers": "CLIs de agentes detectados",
+  "setup.ready.projects": "proyectos importados",
+  "setup.ready.quickChat": "Los Quick Chats funcionan sin abrir un proyecto",
+  "setup.ready.open": "Abrir ZetaCode",
 };
 
 const DICTIONARIES: Record<AppLanguage, Record<TranslationKey, string>> = {

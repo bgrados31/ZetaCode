@@ -23,9 +23,9 @@ const ComponentGallery = lazy(() =>
     default: m.ComponentGallery,
   })),
 );
-const SetupWizardModal = lazy(() =>
-  import("./features/onboarding/SetupWizardModal").then((m) => ({
-    default: m.SetupWizardModal,
+const FirstRunScreen = lazy(() =>
+  import("./features/onboarding/FirstRunScreen").then((m) => ({
+    default: m.FirstRunScreen,
   })),
 );
 const AddProjectModal = lazy(() =>
@@ -75,6 +75,26 @@ export function App() {
     return () => window.removeEventListener("contextmenu", onContextMenu);
   }, []);
 
+  // First run: show only the onboarding (store init still runs underneath so imports work)
+  if (!setupCompleted) {
+    return (
+      <>
+        <ThemeSync />
+        <Suspense fallback={<div className="h-full w-full bg-bg" />}>
+          <FirstRunScreen />
+        </Suspense>
+        {toastMessage && (
+          <div
+            role="status"
+            className="fixed bottom-4 right-4 z-50 max-w-sm px-3.5 py-2.5 rounded-xl border border-edge-strong bg-terminal text-xs text-ink shadow-xl"
+          >
+            {toastMessage}
+          </div>
+        )}
+      </>
+    );
+  }
+
   return (
     <div className="flex flex-col h-full w-full overflow-hidden bg-bg text-ink">
       <ThemeSync />
@@ -118,8 +138,6 @@ export function App() {
       <SelectionActionBar />
       <Suspense fallback={null}>
         <AddProjectModal />
-        {/* Only load the onboarding chunk when it actually needs to show */}
-        {!setupCompleted && <SetupWizardModal />}
       </Suspense>
 
       {/* Lightweight Matrix Toast */}
