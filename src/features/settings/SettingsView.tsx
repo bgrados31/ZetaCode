@@ -1,8 +1,6 @@
 import { useState } from "react";
 import {
-  AddFolderIcon as FolderPlus,
   ArrowLeftIcon as ArrowLeft,
-  BranchingPathsUpIcon as GitBranch,
   CodeSquareIcon as FolderCode,
   CpuIcon as Cpu,
   FolderIcon as FolderOpen,
@@ -17,11 +15,14 @@ import {
   WidgetIcon as Blocks,
 } from "@solar-icons/react/linear";
 import {
+  Archive,
+  Bell,
   ExternalLink,
   Play,
   RefreshCw,
   RotateCcw,
   Search,
+  Trash2,
 } from "lucide-react";
 import {
   AsciiMatrixSurface,
@@ -53,10 +54,12 @@ import {
   checkAppUpdateNative,
   ensureLocalDaemon,
   openZetaDataFolder,
+  sendOsNotificationNative,
   setKeepAwakeNative,
   type AppUpdateInfo,
 } from "../../lib/tauri";
 import { McpServersPanel } from "./McpServersPanel";
+import { ProjectsSettingsPanel } from "./ProjectsSettingsPanel";
 import { ProvidersPanel } from "./ProvidersPanel";
 
 type SettingsSection = SettingsSectionId;
@@ -80,6 +83,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: "general", label: "General", icon: Monitor },
       { id: "appearance", label: "Appearance", icon: Palette },
+      { id: "notifications", label: "Notifications", icon: Bell },
       { id: "shortcuts", label: "Shortcuts", icon: Keyboard },
     ],
   },
@@ -89,6 +93,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: "projects", label: "Projects", icon: FolderGit2 },
       { id: "workspace", label: "Editor & Git", icon: FolderCode },
       { id: "terminal", label: "Terminal / Shell", icon: Terminal },
+      { id: "archived", label: "Archived", icon: Archive },
     ],
   },
   {
@@ -203,9 +208,11 @@ export function SettingsView() {
   const setActiveView = useZetaStore((s) => s.setActiveView);
   const switchBackend = useZetaStore((s) => s.switchBackend);
   const adapterId = useZetaStore((s) => s.adapter.id);
-  const setAddProjectModalOpen = useZetaStore((s) => s.setAddProjectModalOpen);
-  const createThread = useZetaStore((s) => s.createThread);
   const projects = useZetaStore((s) => s.projects);
+  const threads = useZetaStore((s) => s.threads);
+  const toggleArchiveThread = useZetaStore((s) => s.toggleArchiveThread);
+  const deleteThread = useZetaStore((s) => s.deleteThread);
+  const selectThread = useZetaStore((s) => s.selectThread);
   const showToast = useZetaStore((s) => s.showToast);
 
   const theme = useSettingsStore((s) => s.theme);
@@ -227,6 +234,7 @@ export function SettingsView() {
   const backendMode = useSettingsStore((s) => s.backendMode);
   const t3AuthToken = useSettingsStore((s) => s.t3AuthToken);
   const soundEffects = useSettingsStore((s) => s.soundEffects);
+  const osNotifications = useSettingsStore((s) => s.osNotifications);
   const closeToTray = useSettingsStore((s) => s.closeToTray);
   const keepAwakeScreenOff = useSettingsStore((s) => s.keepAwakeScreenOff);
   const backdropPreference = useSettingsStore((s) => s.backdropPreference);
@@ -235,6 +243,7 @@ export function SettingsView() {
   const setBackendMode = useSettingsStore((s) => s.setBackendMode);
   const setT3AuthToken = useSettingsStore((s) => s.setT3AuthToken);
   const setSoundEffects = useSettingsStore((s) => s.setSoundEffects);
+  const setOsNotifications = useSettingsStore((s) => s.setOsNotifications);
   const setCloseToTray = useSettingsStore((s) => s.setCloseToTray);
   const setKeepAwakeScreenOff = useSettingsStore((s) => s.setKeepAwakeScreenOff);
   const setBackdropPreference = useSettingsStore((s) => s.setBackdropPreference);
@@ -374,56 +383,152 @@ export function SettingsView() {
         <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6">
           <div className="mx-auto max-w-3xl space-y-6">
             {/* PROJECTS (Local + GitHub) */}
-            {section === "projects" && (
+            {section === "projects" && <ProjectsSettingsPanel />}
+
+            {/* NOTIFICATIONS */}
+            {section === "notifications" && (
               <div className="space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h1 className="text-xl font-semibold text-ink">Projects</h1>
-                    <p className="text-xs text-muted mt-1">
-                      Open local folders on this PC or clone repositories directly from GitHub.
-                    </p>
-                  </div>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => setAddProjectModalOpen(true)}
-                  >
-                    <FolderPlus className="h-3.5 w-3.5" />
-                    <span>Open / Import Project</span>
-                  </Button>
+                <div>
+                  <h1 className="text-xl font-semibold text-ink">Notifications</h1>
+                  <p className="text-xs text-muted mt-1">
+                    Native OS alerts and audio cues when agents finish turns or request approval.
+                  </p>
                 </div>
 
-                <div className="divide-y divide-edge rounded-xl border border-edge bg-card/50 overflow-hidden">
-                  {projects.map((proj) => (
-                    <div
-                      key={proj.id}
-                      className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 py-3.5"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <FolderGit2 className="h-4 w-4 text-accent shrink-0" />
-                          <span className="text-sm font-medium text-ink truncate">
-                            {proj.name}
-                          </span>
-                          <Badge variant="muted">
-                            <GitBranch className="h-3 w-3" />
-                            {proj.gitBranch}
-                          </Badge>
-                        </div>
-                        <div className="font-mono text-[11px] text-faint mt-1 truncate">
-                          {proj.path}
-                        </div>
+                <Card className="p-4 divide-y divide-edge/60 space-y-0">
+                  <div className="flex items-center justify-between gap-3 pb-3.5">
+                    <div>
+                      <div className="text-xs font-medium text-ink">
+                        Native OS notifications (when window is unfocused)
                       </div>
-                      <Button
-                        variant="secondary"
-                        size="xs"
-                        onClick={() => void createThread(proj.id)}
-                      >
-                        New chat
-                      </Button>
+                      <div className="text-[11px] text-faint mt-0.5">
+                        Sends a Windows/macOS/Linux toast when an agent finishes a turn or pauses for approval.
+                      </div>
                     </div>
-                  ))}
+                    <ToggleSwitch
+                      checked={osNotifications}
+                      onChange={setOsNotifications}
+                      ariaLabel="Native OS notifications"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 py-3.5">
+                    <div>
+                      <div className="text-xs font-medium text-ink">
+                        Audio signal cues
+                      </div>
+                      <div className="text-[11px] text-faint mt-0.5">
+                        Subtle synthesized chimes on completion, approval gates, and provider handoff.
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={soundEffects}
+                      onChange={setSoundEffects}
+                      ariaLabel="Audio signal cues"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-3.5">
+                    <div>
+                      <div className="text-xs font-medium text-ink">
+                        Test desktop notification
+                      </div>
+                      <div className="text-[11px] text-faint mt-0.5">
+                        Verify OS toast delivery right now.
+                      </div>
+                    </div>
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      onClick={() => {
+                        void sendOsNotificationNative(
+                          "ZetaCode",
+                          "Desktop notifications are working.",
+                        )
+                          .then(() => showToast("Sent test OS notification"))
+                          .catch((err) => showToast(`Notification error: ${String(err)}`));
+                      }}
+                    >
+                      <Bell className="h-3.5 w-3.5 text-accent" />
+                      <span>Send test</span>
+                    </Button>
+                  </div>
+                </Card>
+              </div>
+            )}
+
+            {/* ARCHIVED THREADS */}
+            {section === "archived" && (
+              <div className="space-y-5">
+                <div>
+                  <h1 className="text-xl font-semibold text-ink">Archived Chats</h1>
+                  <p className="text-xs text-muted mt-1">
+                    Restore archived sessions back to your sidebar or delete them permanently.
+                  </p>
                 </div>
+
+                {(() => {
+                  const archivedList = Object.values(threads).filter((t) => t.archived);
+                  return (
+                    <div className="divide-y divide-edge rounded-xl border border-edge bg-card/50 overflow-hidden">
+                      {archivedList.length === 0 ? (
+                        <div className="px-4 py-10 text-center text-xs text-faint">
+                          No archived threads. Use <span className="font-mono">/archive</span> in any chat to archive it.
+                        </div>
+                      ) : (
+                        archivedList.map((t) => {
+                          const projName =
+                            projects.find((p) => p.id === t.projectId)?.name ?? "Project";
+                          return (
+                            <div
+                              key={t.id}
+                              className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 py-3"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className="text-sm font-medium text-ink truncate">
+                                    {t.title}
+                                  </span>
+                                  <Badge variant="muted" className="text-[10px] shrink-0">
+                                    {projName}
+                                  </Badge>
+                                </div>
+                                <div className="font-mono text-[11px] text-faint mt-0.5 truncate">
+                                  {t.activeProvider} · {t.branch} · {t.updatedAt}
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <Button
+                                  variant="secondary"
+                                  size="xs"
+                                  onClick={() => {
+                                    toggleArchiveThread(t.id);
+                                    void selectThread(t.id);
+                                    showToast(`Restored "${t.title}"`);
+                                  }}
+                                >
+                                  <RotateCcw className="h-3 w-3 text-accent" />
+                                  <span>Restore</span>
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="xs"
+                                  onClick={() => {
+                                    deleteThread(t.id);
+                                    showToast(`Deleted "${t.title}"`);
+                                  }}
+                                  className="text-danger hover:bg-danger-soft"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             )}
 

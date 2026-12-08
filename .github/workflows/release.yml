@@ -72,6 +72,17 @@ jobs:
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
 
+      - name: Compile standalone ZetaDaemon sidecar binary
+        shell: bash
+        run: |
+          mkdir -p src-tauri/bin
+          if [[ "${{ matrix.platform }}" == "windows-latest" ]]; then
+            bun build --compile daemon/src/index.ts --outfile src-tauri/bin/zeta-daemon.exe
+          else
+            bun build --compile daemon/src/index.ts --outfile src-tauri/bin/zeta-daemon
+            chmod +x src-tauri/bin/zeta-daemon
+          fi
+
       - name: Build Tauri v2 installers & create GitHub Release
         uses: tauri-apps/tauri-action@v0
         env:

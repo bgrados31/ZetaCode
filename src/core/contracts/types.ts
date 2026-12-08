@@ -62,6 +62,10 @@ export interface Project {
   path: string;
   gitBranch: string;
   hasWorktrees: boolean;
+  /** Optional user-chosen short icon/emoji or monogram for project avatar. */
+  icon?: string;
+  /** Optional semantic color key (teal, sky, violet, emerald, amber, rose) for project avatar. */
+  color?: string;
 }
 
 export interface LiveSessionRef {

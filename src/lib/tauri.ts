@@ -109,6 +109,15 @@ export async function openZetaDataFolder(): Promise<string | null> {
 }
 
 /**
+ * Opens a local folder or file's parent directory in the native OS file manager.
+ */
+export async function showInExplorerNative(path: string): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  await invoke<void>("show_in_explorer", { path });
+  return true;
+}
+
+/**
  * Opens a local file or folder in the user's configured external editor via Rust.
  */
 export async function openInExternalEditor(

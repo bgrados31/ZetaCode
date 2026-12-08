@@ -12,6 +12,10 @@ bun install
 Write-Host "`n[ZetaCode] Building production frontend..." -ForegroundColor Cyan
 bun run build
 
+Write-Host "`n[ZetaCode] Compiling standalone ZetaDaemon binary..." -ForegroundColor Cyan
+New-Item -ItemType Directory -Force -Path "src-tauri\bin" | Out-Null
+bun run build:daemon
+
 Write-Host "`n[ZetaCode] Building native Tauri v2 desktop installer (.exe / .msi)..." -ForegroundColor Cyan
 bun run tauri build
 

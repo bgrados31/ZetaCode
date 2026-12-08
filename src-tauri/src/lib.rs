@@ -789,12 +789,16 @@ fn spawn_detached_daemon(port: u16) -> Result<bool, String> {
         return Ok(false);
     }
 
-    // Prefer a standalone bundled `zeta-daemon.exe` when installed, falling back to `bun run` in dev.
+    // Prefer a standalone bundled `zeta-daemon` binary when installed, falling back to `bun run` in dev.
     if let Ok(exe_path) = std::env::current_exe() {
         if let Some(exe_dir) = exe_path.parent() {
             let bundled = [
                 exe_dir.join("zeta-daemon.exe"),
+                exe_dir.join("zeta-daemon"),
                 exe_dir.join("bin").join("zeta-daemon.exe"),
+                exe_dir.join("bin").join("zeta-daemon"),
+                exe_dir.join("resources").join("zeta-daemon.exe"),
+                exe_dir.join("resources").join("zeta-daemon"),
             ]
             .into_iter()
             .find(|p| p.exists());
@@ -2872,6 +2876,51 @@ fn parse_semver_tuple(raw: &str) -> Option<(u64, u64, u64)> {
     Some((major, minor, patch))
 }
 
+/// Opens a canonicalized local project folder or file in the OS file explorer (Explorer / Finder / xdg-open).
+#[tauri::command]
+async fn show_in_explorer(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let canonical = PathBuf::from(path.trim())
+            .canonicalize()
+            .map_err(|e| format!("Invalid path: {e}"))?;
+        let target_dir = if canonical.is_file() {
+            canonical.parent().unwrap_or(&canonical).to_path_buf()
+        } else {
+            canonical
+        };
+
+        #[cfg(target_os = "windows")]
+        {
+            // Strip \\?\ verbatim prefix that Windows Explorer doesn't like
+            let display = target_dir
+                .to_string_lossy()
+                .trim_start_matches(r"\\?\")
+                .to_string();
+            Command::new("explorer")
+                .arg(&display)
+                .spawn()
+                .map_err(|e| format!("Cannot open Explorer: {e}"))?;
+        }
+        #[cfg(target_os = "macos")]
+        {
+            Command::new("open")
+                .arg(&target_dir)
+                .spawn()
+                .map_err(|e| format!("Cannot open Finder: {e}"))?;
+        }
+        #[cfg(target_os = "linux")]
+        {
+            Command::new("xdg-open")
+                .arg(&target_dir)
+                .spawn()
+                .map_err(|e| format!("Cannot open file manager: {e}"))?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
 /// Checks GitHub Releases for a newer ZetaCode version asynchronously without blocking the UI thread.
 #[tauri::command]
 async fn check_app_update() -> Result<AppUpdateInfo, String> {
@@ -3065,6 +3114,7 @@ pub fn run() {
             create_git_checkpoint,
             restore_git_checkpoint,
             send_os_notification,
+            show_in_explorer,
             check_app_update
         ])
         .run(tauri::generate_context!())

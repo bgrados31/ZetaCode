@@ -39,7 +39,9 @@ export type InspectorTab = "launcher" | "diff" | ToolInspectorTab;
 export type SettingsSectionId =
   | "general"
   | "appearance"
+  | "notifications"
   | "projects"
+  | "archived"
   | "providers"
   | "mcp"
   | "workspace"
@@ -108,6 +110,8 @@ interface ZetaState {
   forkThread: (threadId: string) => Promise<void>;
   deleteThread: (threadId: string) => void;
   addProject: (input: AddProjectInput, openNewThread?: boolean) => Promise<Project>;
+  renameProject: (projectId: string, name: string) => void;
+  updateProjectAppearance: (projectId: string, icon?: string, color?: string) => void;
   removeProject: (projectId: string) => void;
   setSearchQuery: (q: string) => void;
 
@@ -632,6 +636,24 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
       await get().createThread(project.id);
     }
     return project;
+  },
+
+  renameProject: (projectId, name) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    set((s) => ({
+      projects: s.projects.map((p) =>
+        p.id === projectId ? { ...p, name: trimmed } : p,
+      ),
+    }));
+  },
+
+  updateProjectAppearance: (projectId, icon, color) => {
+    set((s) => ({
+      projects: s.projects.map((p) =>
+        p.id === projectId ? { ...p, icon, color } : p,
+      ),
+    }));
   },
 
   removeProject: (projectId) => {
