@@ -45,8 +45,16 @@
 
 ### Project-less Quick Chats
 A thread may have `projectId = ""`. The daemon resolves its working directory as
-`thread.worktreePath → project.path → ~/.zetacode/scratchpad`, so agents never run in the
-daemon's own install folder. The sidebar groups these threads under **Quick Chats**.
+`thread.worktreePath → project.path → ~/.zetacode/scratchpad/<threadId>`: each quick chat gets its
+own folder, so parallel chats never overwrite each other and agents never run in the daemon's own
+install folder. The sidebar groups these threads under **Quick Chats**.
+
+### Subagents in the same chat
+Parsers flag delegated runs (Claude `Task`/`Agent`, OpenCode `task`) on `tool_call` events via
+`subagent: { agentType, description }`; calls made inside a subagent carry `parentCallId`
+(Claude's `parent_tool_use_id`), and a subagent's own streamed prose is dropped from the main
+answer. The UI renders each subagent as a `SubagentCard` with its nested steps, and the composer's
+`RunningSubagentsTray` lists the ones still working while the turn runs.
 
 ### Windows process hygiene
 Every background child process must be spawned without a console window: Rust uses the
