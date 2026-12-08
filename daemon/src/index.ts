@@ -328,7 +328,7 @@ const server = Bun.serve<{ afterSeq: number }>({
         return json({ error: err instanceof Error ? err.message : String(err) }, 400);
       }
     }
-    const acpDel = url.pathname.match(/^/api/zeta/acp/agents/([^/]+)$/);
+    const acpDel = url.pathname.match(/^\/api\/zeta\/acp\/agents\/([^/]+)$/);
     if (acpDel && req.method === "DELETE") {
       removeAcpAgent(decodeURIComponent(acpDel[1]));
       return json({ ok: true });
