@@ -4,6 +4,7 @@ import { SelectionActionBar } from "./components/ui/SelectionActionBar";
 import { ThemeSync } from "./app/ThemeSync";
 import { Titlebar } from "./app/Titlebar";
 import { useGlobalShortcuts } from "./app/useGlobalShortcuts";
+import { useProviderHealthCheck } from "./app/useProviderHealthCheck";
 import { useDeviceStore } from "./core/store/useDeviceStore";
 import { useProvidersStore } from "./core/store/useProvidersStore";
 import { useSettingsStore } from "./core/store/useSettingsStore";
@@ -46,6 +47,7 @@ export function App() {
   const language = useSettingsStore((s) => s.language);
 
   useGlobalShortcuts();
+  useProviderHealthCheck();
 
   useEffect(() => {
     void init();

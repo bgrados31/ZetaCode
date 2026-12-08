@@ -185,3 +185,7 @@
     animation: none;
   }
 }
+/* Registry icons are monochrome SVGs drawn in black; flip them so they read on dark themes. */
+[data-theme="dark"] .zc-acp-icon {
+  filter: invert(1);
+}

@@ -1,4 +1,4 @@
-import type { HarnessCapabilities, ModelOption } from "./contracts/types";
+import type { AcpAgent, HarnessCapabilities, ModelOption } from "./contracts/types";
 
 /**
  * Built-in harness catalogue. Model ids here are ones the CLIs actually accept:
@@ -164,4 +164,24 @@ export function resolveHarnessModel(harness: HarnessCapabilities | undefined, mo
   if (!harness) return model || "default";
   if (model && harness.models.some((m) => m.id === model)) return model;
   return harness.defaultModel;
+}
+
+/**
+ * Harness for a user-added ACP agent. The agent picks its own model and asks for permissions
+ * itself (shown as approval cards), so only the defaults apply.
+ */
+export function acpHarness(agent: AcpAgent): HarnessCapabilities {
+  return {
+    id: `acp:${agent.id}`,
+    displayName: agent.name,
+    shortName: agent.name,
+    connected: true,
+    supportsSteering: false,
+    supportsPlan: false,
+    supportsWorktrees: true,
+    reasoningLevels: ["medium"],
+    accessModes: ["supervised"],
+    defaultModel: "default",
+    models: [cliDefault(`${agent.name}'s own model (ACP)`)],
+  };
 }

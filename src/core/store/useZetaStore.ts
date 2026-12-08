@@ -124,6 +124,8 @@ interface ZetaState {
   closeTab: (threadId: string) => void;
   closeOtherTabs: (threadId: string) => void;
   closeTabsToRight: (threadId: string) => void;
+  /** Re-reads harnesses from the backend (e.g. after adding or removing an ACP agent). */
+  refreshHarnesses: () => Promise<void>;
   createThread: (projectId?: string) => Promise<void>;
   renameThread: (threadId: string, title: string) => void;
   togglePinThread: (threadId: string) => void;
@@ -537,6 +539,11 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
         activeThreadId: nextActive,
       };
     });
+  },
+
+  refreshHarnesses: async () => {
+    const harnesses = await get().adapter.listHarnesses().catch(() => null);
+    if (harnesses) set({ harnesses });
   },
 
   createThread: async (projectId) => {

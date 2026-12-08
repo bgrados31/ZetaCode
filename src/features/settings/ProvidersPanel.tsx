@@ -11,7 +11,6 @@ import {
   RefreshCw,
   Search,
   SlidersHorizontal,
-  Terminal,
   Trash2,
 } from "lucide-react";
 import {
@@ -20,7 +19,6 @@ import {
   Button,
   ContextMenu,
   DecodeText,
-  Input,
   Modal,
   ProviderBrandIcon,
   ToggleSwitch,
@@ -40,6 +38,9 @@ import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
 import { tx } from "../../lib/i18n";
 import { AsciiEffortSlider } from "../chat/AsciiEffortSlider";
+import { AcpAgentsSection } from "./AcpAgentsSection";
+import { AcpRegistryPicker } from "./AcpRegistryPicker";
+import { ProviderAdvancedSection } from "./ProviderAdvancedSection";
 
 /**
  * Zeron-style stream-safe email: blurred text only (zero eye icon).
@@ -196,11 +197,11 @@ type AccountMenuState = {
 export function ProvidersPanel() {
   const [settingsFor, setSettingsFor] = useState<ProviderId | null>(null);
   const [addProviderOpen, setAddProviderOpen] = useState(false);
-  const [catalogTab, setCatalogTab] = useState<"catalog" | "custom">("catalog");
+  const [catalogTab, setCatalogTab] = useState<"catalog" | "acp">("catalog");
+  const acpApi = useZetaStore((s) => s.adapter.acp);
+  const refreshHarnesses = useZetaStore((s) => s.refreshHarnesses);
+  const [acpVersion, setAcpVersion] = useState(0);
   const [catalogSearch, setCatalogSearch] = useState("");
-  const [customName, setCustomName] = useState("");
-  const [customCli, setCustomCli] = useState("");
-  const [customEnv, setCustomEnv] = useState("");
 
   const [accountMenu, setAccountMenu] = useState<AccountMenuState>(null);
 
@@ -284,32 +285,6 @@ export function ProvidersPanel() {
     setAddProviderOpen(false);
   };
 
-  const handleAddCustomProvider = () => {
-    if (!customName.trim() || !customCli.trim()) return;
-    const id = customName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "");
-    if (!id) return;
-    addProviderToList({
-      id,
-      displayName: customName.trim(),
-      cliCommand: customCli.trim(),
-      envIsolationVar: customEnv.trim() || `${id.toUpperCase().replace(/-/g, "_")}_HOME`,
-      enabled: true,
-      onlyZetaMcp: true,
-      nativeSubagents: false,
-      installed: true,
-      source: "system",
-      version: "Custom CLI",
-      executablePath: customCli.trim(),
-    });
-    showToast(`Added custom provider "${customName.trim()}"`);
-    setCustomName("");
-    setCustomCli("");
-    setCustomEnv("");
-    setAddProviderOpen(false);
-  };
 
   const openAccountMenu = (
     e: MouseEvent<HTMLButtonElement>,
@@ -606,6 +581,10 @@ export function ProvidersPanel() {
         })}
       </div>
 
+      <AcpAgentsSection version={acpVersion} />
+
+      <ProviderAdvancedSection />
+
       {/* Compact Handoff Token Budget using our 60 FPS ASCII Matrix Slider */}
       <div className="rounded-2xl border border-edge/80 bg-card/65 px-4 py-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -657,7 +636,7 @@ export function ProvidersPanel() {
               </span>
             </div>
             <div className="relative z-10 flex items-center gap-1 p-0.5 rounded-lg bg-shell/80 border border-edge">
-              {(["catalog", "custom"] as const).map((tab) => (
+              {(acpApi ? (["catalog", "acp"] as const) : (["catalog"] as const)).map((tab) => (
                 <button
                   key={tab}
                   type="button"
@@ -669,7 +648,7 @@ export function ProvidersPanel() {
                       : "text-faint hover:text-ink",
                   )}
                 >
-                  {tab === "catalog" ? "Catalog" : "Custom CLI"}
+                  {tab === "catalog" ? tx("Catalog") : tx("ACP Registry")}
                 </button>
               ))}
             </div>
@@ -727,56 +706,15 @@ export function ProvidersPanel() {
                 })}
               </div>
             </div>
-          ) : (
-            <div className="p-5 space-y-3.5">
-              <p className="text-xs text-muted">
-                {tx("Register any local CLI or ACP-compatible coding agent with automatic multi-account profile isolation.")}
-              </p>
-              <div className="space-y-2.5">
-                <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-muted">{tx("Display Name")}</label>
-                  <Input
-                    autoFocus
-                    value={customName}
-                    onChange={(e) => setCustomName(e.target.value)}
-                    placeholder="e.g. Hermes Agent"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-muted">{tx("CLI Command")}</label>
-                  <Input
-                    value={customCli}
-                    onChange={(e) => setCustomCli(e.target.value)}
-                    placeholder="e.g. hermes or npx my-agent-acp"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-muted">
-                    {tx("Profile Isolation Env Variable (optional)")}
-                  </label>
-                  <Input
-                    value={customEnv}
-                    onChange={(e) => setCustomEnv(e.target.value)}
-                    placeholder="e.g. HERMES_CONFIG_DIR"
-                  />
-                </div>
-              </div>
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <Button variant="ghost" size="sm" onClick={() => setAddProviderOpen(false)}>
-                  {tx("Cancel")}
-                </Button>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  disabled={!customName.trim() || !customCli.trim()}
-                  onClick={handleAddCustomProvider}
-                >
-                  <Terminal className="h-3.5 w-3.5" />
-                  <span>{tx("Add Custom Provider")}</span>
-                </Button>
-              </div>
-            </div>
-          )}
+          ) : acpApi ? (
+            <AcpRegistryPicker
+              api={acpApi}
+              onAdded={() => {
+                setAcpVersion((v) => v + 1);
+                void refreshHarnesses();
+              }}
+            />
+          ) : null}
         </div>
       </Modal>
 

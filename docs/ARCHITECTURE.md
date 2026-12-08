@@ -124,6 +124,40 @@ apps) and `silent_command()` passes it to every child process. The daemon does t
 `detect_editors` reports which of VS Code, Cursor, Zed and Antigravity are installed; onboarding
 preselects one the user actually has.
 
+### ACP agents (Agent Client Protocol)
+Any ACP-compatible agent runs without a dedicated driver.
+
+**Adding an agent.** Settings → Providers → Add provider → **ACP Registry** offers two ways:
+- **Official registry:** lists `cdn.agentclientprotocol.com/registry/v1/latest/registry.json`.
+  The daemon (`daemon/src/acp/acpAgents.ts`) installs an agent by preferring this platform's
+  prebuilt binary: it downloads it, verifies its sha256, extracts it with `tar`, and stores it
+  under `~/.zetacode/acp/<id>/<version>`. If there is no binary it falls back to `npx` or `uvx`.
+- **Local ACP command:** the user types a command, e.g. `gemini --acp`.
+
+Agents are saved in `~/.zetacode/acp-agents.json` and appear as harnesses with id `acp:<id>`.
+The frontend uses the optional `AcpAgentsApi` on the adapter contract.
+
+**Running a chat.** `AcpRunnerManager` (`daemon/src/acp/acpRunner.ts`) speaks JSON-RPC 2.0 over
+newline-delimited stdio, with one agent process and session per chat kept alive between turns:
+- Calls `initialize` → `session/new`, or `session/load` after a daemon restart, then
+  `session/prompt` for each turn and `session/cancel` on interrupt.
+- If the agent requires sign-in (`auth_required`), it calls `authenticate` with an agent-driven
+  method. If the agent only offers terminal sign-in, it explains how to sign in instead.
+- Maps `session/update` events onto the normalized event stream:
+  - message and thought chunks become text and reasoning;
+  - tool calls and their updates become activity rows (kind → Read/Edit/Grep/Bash/…);
+  - diffs and `fs/write_text_file` writes become file changes;
+  - plan updates become reasoning text, usage updates become context usage, and available
+    commands become slash commands.
+- `session/request_permission` becomes an approval card. An answer that isn't one of the
+  offered options is sent as `cancelled`, never as approval.
+- File writes are confined to the chat's working folder. Terminals are not advertised.
+
+### Background health check
+`useProviderHealthCheck` re-detects provider CLIs, sign-ins and ACP agents every
+`providerHealthIntervalSec` (Settings → Providers → Advanced; default 300 s, 0 disables it).
+It skips runs while the window is hidden.
+
 ### Drafts, GitHub linking and clone folder
 - **Drafts:** a thread that never received a message (still titled "New thread") is a draft.
   The app keeps one ready so the composer works, but `isDraftThread()` keeps drafts out of the

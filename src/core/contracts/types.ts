@@ -398,9 +398,46 @@ export interface AddProjectInput {
  * Swappable backend contract: implemented by MockAdapter (Phase 1),
  * T3ProtocolAdapter (Phase 2), and ZetaDaemonAdapter (Phase 3).
  */
+/** An agent from the official ACP registry (https://agentclientprotocol.com/registry). */
+export interface AcpRegistryEntry {
+  id: string;
+  name: string;
+  version: string;
+  description?: string;
+  icon?: string;
+  website?: string;
+  repository?: string;
+}
+
+/** An ACP agent the user added; runs as harness `acp:<id>`. */
+export interface AcpAgent {
+  id: string;
+  name: string;
+  description?: string;
+  icon?: string;
+  version?: string;
+  source: "registry" | "manual";
+  command: string;
+  args: string[];
+}
+
+/**
+ * Backends that can run Agent Client Protocol agents expose this, so any ACP agent works
+ * without a dedicated driver. The UI checks for its presence instead of the backend's name.
+ */
+export interface AcpAgentsApi {
+  listRegistry(): Promise<AcpRegistryEntry[]>;
+  listAgents(): Promise<AcpAgent[]>;
+  addFromRegistry(registryId: string): Promise<AcpAgent>;
+  addManual(input: { name: string; command: string; args: string[] }): Promise<AcpAgent>;
+  remove(id: string): Promise<void>;
+}
+
 export interface AgentBackendAdapter {
   readonly id: string;
   readonly name: string;
+  /** Present when the backend can run ACP agents. */
+  readonly acp?: AcpAgentsApi;
   listHarnesses(): Promise<HarnessCapabilities[]>;
   listCommands?(providerId: ProviderId, projectPath?: string): Promise<SlashCommandDef[]>;
   listProjects(): Promise<Project[]>;

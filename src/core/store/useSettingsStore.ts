@@ -112,6 +112,8 @@ interface SettingsState {
   subqTipDismissed: boolean;
   /** The user confirmed the GitHub account to use; a gh login found on the PC is only a suggestion. */
   githubLinked: boolean;
+  /** Seconds between background provider re-detection; 0 disables it. */
+  providerHealthIntervalSec: number;
   /** Folder new GitHub clones go into (empty = ~/Projects). */
   cloneParentDir: string;
   /** First-run Setup Wizard finished or skipped; set back to false to re-run it from Settings. */
@@ -146,6 +148,7 @@ interface SettingsState {
   setSubqAnalyzeEnabled: (enabled: boolean) => void;
   setSubqTipDismissed: (dismissed: boolean) => void;
   setGithubLinked: (linked: boolean) => void;
+  setProviderHealthIntervalSec: (seconds: number) => void;
   setCloneParentDir: (dir: string) => void;
   setSetupCompleted: (completed: boolean) => void;
   setCloseToTray: (enabled: boolean) => void;
@@ -190,6 +193,7 @@ const DEFAULTS = {
   osNotifications: true,
   subqAnalyzeEnabled: false,
   githubLinked: false,
+  providerHealthIntervalSec: 300,
   cloneParentDir: "",
   subqTipDismissed: false,
   setupCompleted: false,
@@ -228,6 +232,8 @@ export const useSettingsStore = create<SettingsState>()(
       setOsNotifications: (osNotifications) => set({ osNotifications }),
       setSubqAnalyzeEnabled: (subqAnalyzeEnabled) => set({ subqAnalyzeEnabled }),
       setGithubLinked: (githubLinked) => set({ githubLinked }),
+      setProviderHealthIntervalSec: (seconds) =>
+        set({ providerHealthIntervalSec: Math.max(0, Math.min(3600, Math.round(seconds))) }),
       setCloneParentDir: (cloneParentDir) => set({ cloneParentDir }),
       setSubqTipDismissed: (subqTipDismissed) => set({ subqTipDismissed }),
       setSetupCompleted: (setupCompleted) => set({ setupCompleted }),

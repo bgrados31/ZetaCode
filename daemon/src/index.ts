@@ -9,7 +9,15 @@ import {
   resolveSlashCommandExecution,
 } from "./commands/discovery";
 import { ZetaDatabase, type DaemonThread } from "./db";
-import { CliRunnerManager, type DaemonMcpServer } from "./drivers/cliRunner";
+import { CliRunnerManager, type CliRunOptions, type DaemonMcpServer } from "./drivers/cliRunner";
+import { AcpRunnerManager, type AcpPermissionRequest } from "./acp/acpRunner";
+import {
+  addAgentFromRegistry,
+  addManualAgent,
+  fetchAcpRegistry,
+  listAcpAgents,
+  removeAcpAgent,
+} from "./acp/acpAgents";
 
 const PORT = Number(process.env.ZETA_PORT || 3774);
 const HOST = process.env.ZETA_HOST || "127.0.0.1";
@@ -37,6 +45,7 @@ function quickChatDir(threadId: string): string {
 
 const db = new ZetaDatabase();
 const runner = new CliRunnerManager();
+const acpRunner = new AcpRunnerManager();
 const sockets = new Set<ServerWebSocket<{ afterSeq: number }>>();
 
 /** Pending blocking user-question / approval gates keyed by `requestId`. */
@@ -44,6 +53,30 @@ const pendingApprovals = new Map<
   string,
   { threadId: string; resolve: (choice: { optionId: string }) => void }
 >();
+
+/** Shows an ACP permission request as an approval card and waits for the user's choice. */
+function askAcpPermission(threadId: string, req: AcpPermissionRequest): Promise<string | null> {
+  db.updateThreadStatus(threadId, "awaiting_input");
+  broadcastEvent(threadId, {
+    type: "approval_requested",
+    threadId,
+    approval: {
+      requestId: req.requestId,
+      kind: "approval",
+      title: req.title,
+      description: req.description,
+      status: "pending",
+      options: req.options.map((o) => ({
+        id: o.id,
+        label: o.label,
+        variant: o.kind.startsWith("reject") ? "danger" : o.kind === "allow_once" ? "primary" : "secondary",
+      })),
+    },
+  });
+  return new Promise((resolveChoice) => {
+    pendingApprovals.set(req.requestId, { threadId, resolve: (c) => resolveChoice(c.optionId || null) });
+  });
+}
 
 const TRUSTED_ORIGIN_RE =
   /^(https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?|tauri:\/\/localhost|https?:\/\/tauri\.localhost(:\d+)?)$/i;
@@ -269,6 +302,38 @@ const server = Bun.serve<{ afterSeq: number }>({
     }
 
     // Projects CRUD
+    // ACP: official registry + the agents this user added
+    if (url.pathname === "/api/zeta/acp/registry" && req.method === "GET") {
+      try {
+        return json({ agents: await fetchAcpRegistry() });
+      } catch (err) {
+        return json({ error: err instanceof Error ? err.message : String(err) }, 502);
+      }
+    }
+    if (url.pathname === "/api/zeta/acp/agents" && req.method === "GET") {
+      return json({ agents: listAcpAgents() });
+    }
+    if (url.pathname === "/api/zeta/acp/agents" && req.method === "POST") {
+      const body = (await req.json()) as Record<string, unknown>;
+      try {
+        const agent = body.registryId
+          ? await addAgentFromRegistry(String(body.registryId))
+          : addManualAgent({
+              name: String(body.name ?? ""),
+              command: String(body.command ?? ""),
+              args: Array.isArray(body.args) ? body.args.map(String) : [],
+            });
+        return json({ agent }, 201);
+      } catch (err) {
+        return json({ error: err instanceof Error ? err.message : String(err) }, 400);
+      }
+    }
+    const acpDel = url.pathname.match(/^/api/zeta/acp/agents/([^/]+)$/);
+    if (acpDel && req.method === "DELETE") {
+      removeAcpAgent(decodeURIComponent(acpDel[1]));
+      return json({ ok: true });
+    }
+
     if (url.pathname === "/api/zeta/projects" && req.method === "GET") {
       return json({ projects: db.listProjects() });
     }
@@ -439,7 +504,12 @@ const server = Bun.serve<{ afterSeq: number }>({
           reasoningBreakPending = true;
         };
 
-        runner.start({
+        // `acp:<id>` providers speak the Agent Client Protocol; everything else is a CLI driver.
+        const startRun = (o: CliRunOptions) =>
+          provider.startsWith("acp:")
+            ? void acpRunner.start({ ...o, onPermission: (r) => askAcpPermission(threadId, r) })
+            : runner.start(o);
+        startRun({
           threadId,
           messageId: assistantMessage.id,
           provider,
@@ -622,6 +692,7 @@ const server = Bun.serve<{ afterSeq: number }>({
     if (intMatch && req.method === "POST") {
       const threadId = decodeURIComponent(intMatch[1]);
       runner.interrupt(threadId);
+      acpRunner.interrupt(threadId);
       db.updateThreadStatus(threadId, "idle");
       broadcastEvent(threadId, {
         type: "turn_completed",

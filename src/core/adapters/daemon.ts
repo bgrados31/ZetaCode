@@ -1,4 +1,7 @@
 import type {
+  AcpAgent,
+  AcpAgentsApi,
+  AcpRegistryEntry,
   AddProjectInput,
   AgentBackendAdapter,
   AgentEvent,
@@ -14,7 +17,7 @@ import type {
 } from "../contracts/types";
 import { useProvidersStore } from "../store/useProvidersStore";
 import { useSettingsStore } from "../store/useSettingsStore";
-import { BUILTIN_HARNESSES } from "../harnesses";
+import { acpHarness, BUILTIN_HARNESSES } from "../harnesses";
 
 function normalizeBase(raw: string): string {
   const trimmed = raw.trim().replace(/\/+$/, "");
@@ -48,7 +51,8 @@ export class ZetaDaemonAdapter implements AgentBackendAdapter {
       },
     });
     if (!res.ok) {
-      throw new Error(`ZetaDaemon HTTP ${res.status} on ${path}`);
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(body?.error ?? `ZetaDaemon HTTP ${res.status} on ${path}`);
     }
     return (await res.json()) as T;
   }
@@ -78,11 +82,24 @@ export class ZetaDaemonAdapter implements AgentBackendAdapter {
   }
 
   async listHarnesses(): Promise<HarnessCapabilities[]> {
-    // Verify daemon health first, then serve the built-in harness catalogue
+    // Verify daemon health first, then serve the built-in catalogue plus the user's ACP agents
     await this.http("/api/zeta/health");
     this.ensureSocket();
-    return structuredClone([...BUILTIN_HARNESSES]);
+    const acpAgents = await this.acp.listAgents().catch(() => []);
+    return [...structuredClone([...BUILTIN_HARNESSES]), ...acpAgents.map(acpHarness)];
   }
+
+  readonly acp: AcpAgentsApi = {
+    listRegistry: async () => (await this.http<{ agents: AcpRegistryEntry[] }>("/api/zeta/acp/registry")).agents,
+    listAgents: async () => (await this.http<{ agents: AcpAgent[] }>("/api/zeta/acp/agents")).agents,
+    addFromRegistry: async (registryId) =>
+      (await this.http<{ agent: AcpAgent }>("/api/zeta/acp/agents", { method: "POST", body: JSON.stringify({ registryId }) })).agent,
+    addManual: async (input) =>
+      (await this.http<{ agent: AcpAgent }>("/api/zeta/acp/agents", { method: "POST", body: JSON.stringify(input) })).agent,
+    remove: async (id) => {
+      await this.http(`/api/zeta/acp/agents/${encodeURIComponent(id)}`, { method: "DELETE" });
+    },
+  };
 
   async listCommands(
     providerId: ProviderId,
