@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-08
+
+### Fixed
+- stop detached zeta-daemon.exe cleanly via NSIS pre-install/pre-uninstall hooks and set ZetaCode installer icon (b757ff0)
+
 ## [0.2.1] - 2026-12-08
 
 ### Fixed
