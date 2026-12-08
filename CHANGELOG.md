@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-08
+
+### Added
+- make Earth 3D the primary backdrop (remove World) and add typed English/Spanish language switcher (596c644)
+- add unified App & Provider CLI updates popover in Titlebar and optional SubQ /analyze tip & command (c4c6d4c)
+
 ### Added
 - Unified CLI driver registry and automatic skill/command discovery for 10 providers (`claude-code`, `codex`, `opencode`, `gemini`, `antigravity`, `devin`, `cursor`, `grok`, `aider`, `ollama`).
 - Real per-provider `/` slash command autocomplete (live `system/init` capture, recursive `SKILL.md` scanning, Gemini `.toml` & Markdown template expansion, OpenCode `--command` flag) and real workspace `@` file mentions in `Composer`.
