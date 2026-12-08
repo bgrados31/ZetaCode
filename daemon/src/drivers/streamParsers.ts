@@ -176,12 +176,10 @@ export function parseStructuredCliLine(
             if (filePath && (name === "Edit" || name === "Write" || name === "MultiEdit")) {
               cb.onFileChanged(filePath, name === "Write" ? "created" : "modified");
             }
-            const summary =
-              typeof input.command === "string"
-                ? input.command
-                : filePath
-                  ? `${name} ${filePath}`
-                  : name;
+            // The most telling argument of the call: command, file, search pattern, URL or query
+            const detail = [input.command, filePath, input.notebook_path, input.pattern, input.url, input.query, input.path]
+              .find((v): v is string => typeof v === "string" && v.trim().length > 0);
+            const summary = detail ?? name;
             const subagent = subagentFromToolInput(name, input);
             cb.onToolCall(toolId, name, subagent ? subagent.description : summary, {
               parentCallId,

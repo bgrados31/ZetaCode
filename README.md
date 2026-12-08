@@ -42,22 +42,23 @@ Most AI coding tools force an uncomfortable choice: bloated Electron shells that
 
 ---
 
-## Key Features (Phase 1)
+## Key Features
 
 | Area | Highlights |
 | :--- | :--- |
-| **Frameless Native Shell** | Custom 40px titlebar with multi-tab threads (`×`, middle-click, right-click menu), resizable frosted inset Sidebar & Inspector, Windows Acrylic vibrancy, and responsive 360px → 4K layout. |
-| **60 FPS Ambient New Chat** | Architectural dot-matrix backdrops (**World Map**, **Neural Graph**, **3D Rotating Earth**, **Topology**, or **Auto**) with live digitizing assembly and interactive cursor response. |
-| **Live Agent Telemetry** | Continuous Matrix status strips (`THINKING` → `EXECUTING` → `PATCHING`), live elapsed timer, streaming Matrix caret, smooth `ResizeObserver` autoscroll, and live 2-line terminal output previews. |
-| **Multi-Agent Handoff & Rate-Limit Recovery** | One-click provider switching inside the same thread with a full-workspace Matrix wave, `HandoffPill` telemetry bridge, and interactive **Rate Limit Handoff Cards** to seamlessly continue on another model when a quota hits. |
-| **Checkpoints, Rollback & Prompt Queue** | Numbered turn checkpoints (`#01`, `#02`) with inline **`Edit & Rollback`**, **`Fork from here`**, **`Regenerate`**, and a **Prompt Queue** (`Queue #1`, `Send now`) so you can queue follow-ups while an agent is streaming. |
-| **Interactive Decisions & Approvals** | Inline monochrome + single-accent **Decision Cards** (multi-option + custom input) and **Supervised Execution Gates** that collapse into clean 1-line summaries once resolved. |
-| **Side Panel Inspector** | Closeable file diff tabs with syntax-highlighted unified diffs, **Panel** button on any code block, mock terminal, **Compact Context State** viewer, and full-workspace expand (`⤢`). |
-| **Command Palette & Slash Commands** | `Ctrl+K` Matrix search with instant substring highlighting across threads, branches, projects, and actions; `@` file mentions; and `/` slash commands (`/new`, `/plan`, `/fork`, `/diff`, `/context`, `/archive`, `/settings`). |
-| **Theme Engine** | 100% semantic CSS custom properties (`@theme` Tailwind v4) with 8 built-in presets (**ZetaCode Phosphor**, **VS Code Default**, **Catppuccin**, **Tokyo Night**, **Dracula**, **GitHub**, **Ayu Mirage**, **Gruvbox**) + 6 accent presets + `/gallery` UI workbench. |
+| **Real coding agents, your accounts** | Detects and drives the CLIs installed on your PC (**Claude Code**, **Codex**, **OpenCode**, **Gemini**, **Antigravity**, **Devin**, **Cursor Agent**, **Grok**, **Aider**). Extra accounts sign in through each provider's **official login** into isolated profiles: ZetaCode never asks for emails or passwords. Models are the ones each CLI really accepts (`Default` lets the CLI decide). |
+| **Live agent activity, like Zeron** | The chat reads the way the agent worked: prose → **"edited 1 file · read 1 file · ran 1 command"** → prose. Expanding a group shows chronological rows (`Edited Composer.tsx`, `Read …`, `Searched …`, `Ran bun test`, `Used <tool>`) with the agent's reasoning in between, a live Matrix strip and timer while it runs, and the whole transcript persisted for reloads. |
+| **Subagents in the same chat** | Delegated runs (Claude `Task`/`Agent`, OpenCode `task`) get their own card with type, task, live timer, nested steps and final report, plus a **Running** tray above the composer. |
+| **Attachments & clickable references** | `Ctrl+V` images (saved locally, sent as paths agents can open), long pastes collapsed into a **Pasted text** chip that is still sent verbatim, pasted/dropped paths and URLs as chips. Paths, files and links in any message, yours or the agent's, are clickable: image preview, full text, open in the inspector or with the OS, open in the browser. |
+| **Projects & quick chats** | Open a local folder or clone from GitHub (multi-account `gh`), or start a chat without a project: each quick chat gets its own folder under `~/.zetacode/scratchpad/`. Optional Git worktree per thread. |
+| **Multi-agent handoff & rate-limit recovery** | Switch provider inside the same thread with a compact ~1.5k–3k token state + delta, and continue on another model from a **Rate Limit Handoff Card** when a quota hits. |
+| **Checkpoints, rollback & prompt queue** | Numbered turn checkpoints with **Edit & Rollback**, **Fork from here**, **Regenerate**, and a prompt queue while an agent is streaming. |
+| **Side panel inspector** | Diffs, integrated terminal, project files, Git & GitHub (PRs/issues), project search, an internal browser for local ports, side chats and the compact context state. Resizable panes with a hover rail. |
+| **Command palette & slash commands** | `Ctrl+K` search across threads, branches, projects and actions; `@` file mentions; `/` commands discovered live from each CLI plus ZetaCode's own. |
+| **Themes & language** | Semantic Tailwind v4 tokens, built-in themes + accents, VS Code theme import, and full **English / Español** UI. |
+| **Local-first & private** | Runs entirely on your PC (Tauri v2 shell + detached Bun `ZetaDaemon` with a SQLite journal), strict webview CSP, opt-in MCP servers, and a **Copy diagnostics** report with no emails, paths or project names. |
 
 ---
-
 ## Architecture
 
 ```mermaid
@@ -137,12 +138,14 @@ bun run tauri build
 
 ## Roadmap
 
-- [x] **Phase 0 — Foundation & Rules**: Tauri v2 + React 19 + Tailwind v4 scaffold, architectural rules (`AGENTS.md`), and Zeron-inspired design system.
-- [x] **Phase 1 — Design System, Theme Engine & Interactive ADE Shell**: Complete responsive UI, 8 themes, 60 FPS Matrix telemetry & ambient backdrops, multi-tab threads, checkpoints/rollback, prompt queue, rate-limit handoff, and `MockAdapter`.
-- [ ] **Phase 2 — `t3code` Audit & Live Backend Bridge**: SubQ Savant audit of `pingdotgg/t3code`, `T3ProtocolAdapter`, native Rust Git/Editor/Daemon commands, and live iPhone monitoring via **T3 Code iOS + Tailscale**.
-- [ ] **Phase 3 — Multi-Agent Delta Handoff & SubQ Integration**: Isolated `/api/zeta/*` endpoints, SQLite session & compact state journal, SubQ Savant/Snap integration, and Git worktrees per thread.
-- [ ] **Phase 4 — Detached `ZetaDaemon` & Installer Packaging**: Shared ACP + native CLI drivers, `seq`-based resumable event journal, and signed `.exe` releases.
-
+- [x] **Foundation & design system**: Tauri v2 + React 19 + Tailwind v4, `AGENTS.md` rules, Zeron-inspired theme engine and responsive 360px → 4K shell.
+- [x] **Live backend**: detached `ZetaDaemon` with real CLI drivers, normalised `AgentEvent` stream and `seq` journal; native Rust Git, editor, terminal, search and GitHub commands.
+- [x] **Production onboarding**: full-window setup wizard, provider detection and install, official provider sign-in, GitHub import, Connections settings, EN/ES.
+- [x] **Agent transparency**: chronological activity rails, subagent cards and Running tray, attachments with clickable chips, persisted transcripts.
+- [x] **Installers**: Windows (`.exe`/`.msi`), macOS (`.dmg`) and Linux (`.deb`/`.rpm`/`.AppImage`) built by GitHub Actions on every tag.
+- [ ] **Code signing & auto-updater**: signed installers and in-app updates.
+- [ ] **T3 iOS live pairing** over Tailscale through `T3ProtocolAdapter`.
+- [ ] **Shared ACP driver** for ACP-compatible agents.
 ---
 
 <div align="center">

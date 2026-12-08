@@ -1,17 +1,12 @@
-import { memo, useEffect, useState, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 import {
   Check,
-  ChevronDown,
-  ChevronRight,
   Copy,
   GitBranch,
   GitFork,
   PanelRightOpen,
-  Pencil,
   RefreshCw,
   RotateCcw,
-  Terminal,
-  XCircle,
 } from "lucide-react";
 import {
   AsciiMatrixSurface,
@@ -19,7 +14,7 @@ import {
   DecodeText,
   ZetaLogo,
 } from "../../components/ui";
-import type { FileChange, Message, MessageBlock } from "../../core/contracts/types";
+import type { Message, MessageBlock } from "../../core/contracts/types";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
 import { ApprovalCard } from "./ApprovalCard";
@@ -27,7 +22,8 @@ import { HandoffPill } from "./HandoffPill";
 import { RateLimitHandoffCard } from "./RateLimitHandoffCard";
 import { linkifyRefs, looksLikePath, PathChip, UserMessageBody } from "./MessageRefs";
 import { SubagentCard } from "./SubagentCard";
-import { buildTranscriptSegments, isShellTool } from "./transcriptSegments";
+import { ActivityRail, StreamingElapsedText } from "./ActivityRail";
+import { buildTranscriptSegments } from "./transcriptSegments";
 import { tx } from "../../lib/i18n";
 
 /** Agent prose: inline code, bold, and clickable chips for files, paths and links. */
@@ -160,32 +156,6 @@ const CodeFence = memo(function CodeFence({
   );
 });
 
-/**
- * Isolated elapsed timer so the 100ms tick only re-renders a tiny <span>
- * instead of re-parsing and re-rendering the entire streaming MessageItem.
- */
-const StreamingElapsedText = memo(function StreamingElapsedText({
-  active,
-}: {
-  active: boolean;
-}) {
-  const [elapsedMs, setElapsedMs] = useState(0);
-
-  useEffect(() => {
-    if (!active) {
-      setElapsedMs(0);
-      return;
-    }
-    const start = performance.now();
-    const id = window.setInterval(() => {
-      setElapsedMs(performance.now() - start);
-    }, 100);
-    return () => window.clearInterval(id);
-  }, [active]);
-
-  return <span className="tabular-nums">{(elapsedMs / 1000).toFixed(1)}s</span>;
-});
-
 function EditorialProse({
   text,
   isStreaming = false,
@@ -291,268 +261,6 @@ function EditorialProse({
           </div>
         );
       })}
-    </div>
-  );
-}
-
-/**
- * Calm vertical timeline rail:
- * - Expanded while working so you watch progress live
- * - Auto-collapses to a quiet 1-line summary once the final answer arrives (click to expand anytime)
- */
-function ActivityRail({
-  reasoningBlocks,
-  toolBlocks,
-  fileBlocks,
-  isWorking,
-  hasAnswer,
-}: {
-  reasoningBlocks: Extract<MessageBlock, { type: "reasoning" }>[];
-  toolBlocks: Extract<MessageBlock, { type: "tool" }>[];
-  fileBlocks: Extract<MessageBlock, { type: "file_change" }>[];
-  isWorking: boolean;
-  hasAnswer: boolean;
-}) {
-  const [expanded, setExpanded] = useState(!hasAnswer);
-  const [openToolId, setOpenToolId] = useState<string | null>(null);
-  const openFileInInspector = useZetaStore((s) => s.openFileInInspector);
-
-  useEffect(() => {
-    if (isWorking) setExpanded(true);
-  }, [isWorking]);
-
-  const fileCount = fileBlocks.length;
-  const toolCount = toolBlocks.length;
-  if (!isWorking && reasoningBlocks.length === 0 && fileCount === 0 && toolCount === 0) {
-    return null;
-  }
-
-  const summaryParts: string[] = [];
-  if (toolCount > 0) {
-    summaryParts.push(`${tx("Called")} ${toolCount} ${toolCount === 1 ? tx("tool") : tx("tools")}`);
-  }
-  if (fileCount > 0) {
-    summaryParts.push(`${tx("edited")} ${fileCount} ${fileCount === 1 ? tx("file") : tx("files")}`);
-  }
-
-  const hasRunningTool = toolBlocks.some((t) => t.status === "running");
-  const livePhase = hasRunningTool
-    ? tx("EXECUTING")
-    : fileCount > 0
-      ? tx("PATCHING")
-      : tx("THINKING");
-
-  const renderFileActionLabel = (file: FileChange) => {
-    if (file.kind === "created") return tx("Created");
-    if (file.kind === "deleted") return tx("Deleted");
-    return tx("Edited");
-  };
-
-  return (
-    <div className="space-y-2 select-none">
-      {/* Live 60fps Matrix signal strip while working; quiet 1-line toggle once settled */}
-      {isWorking ? (
-        <button
-          type="button"
-          onClick={() => setExpanded((v) => !v)}
-          className="relative w-full overflow-hidden flex items-center justify-between gap-2 h-8 px-3 rounded-xl border border-accent/25 bg-shell/75 text-left cursor-pointer group"
-        >
-          <AsciiMatrixSurface mode="continuous" opacity={0.18} />
-          <div className="relative z-10 flex items-center gap-2.5 min-w-0">
-            <AsciiSignalBar width={26} height={8} tone="accent" />
-            <DecodeText
-              text={livePhase}
-              durationMs={260}
-              className="font-mono text-[10.5px] font-semibold tracking-[0.14em] text-accent"
-            />
-            {summaryParts.length > 0 && (
-              <>
-                <span className="text-faint/50">·</span>
-                <span className="text-[12px] text-muted truncate">
-                  {summaryParts.join(" · ")}
-                </span>
-              </>
-            )}
-          </div>
-          <div className="relative z-10 flex items-center gap-2 shrink-0 text-[11px] font-mono text-faint">
-            <StreamingElapsedText active={isWorking} />
-            {expanded ? (
-              <ChevronDown className="h-3 w-3 opacity-70" />
-            ) : (
-              <ChevronRight className="h-3 w-3 opacity-70" />
-            )}
-          </div>
-        </button>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setExpanded((v) => !v)}
-          className="group inline-flex items-center gap-2 text-[12.5px] text-faint hover:text-muted transition-colors duration-150 cursor-pointer"
-        >
-          <span className="flex items-center justify-center h-3 w-3 rounded-full border border-dashed border-faint/55" />
-          <span className="font-medium text-muted/90 group-hover:text-ink transition-colors">
-            {summaryParts.length > 0 ? summaryParts.join(" · ") : tx("Thought process")}
-          </span>
-          {expanded ? (
-            <ChevronDown className="h-3 w-3 opacity-55" />
-          ) : (
-            <ChevronRight className="h-3 w-3 opacity-55" />
-          )}
-        </button>
-      )}
-
-      {/* Compact inline file pills visible even when Thought process is collapsed */}
-      {!expanded && fileBlocks.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 pl-5">
-          {fileBlocks.map(({ id, file }) => {
-            const basename = file.path.split("/").pop() ?? file.path;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => openFileInInspector(file.path)}
-                title={`${file.path} — Click to inspect diff`}
-                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-shell hover:bg-raised border border-edge/80 text-[11.5px] transition-colors duration-150 cursor-pointer"
-              >
-                <Pencil className="h-2.5 w-2.5 text-faint" />
-                <span className="font-mono text-ink/85">{basename}</span>
-                {file.additions > 0 && (
-                  <span className="font-mono text-[11px] text-success">+{file.additions}</span>
-                )}
-                {file.deletions > 0 && (
-                  <span className="font-mono text-[11px] text-danger">-{file.deletions}</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Expanded vertical timeline rail */}
-      {expanded && (reasoningBlocks.length > 0 || fileCount > 0 || toolCount > 0) && (
-        <div
-          className={cn(
-            "ml-[5.5px] pl-4 border-l space-y-2 py-0.5 transition-colors duration-200",
-            isWorking ? "border-accent/40" : "border-edge",
-          )}
-        >
-          {reasoningBlocks.map((r) => (
-            <p
-              key={r.id}
-              className="text-[13px] leading-[1.6] text-faint max-w-[60ch] whitespace-pre-wrap animate-[fadeRoll_200ms_ease-out]"
-            >
-              {r.content}
-            </p>
-          ))}
-
-          {fileBlocks.map(({ id, file }) => {
-            const basename = file.path.split("/").pop() ?? file.path;
-            return (
-              <div
-                key={id}
-                className="relative flex items-center animate-[fadeRoll_200ms_ease-out]"
-              >
-                <span
-                  className={cn(
-                    "absolute -left-4 w-3 h-px",
-                    isWorking ? "bg-accent/40" : "bg-edge",
-                  )}
-                />
-                <button
-                  type="button"
-                  onClick={() => openFileInInspector(file.path)}
-                  title={`${file.path} — Click to inspect diff`}
-                  className="group inline-flex items-center gap-2 px-1.5 py-0.5 -ml-1.5 rounded-md hover:bg-raised transition-colors duration-150 cursor-pointer text-[12.5px]"
-                >
-                  <span className="inline-flex items-center justify-center h-[18px] w-[18px] rounded-[5px] border border-edge bg-shell/80 shrink-0">
-                  <Pencil className="h-2.5 w-2.5 text-faint group-hover:text-accent transition-colors" />
-                </span>
-                  <span className="text-faint">{renderFileActionLabel(file)}</span>
-                  <span className="font-mono text-ink/90 group-hover:text-accent transition-colors">
-                    {basename}
-                  </span>
-                  {file.additions > 0 && (
-                    <span className="font-mono text-[11.5px] text-success">
-                      +{file.additions}
-                    </span>
-                  )}
-                  {file.deletions > 0 && (
-                    <span className="font-mono text-[11.5px] text-danger">
-                      -{file.deletions}
-                    </span>
-                  )}
-                </button>
-              </div>
-            );
-          })}
-
-          {toolBlocks.map((t) => {
-            const isOpen = openToolId === t.id;
-            return (
-              <div
-                key={t.id}
-                className="relative space-y-1 animate-[fadeRoll_200ms_ease-out]"
-              >
-                <span
-                  className={cn(
-                    "absolute -left-4 top-3 w-3 h-px",
-                    isWorking ? "bg-accent/40" : "bg-edge",
-                  )}
-                />
-                <button
-                  type="button"
-                  onClick={() => setOpenToolId(isOpen ? null : t.id)}
-                  className="group inline-flex items-center gap-2 px-1.5 py-0.5 -ml-1.5 rounded-md hover:bg-raised transition-colors duration-150 cursor-pointer text-[12.5px] max-w-full"
-                >
-                {t.status === "running" ? (
-                  <AsciiSignalBar width={22} height={8} tone="accent" />
-                ) : t.status === "error" ? (
-                  <span className="inline-flex items-center justify-center h-[18px] w-[18px] rounded-[5px] border border-danger/40 bg-danger-soft/30 shrink-0">
-                    <XCircle className="h-2.5 w-2.5 text-danger" />
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center justify-center h-[18px] w-[18px] rounded-[5px] border border-edge bg-shell/80 shrink-0">
-                    <Terminal className="h-2.5 w-2.5 text-faint group-hover:text-ink transition-colors" />
-                  </span>
-                )}
-                  {isShellTool(t.name) ? (
-                    <>
-                      <span className="text-faint shrink-0">{tx("Ran")}</span>
-                      <span className="font-mono text-muted group-hover:text-ink truncate">{t.summary}</span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="text-faint shrink-0">{tx("Used")}</span>
-                      <span className="font-mono text-muted group-hover:text-ink shrink-0">{t.name}</span>
-                      {t.summary && t.summary !== t.name && (
-                        <span className="text-faint truncate">{t.summary.replace(`${t.name} `, "")}</span>
-                      )}
-                    </>
-                  )}
-                  {typeof t.exitCode === "number" && (
-                    <span className="font-mono text-[10.5px] text-faint shrink-0">
-                      exit {t.exitCode}
-                    </span>
-                  )}
-                </button>
-                {isOpen && t.output && (
-                  <pre className="ml-4 px-3 py-2 rounded-lg border border-edge bg-terminal font-mono text-[11.5px] leading-relaxed text-muted overflow-x-auto whitespace-pre-wrap">
-                    {t.output}
-                  </pre>
-                )}
-                {!isOpen && t.status === "running" && t.output && (
-                  <div className="relative ml-4 px-3 py-1.5 rounded-lg border border-edge/70 bg-terminal/80 font-mono text-[11px] leading-[1.45] text-faint overflow-hidden">
-                    <div className="pointer-events-none absolute inset-x-0 top-0 h-3 bg-gradient-to-b from-terminal/90 to-transparent" />
-                    <pre className="whitespace-pre-wrap truncate">
-                      {t.output.split("\n").slice(-2).join("\n")}
-                    </pre>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
     </div>
   );
 }
@@ -813,9 +521,7 @@ export const MessageItem = memo(function MessageItem({
         return (
           <ActivityRail
             key={seg.id}
-            reasoningBlocks={seg.reasoning}
-            toolBlocks={seg.tools}
-            fileBlocks={seg.files}
+            segment={seg}
             isWorking={isWorkingNow && isLast}
             hasAnswer={!isLast}
           />
@@ -824,7 +530,7 @@ export const MessageItem = memo(function MessageItem({
 
       {/* Nothing streamed yet: show the live working strip on its own */}
       {isWorkingNow && lastSegment?.kind !== "activity" && (
-        <ActivityRail reasoningBlocks={[]} toolBlocks={[]} fileBlocks={[]} isWorking hasAnswer={false} />
+        <ActivityRail segment={null} isWorking hasAnswer={false} />
       )}
 
       {isStreamingText && (

@@ -1,7 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import { BUILTIN_HARNESSES, isCliDefaultModel, resolveHarnessModel } from "../../../src/core/harnesses";
 import { migrateSettings } from "../../../src/core/store/useSettingsStore";
-import { buildTranscriptSegments } from "../../../src/features/chat/transcriptSegments";
+import {
+  buildTranscriptSegments,
+  shortTarget,
+  summarizeActivity,
+  toolCategory,
+} from "../../../src/features/chat/transcriptSegments";
 import {
   classifyPastedText,
   linkAttachment,
@@ -69,6 +74,25 @@ describe("chronological transcript segments", () => {
     expect(act.kind === "activity" && act.tools.length).toBe(2);
     const sub = segs[3];
     expect(sub.kind === "subagent" && sub.steps.map((s) => s.id)).toEqual(["c3"]);
+  });
+});
+
+describe("activity rail rows", () => {
+  it("keeps rows chronological, dedupes Edit calls and summarises like Zeron", () => {
+    const file = { id: "fc", path: "src/features/chat/Composer.tsx", kind: "modified" as const, additions: 3, deletions: 1, diff: "" };
+    const [seg] = buildTranscriptSegments([
+      { id: "e1", type: "tool", callId: "e1", name: "Edit", summary: "C:\\repo\\src\\features\\chat\\Composer.tsx", status: "success" },
+      { id: "f1", type: "file_change", file },
+      { id: "r1", type: "tool", callId: "r1", name: "Read", summary: "C:\\repo\\src\\features\\chat\\Composer.tsx", status: "success" },
+      { id: "th", type: "reasoning", content: "Now swap the placeholder." },
+      { id: "p1", type: "tool", callId: "p1", name: "PowerShell", summary: "bun test", status: "running" },
+    ]);
+    expect(seg.kind).toBe("activity");
+    if (seg.kind !== "activity") return;
+    expect(seg.items.map((i) => i.block.id)).toEqual(["f1", "r1", "th", "p1"]);
+    expect(summarizeActivity(seg).map((p) => `${p.verb} ${p.count}`)).toEqual(["edited 1", "read 1", "ran 1"]);
+    expect(shortTarget("C:\\repo\\src\\features\\chat\\Composer.tsx")).toBe("Composer.tsx");
+    expect(toolCategory("mcp__zeron__list_chats")).toBe("tool");
   });
 });
 

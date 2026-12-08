@@ -49,6 +49,23 @@ A thread may have `projectId = ""`. The daemon resolves its working directory as
 own folder, so parallel chats never overwrite each other and agents never run in the daemon's own
 install folder. The sidebar groups these threads under **Quick Chats**.
 
+### Chronological transcript & activity rails
+The daemon starts a new text/reasoning block whenever the agent resumes after a tool call or
+file edit, and persists the full ordered block list (text, reasoning, tools with output, file
+changes, subagents), so live and reloaded chats look the same.
+
+`buildTranscriptSegments()` (`src/features/chat/transcriptSegments.ts`) splits a message into
+`text → activity → text` segments. Each activity segment keeps its rows in chronological order;
+an `Edit`/`Write` call is deduplicated against the file change it produced.
+`ActivityRail.tsx` renders each segment Zeron-style:
+- **Summary line:** e.g. "edited 1 file · read 1 file · ran 1 command · called 1 tool".
+- **Rows by tool category:** `Edited`, `Read`, `Searched`, `Ran`, `Fetched`, `Used <tool>`, with
+  the agent's reasoning shown between rows.
+- **Live state:** a Matrix strip with a timer while the segment is the newest one being worked on.
+
+The parser's tool `summary` is the call's most telling argument: command, file, pattern, URL
+or query.
+
 ### Subagents in the same chat
 Parsers flag delegated runs (Claude `Task`/`Agent`, OpenCode `task`) on `tool_call` events via
 `subagent: { agentType, description }`; calls made inside a subagent carry `parentCallId`
