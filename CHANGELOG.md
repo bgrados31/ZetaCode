@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-08
+
+### Added
+- in-app sign-in modal, side account flyout, red error cards & UI polish (6d9507c)
+
 ## [0.8.3] - 2026-12-08
 
 ### Fixed
