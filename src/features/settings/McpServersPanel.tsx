@@ -205,7 +205,7 @@ export function McpServersPanel() {
     try {
       const found = await importLocalMcpConfigs();
       if (!found) {
-        showToast("Run in Tauri desktop to scan Claude, Cursor & VS Code MCP configs");
+        showToast(tx("Run in Tauri desktop to scan Claude, Cursor & VS Code MCP configs"));
         return;
       }
       let addedCount = 0;
@@ -232,7 +232,7 @@ export function McpServersPanel() {
       } else if (found.length > 0) {
         showToast(`All ${found.length} detected MCP servers are already in ZetaCode`);
       } else {
-        showToast("No existing MCP configs found in Claude, Cursor, VS Code or Windsurf");
+        showToast(tx("No existing MCP configs found in Claude, Cursor, VS Code or Windsurf"));
       }
     } catch (err) {
       showToast(`Import failed: ${String(err)}`);

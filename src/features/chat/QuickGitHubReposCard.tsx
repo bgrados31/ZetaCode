@@ -98,9 +98,9 @@ export function QuickGitHubReposCard() {
     try {
       const res = await launchGitHubAuthNative();
       if (res === "install_gh") {
-        showToast("Opened GitHub CLI installer — install `gh` and click Refresh");
+        showToast(tx("Opened GitHub CLI installer — install `gh` and click Refresh"));
       } else {
-        showToast("Complete GitHub sign-in, then click Refresh");
+        showToast(tx("Complete GitHub sign-in, then click Refresh"));
       }
     } catch (err) {
       showToast(String(err));

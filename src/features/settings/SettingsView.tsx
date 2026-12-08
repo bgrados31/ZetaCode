@@ -460,7 +460,7 @@ export function SettingsView() {
                           "ZetaCode",
                           "Desktop notifications are working.",
                         )
-                          .then(() => showToast("Sent test OS notification"))
+                          .then(() => showToast(tx("Sent test OS notification")))
                           .catch((err) => showToast(`Notification error: ${String(err)}`));
                       }}
                     >
@@ -1431,7 +1431,7 @@ export function SettingsView() {
                       size="xs"
                       onClick={() => {
                         resetSettings();
-                        showToast("Settings restored to defaults");
+                        showToast(tx("Settings restored to defaults"));
                       }}
                     >
                       <RotateCcw className="h-3.5 w-3.5" />

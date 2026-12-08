@@ -394,6 +394,37 @@ export const ES_TEXT: Readonly<Record<string, string>> = {
   "ZetaCode Internal Browser": "Navegador interno de ZetaCode",
   "ZetaCode Search": "Búsqueda de ZetaCode",
 
+  // ── Command palette actions ──
+  "New Thread": "Nuevo hilo",
+  "Open Local Folder or Import from GitHub": "Abrir carpeta local o importar desde GitHub",
+  "Switch to Dark Theme": "Cambiar a tema oscuro",
+  "Switch to Light Theme": "Cambiar a tema claro",
+  "Toggle Diff & Context Inspector": "Mostrar/ocultar inspector de diffs y contexto",
+  "Open Settings": "Abrir ajustes",
+
+  // ── Toasts ──
+  "Complete GitHub sign-in in the terminal/browser, then click Refresh":
+    "Completa el inicio de sesión de GitHub en la terminal o el navegador y luego pulsa Actualizar",
+  "Complete GitHub sign-in, then click Refresh": "Completa el inicio de sesión de GitHub y luego pulsa Actualizar",
+  "Git checkpoint restore requires the desktop app": "Restaurar puntos de control de Git requiere la app de escritorio",
+  "No existing MCP configs found in Claude, Cursor, VS Code or Windsurf":
+    "No se encontraron configuraciones MCP en Claude, Cursor, VS Code ni Windsurf",
+  "Opened GitHub CLI download page — install `gh` and click Refresh":
+    "Se abrió la página de descarga de GitHub CLI: instala `gh` y pulsa Actualizar",
+  "Opened GitHub CLI installer — install `gh` and click Refresh":
+    "Se abrió el instalador de GitHub CLI: instala `gh` y pulsa Actualizar",
+  "Queued — will send automatically when turn finishes": "En cola: se enviará automáticamente al terminar el turno",
+  "Run in Tauri desktop to scan Claude, Cursor & VS Code MCP configs":
+    "Usa la app de escritorio para buscar configuraciones MCP de Claude, Cursor y VS Code",
+  "Sent side chat insight to main thread": "Se envió la idea del chat lateral al hilo principal",
+  "Sent task to active chat thread": "Tarea enviada al hilo de chat activo",
+  "Sent test OS notification": "Notificación de prueba enviada",
+  "Settings restored to defaults": "Ajustes restablecidos",
+  "Show in Explorer requires the desktop app": "Mostrar en el Explorador requiere la app de escritorio",
+  "Starting local ZetaDaemon (:3774)… retry in Settings → General if needed":
+    "Iniciando ZetaDaemon local (:3774)… si hace falta, reinténtalo en Ajustes → General",
+  "Working tree is clean (no uncommitted Git diffs)": "El árbol de trabajo está limpio (sin cambios de Git sin confirmar)",
+
   // ── About / diagnostics ──
   Diagnostics: "Diagnóstico",
   "Copy diagnostics": "Copiar diagnóstico",

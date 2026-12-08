@@ -653,7 +653,7 @@ function InspectorBody() {
   const handleDispatchPromptToChat = (prompt: string) => {
     setActiveView("chat");
     void sendMessage(prompt);
-    showToast("Sent task to active chat thread");
+    showToast(tx("Sent task to active chat thread"));
   };
 
   const [filesInitialPath, setFilesInitialPath] = useState<string | null>(null);

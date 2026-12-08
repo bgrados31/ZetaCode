@@ -53,6 +53,51 @@ Every background child process must be spawned without a console window: Rust us
 `silent_command()` helper (`CREATE_NO_WINDOW`), and the daemon passes `windowsHide: true`
 to `Bun.spawn` / `Bun.spawnSync`. Only user-initiated flows (e.g. `gh auth login`) may open a terminal.
 
+### Provider accounts: official sign-in only
+ZetaCode never asks for provider emails or passwords. "Add account" creates an isolated
+profile under `~/.zetacode/profiles/<provider>/<id>` and opens the provider's own login
+(`claude auth login`, `codex login`, `gemini`, `opencode auth login`) with the provider's
+config env var (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME`, `OPENCODE_CONFIG_DIR`)
+pointing at it (`src-tauri/src/provider_auth.rs`). Identity (email/plan) is read back from the
+CLI's own state and polled until sign-in completes. The CLI's existing default login appears as a
+non-removable "system" account. Every profile path from the UI is canonicalised and must live
+under `~/.zetacode/profiles`.
+
+### Connections & device identity
+Settings → Connections manages GitHub CLI accounts (`gh auth status/switch/logout`) and the
+global git identity. The user and machine names shown in the UI come from `get_device_info`
+(`useDeviceStore`), never from hardcoded strings.
+
+### Models: "default" means the CLI decides
+`src/core/harnesses.ts` is the built-in harness catalogue. Each harness offers `default`
+(no `--model` flag; the CLI uses its own configured/latest model) plus only ids the CLI really
+accepts (e.g. Claude's `opus`/`sonnet`/`haiku` aliases). `explicitModel()` in the daemon's
+`providerSpecs.ts` drops the flag for `default`/`auto`. Threads stored with ids a harness no
+longer offers are mapped to its default on load (`resolveHarnessModel`).
+
+### Safe defaults & persisted-state migrations
+Third-party MCP servers and SubQ `/analyze` are opt-in. Persisted Zustand stores carry a
+`version` + `migrate` (`zetacode-settings-v1` v1, `zetacode-providers-v1` v3) that clean up
+state written by older builds; see `daemon/src/__tests__/defaults.test.ts`.
+
+### Localisation
+Short shared labels use typed keys (`useT()` in `src/lib/i18n.ts`). Long-form copy uses
+gettext-style `tx("English text")` with the Spanish catalogue in `src/lib/i18n-es-text.ts`;
+missing entries fall back to English. `tx` is not a hook, so `App` re-keys the main layout on
+language change to re-render every label (the onboarding uses `useT()` and is not re-keyed,
+so changing language there keeps the current step).
+
+### Webview security
+`tauri.conf.json` sets a CSP: scripts only from the bundle, no objects or form posts,
+connections to IPC, the local daemon and HTTP(S)/WS(S) (providers, GitHub, T3 servers), frames
+for the inspector's browser panel. Inline styles are allowed, and Tauri's nonce injection is
+disabled for `style-src` (`dangerousDisableAssetCspModification`) so `'unsafe-inline'` keeps working.
+
+### Support & uninstall
+Settings → About → "Copy diagnostics" produces a report without emails, paths or project names.
+The Windows uninstaller removes `~/.zetacode` only when "Delete the application data" is ticked
+and it is not an update (`src-tauri/nsis/hooks.nsh`).
+
 ## 2. Core Data Contracts (`src/core/contracts/`)
 
 ### Harness Capabilities (Capability-Driven UI)

@@ -27,6 +27,7 @@ import type {
   Thread,
 } from "../contracts/types";
 import { resolveHarnessModel } from "../harnesses";
+import { tx } from "../../lib/i18n";
 
 /** Older builds stored invented model ids; map them to one the harness really offers. */
 function withValidModel(thread: Thread, harnesses: HarnessCapabilities[]): Thread {
@@ -325,7 +326,7 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
         openInspectorFiles: [],
         inspectorOpen: false,
       });
-      get().showToast("Starting local ZetaDaemon (:3774)… retry in Settings → General if needed");
+      get().showToast(tx("Starting local ZetaDaemon (:3774)… retry in Settings → General if needed"));
       return;
     }
 
@@ -989,7 +990,7 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
     const project = state.projects.find((p) => p.id === thread.projectId);
     const repoPath = thread.worktreePath ?? project?.path;
     if (!repoPath || !isTauriRuntime()) {
-      state.showToast("Git checkpoint restore requires the desktop app");
+      state.showToast(tx("Git checkpoint restore requires the desktop app"));
       return;
     }
     try {
@@ -1131,7 +1132,7 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
         [threadId]: [...(s.queuedPromptsByThread[threadId] ?? []), item],
       },
     }));
-    get().showToast("Queued — will send automatically when turn finishes");
+    get().showToast(tx("Queued — will send automatically when turn finishes"));
   },
 
   removeQueuedPrompt: (threadId, queueId) => {
@@ -1368,7 +1369,7 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
     try {
       const diffs = await getLocalGitDiffs(repoPath);
       if (diffs.length === 0) {
-        state.showToast("Working tree is clean (no uncommitted Git diffs)");
+        state.showToast(tx("Working tree is clean (no uncommitted Git diffs)"));
         return 0;
       }
       set((s) => {

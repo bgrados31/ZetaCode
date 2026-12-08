@@ -137,7 +137,7 @@ export function CommandPalette() {
       {
         id: "act-new-thread",
         section: "actions",
-        label: "New Thread",
+        label: tx("New Thread"),
         shortcut: "Ctrl+N",
         icon: <Plus className="h-3.5 w-3.5" />,
         run: () => {
@@ -148,7 +148,7 @@ export function CommandPalette() {
       {
         id: "act-open-project",
         section: "actions",
-        label: "Open Local Folder or Import from GitHub",
+        label: tx("Open Local Folder or Import from GitHub"),
         icon: <FolderPlus className="h-3.5 w-3.5" />,
         run: () => {
           close();
@@ -158,7 +158,7 @@ export function CommandPalette() {
       {
         id: "act-toggle-theme",
         section: "actions",
-        label: theme === "light" ? "Switch to Dark Theme" : "Switch to Light Theme",
+        label: theme === "light" ? tx("Switch to Dark Theme") : tx("Switch to Light Theme"),
         icon: theme === "light" ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />,
         run: () => {
           setTheme(theme === "light" ? "dark" : "light");
@@ -168,7 +168,7 @@ export function CommandPalette() {
       {
         id: "act-toggle-inspector",
         section: "actions",
-        label: "Toggle Diff & Context Inspector",
+        label: tx("Toggle Diff & Context Inspector"),
         shortcut: "Ctrl+J",
         icon: <PanelRight className="h-3.5 w-3.5" />,
         run: () => {
@@ -179,14 +179,15 @@ export function CommandPalette() {
       {
         id: "act-open-settings",
         section: "actions",
-        label: "Open Settings",
+        label: tx("Open Settings"),
         icon: <Settings className="h-3.5 w-3.5" />,
         run: () => {
           setActiveView("settings");
           close();
         },
       },
-      {
+      // Internal UI workbench: development builds only
+      ...(import.meta.env.DEV ? [{
         id: "act-open-gallery",
         section: "actions",
         label: "Open UI Workbench (/gallery)",
@@ -195,7 +196,7 @@ export function CommandPalette() {
           setActiveView("gallery");
           close();
         },
-      },
+      } satisfies PaletteItem] : []),
     ];
     const actionItems = allActions.filter((a) => !q || a.label.toLowerCase().includes(q));
 

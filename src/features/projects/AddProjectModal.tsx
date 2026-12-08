@@ -235,9 +235,9 @@ export function AddProjectModal() {
     try {
       const mode = await launchGitHubAuthNative();
       if (mode === "install_gh") {
-        showToast("Opened GitHub CLI download page — install `gh` and click Refresh");
+        showToast(tx("Opened GitHub CLI download page — install `gh` and click Refresh"));
       } else {
-        showToast("Complete GitHub sign-in in the terminal/browser, then click Refresh");
+        showToast(tx("Complete GitHub sign-in in the terminal/browser, then click Refresh"));
       }
     } catch (err) {
       setError(String(err));

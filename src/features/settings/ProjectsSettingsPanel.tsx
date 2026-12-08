@@ -314,7 +314,7 @@ export function ProjectsSettingsPanel() {
                                 void showInExplorerNative(proj.path)
                                   .then((ok) => {
                                     if (!ok) {
-                                      showToast("Show in Explorer requires the desktop app");
+                                      showToast(tx("Show in Explorer requires the desktop app"));
                                     }
                                   })
                                   .catch((err) =>

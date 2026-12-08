@@ -189,7 +189,7 @@ export function SideChatPanel({
                   type="button"
                   onClick={() => {
                     onSendToMainChat(msg.content);
-                    showToast("Sent side chat insight to main thread");
+                    showToast(tx("Sent side chat insight to main thread"));
                   }}
                   className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] text-faint hover:text-accent transition-colors cursor-pointer"
                 >
