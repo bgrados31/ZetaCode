@@ -38,13 +38,17 @@ export function UpdatesPopover() {
     }
   }, []);
 
-  // Background check 4s after startup in Tauri desktop so startup stays instant
+  // Background check 4s after startup (keeps startup instant), then every 6 hours.
   useEffect(() => {
     if (!isTauriRuntime()) return;
     const timer = window.setTimeout(() => {
       void runCheck();
     }, 4000);
-    return () => window.clearTimeout(timer);
+    const interval = window.setInterval(() => void runCheck(), 6 * 60 * 60 * 1000);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(interval);
+    };
   }, [runCheck]);
 
   useEffect(() => {
@@ -89,6 +93,10 @@ export function UpdatesPopover() {
       setUpdatingId(null);
     }
   };
+
+  // The titlebar only shows this when ZetaCode or a provider CLI has an update; manual checks
+  // live in Settings → About.
+  if (totalUpdates === 0) return null;
 
   return (
     <div ref={containerRef} className="relative flex items-center">

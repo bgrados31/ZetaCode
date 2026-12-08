@@ -2889,7 +2889,17 @@ async fn check_app_update() -> Result<AppUpdateInfo, String> {
         #[cfg(target_os = "windows")]
         cmd.creation_flags(CREATE_NO_WINDOW);
 
-        let out = cmd.output().map_err(|e| format!("Failed to check updates: {e}"))?;
+        let mut out = cmd.output().map_err(|e| format!("Failed to check updates: {e}"))?;
+        if !out.status.success() {
+            // Private repository: the anonymous API answers 404. A signed-in GitHub CLI with
+            // access can still read the latest release.
+            if let Ok(gh) = silent_command("gh")
+                .args(["api", "repos/bgrados31/ZetaCode/releases/latest"])
+                .output()
+            {
+                out = gh;
+            }
+        }
         if !out.status.success() {
             return Ok(AppUpdateInfo {
                 current_version: current.clone(),
@@ -2898,7 +2908,7 @@ async fn check_app_update() -> Result<AppUpdateInfo, String> {
                 release_url: releases_page,
                 release_notes: None,
                 published_at: None,
-                message: "You are on the latest available build (no published GitHub release yet)."
+                message: "Could not check for updates: GitHub releases are unreachable (offline, or the repository is private)."
                     .to_string(),
             });
         }
@@ -3043,44 +3053,22 @@ async fn check_provider_updates() -> Result<Vec<ProviderUpdateInfo>, String> {
     .map_err(|e| format!("Task join error: {e}"))?
 }
 
-/// Updates an installed provider CLI package asynchronously via npm.
+/// Updates a provider CLI through the channel it was installed with (see provider_install::update).
 #[tauri::command]
 async fn update_provider_cli(provider_id: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let pkg = match provider_id.as_str() {
-            "claude" | "claude-code" => "@anthropic-ai/claude-code@latest",
-            "codex" => "@openai/codex@latest",
-            "opencode" => "opencode-ai@latest",
-            "gemini" => "@google/gemini-cli@latest",
+        let bins: &[&str] = match provider_id.as_str() {
+            "claude" | "claude-code" => &["claude"],
+            "codex" => &["codex"],
+            "opencode" => &["opencode"],
+            "gemini" => &["gemini"],
+            "antigravity" => &["agy", "antigravity"],
             _ => return Err(format!("Automatic update is not configured for {provider_id}")),
         };
-
-        #[cfg(target_os = "windows")]
-        let mut cmd = {
-            let mut c = silent_command("cmd");
-            c.args(["/C", "npm", "install", "-g", pkg])
-                .creation_flags(CREATE_NO_WINDOW);
-            c
-        };
-        #[cfg(not(target_os = "windows"))]
-        let mut cmd = {
-            let mut c = silent_command("npm");
-            c.args(["install", "-g", pkg]);
-            c
-        };
-
-        let out = cmd
-            .output()
-            .map_err(|e| format!("Failed to run npm update: {e}"))?;
-        if !out.status.success() {
-            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-            return Err(if err.is_empty() {
-                format!("Failed to update {pkg}")
-            } else {
-                err
-            });
-        }
-        Ok(format!("Updated {pkg}"))
+        let exe = find_executable_in_path(bins).unwrap_or_default();
+        let res = provider_install::update(&provider_id, &exe);
+        provider_install::refresh_path();
+        res
     })
     .await
     .map_err(|e| format!("Task join error: {e}"))?

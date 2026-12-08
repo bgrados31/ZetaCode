@@ -205,3 +205,71 @@ pub async fn install_provider_cli(provider_id: String) -> Result<(), String> {
     .await
     .map_err(|e| format!("Task join error: {e}"))?
 }
+
+fn winget_id(provider_id: &str) -> Option<&'static str> {
+    match provider_id {
+        "claude-code" | "claude" => Some("Anthropic.ClaudeCode"),
+        "codex" => Some("OpenAI.Codex"),
+        "opencode" => Some("Anomaly.OpenCode"),
+        "antigravity" => Some("Google.AntigravityCLI"),
+        _ => None,
+    }
+}
+
+fn npm_package(provider_id: &str) -> Option<&'static str> {
+    match provider_id {
+        "claude-code" | "claude" => Some("@anthropic-ai/claude-code@latest"),
+        "codex" => Some("@openai/codex@latest"),
+        "opencode" => Some("opencode-ai@latest"),
+        "gemini" => Some("@google/gemini-cli@latest"),
+        _ => None,
+    }
+}
+
+/// Updates a provider through the channel it was installed with, judged from the executable's
+/// location: winget-managed → `winget upgrade`; npm global → `npm i -g pkg@latest`; the vendor's
+/// native installer → its own self-update (`claude update`, `opencode upgrade`). Updating a
+/// winget/native install with npm would leave two copies fighting over PATH.
+pub fn update(provider_id: &str, exe: &str) -> Result<String, String> {
+    let lower = exe.replace(char::from(92), "/").to_lowercase();
+    #[cfg(target_os = "windows")]
+    if lower.contains("/winget/") {
+        if let Some(id) = winget_id(provider_id) {
+            let r = run(
+                "winget",
+                &[
+                    "upgrade", "--exact", "--id", id, "--silent", "--disable-interactivity",
+                    "--accept-package-agreements", "--accept-source-agreements",
+                ],
+            );
+            return match r {
+                Err(e) if e.contains("No available upgrade") || e.contains("No applicable") => {
+                    Ok(format!("{id} is already the newest version published on winget"))
+                }
+                Err(e) => Err(e),
+                Ok(()) => Ok(format!("Updated {id}")),
+            };
+        }
+    }
+    let is_npm = lower.contains("/npm/") || lower.contains("node_modules") || lower.contains("/nodejs/");
+    if !is_npm {
+        let self_update: Option<&[&str]> = match provider_id {
+            "claude-code" | "claude" => Some(&["update"]),
+            "opencode" => Some(&["upgrade"]),
+            _ => None,
+        };
+        if let Some(args) = self_update {
+            #[cfg(target_os = "windows")]
+            let r = {
+                let mut full = vec!["/C", exe];
+                full.extend_from_slice(args);
+                run("cmd", &full)
+            };
+            #[cfg(not(target_os = "windows"))]
+            let r = run(exe, args);
+            return r.map(|()| format!("Updated {provider_id}"));
+        }
+    }
+    let pkg = npm_package(provider_id).ok_or_else(|| format!("Automatic update is not configured for {provider_id}"))?;
+    npm_global(pkg).map(|()| format!("Updated {pkg}"))
+}
