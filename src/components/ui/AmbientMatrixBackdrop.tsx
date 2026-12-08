@@ -2,12 +2,11 @@ import { useEffect, useRef } from "react";
 import { cn } from "../../lib/cn";
 import { isUiInteracting } from "../../lib/perfMode";
 
-export type BackdropVariant = "world" | "neural" | "globe" | "topo";
+export type BackdropVariant = "globe" | "neural" | "topo";
 
 export const BACKDROP_VARIANTS: { id: BackdropVariant; label: string }[] = [
-  { id: "world", label: "World" },
-  { id: "neural", label: "Neural" },
   { id: "globe", label: "Earth 3D" },
+  { id: "neural", label: "Neural" },
   { id: "topo", label: "Topology" },
 ];
 
@@ -52,18 +51,6 @@ function isWorldLand(u: number, v: number): boolean {
   const c = ((Math.floor(u * cols) % cols) + cols) % cols;
   return WORLD_MAP[r]?.[c] === "1";
 }
-
-// Highlighted global hubs on the world map (normalized u, v)
-const WORLD_HUBS: readonly [number, number][] = [
-  [0.14, 0.30], // San Francisco
-  [0.24, 0.28], // New York
-  [0.29, 0.65], // Sao Paulo
-  [0.47, 0.24], // London / Europe
-  [0.52, 0.56], // Lagos / Africa
-  [0.68, 0.42], // Bengaluru / India
-  [0.83, 0.33], // Tokyo
-  [0.85, 0.77], // Sydney
-];
 
 interface NeuralNode {
   x: number;
@@ -234,157 +221,7 @@ export function AmbientMatrixBackdrop({
       const ptrY = ptr?.active ? ptr.y * dpr : -9999;
       const cursorR = 120 * dpr;
 
-      if (variant === "world") {
-        const WORLD_CODE_GLYPHS = "01:.-+xX/#<>[]{}*=~";
-        const step = Math.max(8, Math.round(9.5 * dpr));
-        const cols = Math.ceil(bw / step);
-        const rows = Math.ceil(bh / step);
-
-        const padX = bw * 0.04;
-        const padY = bh * 0.08;
-        const drawW = bw - padX * 2;
-        const drawH = bh - padY * 2;
-        const scanU = ((t * 0.13) % 1.4) - 0.2;
-
-        const fontSize = Math.max(7, Math.round(8.2 * dpr));
-        ctx.font = `600 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-
-        // Precompute per-column vertical Matrix code cascade positions
-        const colRainPos = new Float32Array(cols);
-        for (let c = 0; c < cols; c++) {
-          const speed = 2.2 + hash(c * 1.7, 4.1) * 3.4;
-          colRainPos[c] = ((t * speed + hash(c * 2.3, 9.7) * (rows + 18)) % (rows + 18)) - 8;
-        }
-
-        for (let r = 0; r < rows; r++) {
-          const baseY = r * step + step * 0.5;
-          const v = (baseY - padY) / drawH;
-          if (v < 0 || v >= 1) continue;
-
-          for (let c = 0; c < cols; c++) {
-            const baseX = c * step + step * 0.5;
-            const u = (baseX - padX) / drawW;
-            if (u < 0 || u >= 1) continue;
-
-            const land = isWorldLand(u, v);
-            const cellSeed = hash(c * 1.31, r * 2.17);
-
-            if (land) {
-              // Digitizing entrance: glyphs snap into continent coordinates
-              const assemble = Math.min(
-                1,
-                Math.max(0, mountEase * 1.35 - cellSeed * 0.35),
-              );
-              const scatter = (1 - assemble) * 18 * dpr;
-
-              // Living horizontal scanline + vertical per-column Matrix code rain
-              const scanDist = Math.abs(u - scanU);
-              const scanEnergy = Math.max(0, 1 - scanDist / 0.11);
-              const rainDist = colRainPos[c] - r;
-              const rainEnergy =
-                rainDist >= 0 && rainDist < 5.5 ? 1 - rainDist / 5.5 : 0;
-              const digitizeOffset =
-                scanEnergy > 0.05
-                  ? Math.sin(t * 14 + cellSeed * 25) * scanEnergy * 2.4 * dpr
-                  : 0;
-
-              // Cursor magnetic code excitement
-              const cdx = baseX - ptrX;
-              const cdy = baseY - ptrY;
-              const cDist = Math.hypot(cdx, cdy);
-              const cGlow = cDist < cursorR ? 1 - cDist / cursorR : 0;
-              const push = cGlow * 3.0 * dpr;
-              const ang = cDist > 0.01 ? Math.atan2(cdy, cdx) : 0;
-
-              const px =
-                baseX +
-                (cellSeed - 0.5) * scatter +
-                digitizeOffset +
-                Math.cos(ang) * push;
-              const py =
-                baseY +
-                (hash(r, c) - 0.5) * scatter +
-                Math.sin(ang) * push;
-
-              // Each cell cycles its own code character independently
-              const cadence =
-                1.2 + cellSeed * 2.4 + rainEnergy * 7.5 + scanEnergy * 8.0 + cGlow * 10.0;
-              const charTick = Math.floor(t * cadence + cellSeed * 41);
-              const glyphIdx = Math.floor(
-                hash(c * 1.13 + charTick * 0.71, r * 1.79 + charTick * 0.37) *
-                  WORLD_CODE_GLYPHS.length,
-              );
-              const glyph = WORLD_CODE_GLYPHS[glyphIdx] ?? "0";
-
-              const shimmer = smoothNoise(c * 0.16 - t * 0.32, r * 0.16);
-              const isAccent = rainEnergy > 0.55 || scanEnergy > 0.45 || cGlow > 0.3;
-
-              ctx.fillStyle = isAccent ? accent : ink;
-              ctx.globalAlpha = Math.min(
-                0.82,
-                (0.14 +
-                  shimmer * 0.16 +
-                  rainEnergy * 0.36 +
-                  scanEnergy * 0.28 +
-                  cGlow * 0.42) *
-                  assemble,
-              );
-              ctx.fillText(glyph, px, py);
-            } else if (cellSeed > 0.993) {
-              const twinkle = 0.5 + 0.5 * Math.sin(t * 1.8 + c + r);
-              const bit = Math.floor(t * 1.5 + cellSeed * 19) % 2 === 0 ? "0" : "1";
-              ctx.fillStyle = ink;
-              ctx.globalAlpha = (0.06 + twinkle * 0.11) * mountEase;
-              ctx.fillText(bit, baseX, baseY);
-            }
-          }
-        }
-
-        // Animated data arcs between major global hubs
-        ctx.lineWidth = Math.max(1, dpr * 0.7);
-        for (let i = 0; i < WORLD_HUBS.length - 1; i += 2) {
-          const [u1, v1] = WORLD_HUBS[i];
-          const [u2, v2] = WORLD_HUBS[i + 1];
-          const x1 = padX + u1 * drawW;
-          const y1 = padY + v1 * drawH;
-          const x2 = padX + u2 * drawW;
-          const y2 = padY + v2 * drawH;
-          const mx = (x1 + x2) * 0.5;
-          const my = Math.min(y1, y2) - Math.abs(x2 - x1) * 0.16;
-
-          ctx.strokeStyle = accent;
-          ctx.globalAlpha = 0.12 * mountEase;
-          ctx.beginPath();
-          ctx.moveTo(x1, y1);
-          ctx.quadraticCurveTo(mx, my, x2, y2);
-          ctx.stroke();
-
-          // Moving signal packet along the arc
-          const p = (t * 0.32 + i * 0.23) % 1;
-          const inv = 1 - p;
-          const sx = inv * inv * x1 + 2 * inv * p * mx + p * p * x2;
-          const sy = inv * inv * y1 + 2 * inv * p * my + p * p * y2;
-          ctx.fillStyle = accent;
-          ctx.globalAlpha = Math.sin(p * Math.PI) * 0.8 * mountEase;
-          ctx.fillRect(sx - dot, sy - dot, dot * 2, dot * 2);
-        }
-
-        for (let i = 0; i < WORLD_HUBS.length; i++) {
-          const [hx, hy] = WORLD_HUBS[i];
-          const px = padX + hx * drawW;
-          const py = padY + hy * drawH;
-          const pulse = 0.45 + 0.55 * Math.sin(t * 2.0 + i * 1.3);
-          drawPlusStar(
-            px,
-            py,
-            dot * 0.85,
-            (0.32 + pulse * 0.48) * mountEase,
-            i % 2 === 0 ? accent : ink,
-          );
-        }
-      } else if (variant === "globe") {
+      if (variant === "globe") {
         // Real 3D Rotating Earth Globe with landmass continents + digitizing assembly!
         const cx = bw * 0.5;
         const cy = bh * 0.48;

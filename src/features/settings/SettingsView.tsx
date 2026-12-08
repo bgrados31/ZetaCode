@@ -41,6 +41,7 @@ import { probeT3Server, type T3ProbeResult } from "../../core/adapters/t3";
 import {
   useSettingsStore,
   type AccentPreset,
+  type AppLanguage,
   type BackdropPreference,
   type DensityMode,
   type ExternalEditor,
@@ -50,6 +51,7 @@ import {
 import { useZetaStore, type SettingsSectionId } from "../../core/store/useZetaStore";
 import { BUILT_IN_THEMES, type BuiltInThemePreset } from "../../core/themes/presets";
 import { cn } from "../../lib/cn";
+import { useT, type TranslationKey } from "../../lib/i18n";
 import {
   checkAppUpdateNative,
   ensureLocalDaemon,
@@ -74,39 +76,39 @@ const ACCENTS: { id: AccentPreset; label: string; dot: string }[] = [
 ];
 
 interface NavGroup {
-  label?: string;
-  items: { id: SettingsSection; label: string; icon: typeof Palette }[];
+  labelKey?: TranslationKey;
+  items: { id: SettingsSection; labelKey: TranslationKey; icon: typeof Palette }[];
 }
 
 const NAV_GROUPS: NavGroup[] = [
   {
     items: [
-      { id: "general", label: "General", icon: Monitor },
-      { id: "appearance", label: "Appearance", icon: Palette },
-      { id: "notifications", label: "Notifications", icon: Bell },
-      { id: "shortcuts", label: "Shortcuts", icon: Keyboard },
+      { id: "general", labelKey: "nav.general", icon: Monitor },
+      { id: "appearance", labelKey: "nav.appearance", icon: Palette },
+      { id: "notifications", labelKey: "nav.notifications", icon: Bell },
+      { id: "shortcuts", labelKey: "nav.shortcuts", icon: Keyboard },
     ],
   },
   {
-    label: "Workspace",
+    labelKey: "nav.workspace",
     items: [
-      { id: "projects", label: "Projects", icon: FolderGit2 },
-      { id: "workspace", label: "Editor & Git", icon: FolderCode },
-      { id: "terminal", label: "Terminal / Shell", icon: Terminal },
-      { id: "archived", label: "Archived", icon: Archive },
+      { id: "projects", labelKey: "nav.projects", icon: FolderGit2 },
+      { id: "workspace", labelKey: "nav.editorGit", icon: FolderCode },
+      { id: "terminal", labelKey: "nav.terminal", icon: Terminal },
+      { id: "archived", labelKey: "nav.archived", icon: Archive },
     ],
   },
   {
-    label: "Agents",
+    labelKey: "nav.agents",
     items: [
-      { id: "providers", label: "Providers", icon: Cpu },
-      { id: "mcp", label: "MCP Servers", icon: Blocks },
-      { id: "remote", label: "Remote / iOS", icon: Smartphone },
+      { id: "providers", labelKey: "nav.providers", icon: Cpu },
+      { id: "mcp", labelKey: "nav.mcp", icon: Blocks },
+      { id: "remote", labelKey: "nav.remote", icon: Smartphone },
     ],
   },
   {
-    label: "System",
-    items: [{ id: "about", label: "About & Data", icon: Info }],
+    labelKey: "nav.system",
+    items: [{ id: "about", labelKey: "nav.about", icon: Info }],
   },
 ];
 
@@ -196,6 +198,7 @@ function ThemePreviewSwatch({ preset }: { preset: BuiltInThemePreset }) {
 }
 
 export function SettingsView() {
+  const t = useT();
   const section = useZetaStore((s) => s.settingsSection);
   const openSettings = useZetaStore((s) => s.openSettings);
   const setSection = (next: SettingsSection) => openSettings(next);
@@ -215,6 +218,8 @@ export function SettingsView() {
   const selectThread = useZetaStore((s) => s.selectThread);
   const showToast = useZetaStore((s) => s.showToast);
 
+  const language = useSettingsStore((s) => s.language);
+  const setLanguage = useSettingsStore((s) => s.setLanguage);
   const theme = useSettingsStore((s) => s.theme);
   const themePresetId = useSettingsStore((s) => s.themePresetId);
   const terminalMatrixBackdrop = useSettingsStore((s) => s.terminalMatrixBackdrop);
@@ -296,13 +301,13 @@ export function SettingsView() {
             className="w-full flex items-center gap-2 px-2 h-8 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-raised transition-colors cursor-pointer"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Back to chats</span>
+            <span>{t("nav.backToChats")}</span>
           </button>
 
           <Input
             value={navSearch}
             onChange={(e) => setNavSearch(e.target.value)}
-            placeholder="Search settings"
+            placeholder={t("nav.searchSettings")}
             leadingIcon={<Search className="h-3.5 w-3.5" />}
             trailing={<Kbd>Ctrl F</Kbd>}
             className="h-8 bg-bg/60"
@@ -313,14 +318,14 @@ export function SettingsView() {
           <HoverGlideList className="space-y-4">
             {NAV_GROUPS.map((group, gi) => {
               const visibleItems = group.items.filter(
-                (item) => !navQuery || item.label.toLowerCase().includes(navQuery),
+                (item) => !navQuery || t(item.labelKey).toLowerCase().includes(navQuery),
               );
               if (visibleItems.length === 0) return null;
               return (
                 <div key={gi} className="space-y-0.5 mb-4 last:mb-0">
-                  {group.label && (
+                  {group.labelKey && (
                     <div className="px-2.5 py-1 text-[11px] font-medium text-faint">
-                      {group.label}
+                      {t(group.labelKey)}
                     </div>
                   )}
                   {visibleItems.map((item) => {
@@ -340,7 +345,7 @@ export function SettingsView() {
                         )}
                       >
                         <Icon className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">{item.label}</span>
+                        <span className="truncate">{t(item.labelKey)}</span>
                       </button>
                     );
                   })}
@@ -377,7 +382,7 @@ export function SettingsView() {
               size="xs"
               onClick={() => setSection(item.id)}
             >
-              {item.label}
+              {t(item.labelKey)}
             </Button>
           ))}
         </div>
@@ -391,9 +396,9 @@ export function SettingsView() {
             {section === "notifications" && (
               <div className="space-y-5">
                 <div>
-                  <h1 className="text-xl font-semibold text-ink">Notifications</h1>
+                  <h1 className="text-xl font-semibold text-ink">{t("settings.notifications.title")}</h1>
                   <p className="text-xs text-muted mt-1">
-                    Native OS alerts and audio cues when agents finish turns or request approval.
+                    {t("settings.notifications.subtitle")}
                   </p>
                 </div>
 
@@ -811,14 +816,51 @@ export function SettingsView() {
             {section === "general" && (
               <div className="space-y-5">
                 <div>
-                  <h1 className="text-xl font-semibold text-ink">General</h1>
+                  <h1 className="text-xl font-semibold text-ink">{t("settings.general.title")}</h1>
                   <p className="text-xs text-muted mt-1">
-                    Desktop behavior, local daemon lifecycle, and audio feedback.
+                    {t("settings.general.subtitle")}
                   </p>
                 </div>
 
                 <Card className="p-4 divide-y divide-edge/60 space-y-0">
                   <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5">
+                    <div>
+                      <div className="text-xs font-medium text-ink">
+                        {t("settings.language.label")}
+                      </div>
+                      <div className="text-[11px] text-faint mt-0.5">
+                        {t("settings.language.desc")}
+                      </div>
+                    </div>
+                    <div className="inline-flex items-center p-0.5 rounded-lg border border-edge bg-shell">
+                      {(
+                        [
+                          { id: "en", label: "English" },
+                          { id: "es", label: "Español" },
+                        ] as { id: AppLanguage; label: string }[]
+                      ).map((opt) => {
+                        const active = language === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setLanguage(opt.id)}
+                            className={cn(
+                              "relative overflow-hidden h-7 px-3 rounded-md text-xs transition-colors cursor-pointer",
+                              active
+                                ? "bg-accent-soft border border-accent/45 text-ink font-medium"
+                                : "border border-transparent text-faint hover:text-ink",
+                            )}
+                          >
+                            {active && <AsciiMatrixSurface mode="continuous" opacity={0.32} />}
+                            <span className="relative z-10">{opt.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 py-3.5">
                     <div>
                       <div className="text-xs font-medium text-ink">
                         Detached Local ZetaDaemon (:3774)

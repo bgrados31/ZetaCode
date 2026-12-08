@@ -26,6 +26,7 @@ import { useProvidersStore } from "../../core/store/useProvidersStore";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
+import { useT } from "../../lib/i18n";
 import { isTauriRuntime, listProjectFilesNative } from "../../lib/tauri";
 import { AccessModePopover } from "./AccessModePopover";
 import { ModelReasoningPopover } from "./ModelReasoningPopover";
@@ -81,6 +82,7 @@ function estimateAccountUsage(accountId: string, isDefault?: boolean): {
 }
 
 export function Composer() {
+  const t = useT();
   const [draft, setDraft] = useState("");
   const [attachments, setAttachments] = useState<string[]>([]);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
@@ -744,8 +746,8 @@ export function Composer() {
                 rows={1}
                 placeholder={
                   isWorking
-                    ? "Type a follow-up to queue while agent works…"
-                    : 'Ask anything, @ to mention… (try "limit" or "ideas")'
+                    ? t("composer.placeholderWorking")
+                    : t("composer.placeholder")
                 }
                 className="flex-1 min-w-0 resize-none bg-transparent text-[14px] leading-[22px] text-ink placeholder:text-faint focus:outline-none py-1 overflow-hidden"
               />

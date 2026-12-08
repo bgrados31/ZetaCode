@@ -24,6 +24,7 @@ import { cn } from "../../lib/cn";
 import { isUiInteracting } from "../../lib/perfMode";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
+import { useT } from "../../lib/i18n";
 import { Composer } from "./Composer";
 import { MessageItem } from "./MessageItem";
 
@@ -32,6 +33,7 @@ const INITIAL_VISIBLE_MESSAGES = 40;
 const LOAD_MORE_STEP = 40;
 
 export function ChatWorkspace() {
+  const t = useT();
   const [showJumpPill, setShowJumpPill] = useState(false);
   const [handoffWaveKey, setHandoffWaveKey] = useState(0);
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_MESSAGES);
@@ -96,7 +98,7 @@ export function ChatWorkspace() {
     return { hiddenCount: startIdx, items };
   }, [messages, visibleCount]);
 
-  // Resolve "auto" mode deterministically per thread so each New Chat gets a fresh figure
+  // Resolve "auto" mode deterministically per thread; fall back any legacy "world" to "globe" (Earth 3D)
   const resolvedBackdrop: BackdropVariant | null =
     backdropPreference === "off"
       ? null
@@ -108,7 +110,9 @@ export function ChatWorkspace() {
                 .reduce((acc, ch) => acc + ch.charCodeAt(0), 0),
             ) % BACKDROP_VARIANTS.length
           ].id
-        : backdropPreference;
+        : BACKDROP_VARIANTS.some((v) => v.id === backdropPreference)
+          ? (backdropPreference as BackdropVariant)
+          : "globe";
 
   const prevProviderRef = useRef<{ threadId: string | null; provider: string | undefined }>({
     threadId: activeThreadId,
@@ -349,7 +353,7 @@ export function ChatWorkspace() {
                     <DecodeText text="ZetaCode" durationMs={440} />
                   </h2>
                   <p className="text-[13px] text-muted leading-relaxed">
-                    Local-first multi-agent workspace with compact delta handoff.
+                    {t("chat.subtitle")}
                   </p>
                 </div>
               </div>
@@ -399,9 +403,7 @@ export function ChatWorkspace() {
                 <div className="w-full max-w-[540px] flex items-center justify-between gap-2.5 px-3.5 py-2 rounded-xl border border-accent/25 bg-overlay/85 text-xs">
                   <div className="flex items-center gap-2 min-w-0 text-muted">
                     <Sparkles className="h-3.5 w-3.5 text-accent shrink-0" />
-                    <span className="truncate">
-                      Tip: Use <span className="font-mono text-ink">/analyze</span> with SubQ Savant to index large repos without filling this chat&apos;s context.
-                    </span>
+                    <span className="truncate">{t("chat.subqTip")}</span>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
                     <button
@@ -414,7 +416,7 @@ export function ChatWorkspace() {
                       }}
                       className="px-2 py-1 rounded-md bg-accent/15 text-accent hover:bg-accent/25 font-mono text-[11px] font-medium transition-colors cursor-pointer"
                     >
-                      Run /analyze
+                      {t("chat.runAnalyze")}
                     </button>
                     <button
                       type="button"
@@ -512,7 +514,7 @@ export function ChatWorkspace() {
                 }}
                 className="px-2.5 py-1 rounded-lg bg-accent text-accent-ink text-[11px] font-medium hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer whitespace-nowrap"
               >
-                {compacting ? "Compacting…" : "Compact (0 tokens)"}
+                {compacting ? t("chat.compacting") : t("chat.compactBtn")}
               </button>
               <button
                 type="button"
@@ -535,7 +537,7 @@ export function ChatWorkspace() {
             onClick={() => scrollToLatest(true)}
             className="pointer-events-auto inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-edge-strong bg-overlay text-xs font-medium text-ink shadow-lg hover:bg-raised-hover transition-colors cursor-pointer"
           >
-            <span>Jump to latest</span>
+            <span>{t("chat.jumpLatest")}</span>
             <ArrowDown className="h-3.5 w-3.5 text-muted" />
           </button>
         </div>

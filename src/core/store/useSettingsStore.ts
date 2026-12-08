@@ -6,8 +6,9 @@ export type AccentPreset = "teal" | "violet" | "sky" | "emerald" | "amber" | "ro
 export type DensityMode = "comfortable" | "compact";
 export type FontSizeMode = "sm" | "md" | "lg";
 export type ExternalEditor = "vscode" | "cursor" | "antigravity" | "zed";
-export type BackdropPreference = "world" | "neural" | "globe" | "topo" | "auto" | "off";
+export type BackdropPreference = "globe" | "neural" | "topo" | "auto" | "off";
 export type BackendMode = "mock" | "daemon" | "t3";
+export type AppLanguage = "en" | "es";
 
 export interface TerminalFavoriteCommand {
   id: string;
@@ -68,6 +69,7 @@ const DEFAULT_MCP_SERVERS: McpServerConfig[] = [
 ];
 
 interface SettingsState {
+  language: AppLanguage;
   theme: ThemeMode;
   themePresetId: string;
   accent: AccentPreset;
@@ -96,6 +98,7 @@ interface SettingsState {
   terminalFavorites: TerminalFavoriteCommand[];
   mcpServers: McpServerConfig[];
 
+  setLanguage: (lang: AppLanguage) => void;
   setTheme: (theme: ThemeMode) => void;
   setThemePresetId: (presetId: string) => void;
   setAccent: (accent: AccentPreset) => void;
@@ -129,7 +132,15 @@ interface SettingsState {
   resetSettings: () => void;
 }
 
+function detectDefaultLanguage(): AppLanguage {
+  if (typeof navigator !== "undefined" && navigator.language?.toLowerCase().startsWith("es")) {
+    return "es";
+  }
+  return "en";
+}
+
 const DEFAULTS = {
+  language: detectDefaultLanguage(),
   theme: "dark" as ThemeMode,
   themePresetId: "zetacode",
   accent: "teal" as AccentPreset,
@@ -144,7 +155,7 @@ const DEFAULTS = {
   backendMode: "mock" as BackendMode,
   t3AuthToken: "",
   customThemeName: null as string | null,
-  backdropPreference: "world" as BackdropPreference,
+  backdropPreference: "globe" as BackdropPreference,
   soundEffects: true,
   osNotifications: true,
   subqAnalyzeEnabled: true,
@@ -164,6 +175,7 @@ export const useSettingsStore = create<SettingsState>()(
     (set) => ({
       ...DEFAULTS,
 
+      setLanguage: (language) => set({ language }),
       setTheme: (theme) => set({ theme }),
       setThemePresetId: (themePresetId) => set({ themePresetId }),
       setAccent: (accent) => set({ accent }),

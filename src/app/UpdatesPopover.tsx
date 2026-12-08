@@ -4,6 +4,7 @@ import { Check, Download, ExternalLink, RefreshCw } from "lucide-react";
 import { ProviderBrandIcon, ZetaLogo } from "../components/ui";
 import { useZetaStore } from "../core/store/useZetaStore";
 import { cn } from "../lib/cn";
+import { useT } from "../lib/i18n";
 import {
   checkAppUpdateNative,
   checkProviderUpdatesNative,
@@ -14,6 +15,7 @@ import {
 } from "../lib/tauri";
 
 export function UpdatesPopover() {
+  const t = useT();
   const showToast = useZetaStore((s) => s.showToast);
   const [open, setOpen] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -124,7 +126,7 @@ export function UpdatesPopover() {
           {/* Header */}
           <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-edge/70">
             <span className="text-xs font-semibold text-ink">
-              Updates {totalUpdates > 0 ? `(${totalUpdates})` : ""}
+              {t("updates.title")} {totalUpdates > 0 ? `(${totalUpdates})` : ""}
             </span>
             <button
               type="button"
@@ -134,7 +136,7 @@ export function UpdatesPopover() {
               className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-muted hover:text-ink hover:bg-raised transition-colors cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={cn("h-3 w-3", checking && "animate-spin")} />
-              <span>{checking ? "Checking…" : "Check"}</span>
+              <span>{checking ? t("updates.checking") : t("updates.check")}</span>
             </button>
           </div>
 
@@ -149,8 +151,8 @@ export function UpdatesPopover() {
                   <div className="text-xs font-semibold text-ink">ZetaCode</div>
                   <div className="text-[11px] text-faint truncate">
                     {appUpdate?.updateAvailable
-                      ? `v${appUpdate.latestVersion} is ready`
-                      : `v${appUpdate?.currentVersion ?? "0.1.0"} · Up to date`}
+                      ? `v${appUpdate.latestVersion} ${t("updates.isReady")}`
+                      : `v${appUpdate?.currentVersion ?? "0.1.0"} · ${t("updates.upToDate")}`}
                   </div>
                 </div>
               </div>
@@ -161,7 +163,7 @@ export function UpdatesPopover() {
                   onClick={() => void handleOpenRelease(appUpdate.releaseUrl)}
                   className="inline-flex items-center gap-1 h-7 px-3 rounded-full bg-ink text-bg text-xs font-medium hover:opacity-90 transition-opacity cursor-pointer shrink-0"
                 >
-                  <span>Update</span>
+                  <span>{t("updates.update")}</span>
                   <ExternalLink className="h-3 w-3" />
                 </button>
               ) : (
@@ -175,7 +177,7 @@ export function UpdatesPopover() {
             {providerUpdates.length > 0 && (
               <div className="space-y-1.5 pt-1">
                 <div className="px-1 text-[10px] font-mono uppercase tracking-wider text-faint">
-                  Installed Providers
+                  {t("updates.installedProviders")}
                 </div>
                 {providerUpdates.map((prov) => {
                   const busy = updatingId === prov.id;
@@ -209,7 +211,7 @@ export function UpdatesPopover() {
                           onClick={() => void handleUpdateProvider(prov)}
                           className="h-6 px-2.5 rounded-full bg-accent text-accent-ink text-[11px] font-medium hover:opacity-90 disabled:opacity-45 transition-opacity cursor-pointer shrink-0"
                         >
-                          {busy ? "Updating…" : "Update"}
+                          {busy ? t("updates.updating") : t("updates.update")}
                         </button>
                       ) : (
                         <Check className="h-3.5 w-3.5 text-success/80 shrink-0" />

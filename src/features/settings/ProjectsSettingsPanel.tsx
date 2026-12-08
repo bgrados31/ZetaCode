@@ -19,6 +19,7 @@ import type { Project } from "../../core/contracts/types";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
+import { useT } from "../../lib/i18n";
 import { openInExternalEditor, showInExplorerNative } from "../../lib/tauri";
 
 const AVATAR_COLOR_MAP: Record<string, string> = {
@@ -61,6 +62,7 @@ function ProjectAvatar({ project }: { project: Project }) {
 }
 
 export function ProjectsSettingsPanel() {
+  const t = useT();
   const projects = useZetaStore((s) => s.projects);
   const threads = useZetaStore((s) => s.threads);
   const createThread = useZetaStore((s) => s.createThread);
@@ -125,9 +127,9 @@ export function ProjectsSettingsPanel() {
       {/* Header matching clean Zeron Projects layout */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold text-ink">Projects</h1>
+          <h1 className="text-xl font-semibold text-ink">{t("settings.projects.title")}</h1>
           <p className="text-xs text-muted mt-1">
-            The folders your sessions work in on this device.
+            {t("settings.projects.subtitle")}
           </p>
         </div>
 
@@ -136,7 +138,7 @@ export function ProjectsSettingsPanel() {
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Find a project"
+              placeholder={t("settings.projects.find")}
               leadingIcon={<Search className="h-3.5 w-3.5" />}
               className="h-8 bg-shell/70"
             />
@@ -148,7 +150,7 @@ export function ProjectsSettingsPanel() {
             className="shrink-0"
           >
             <FolderPlus className="h-3.5 w-3.5" />
-            <span>Add project</span>
+            <span>{t("settings.projects.add")}</span>
           </Button>
         </div>
       </div>
@@ -160,7 +162,7 @@ export function ProjectsSettingsPanel() {
             LOCAL-PC
           </span>
           <Badge variant="muted" className="text-[10px]">
-            This device
+            {t("settings.projects.thisDevice")}
           </Badge>
         </div>
 
@@ -258,7 +260,7 @@ export function ProjectsSettingsPanel() {
                         onClick={() => void createThread(proj.id)}
                         className="opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity"
                       >
-                        New chat
+                        {t("settings.projects.newChat")}
                       </Button>
 
                       <div className="relative" ref={isMenuOpen ? menuContainerRef : undefined}>
@@ -288,7 +290,7 @@ export function ProjectsSettingsPanel() {
                               className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-ink hover:bg-raised transition-colors cursor-pointer"
                             >
                               <Pencil className="h-3.5 w-3.5 text-muted" />
-                              <span>Rename</span>
+                              <span>{t("settings.projects.rename")}</span>
                             </button>
 
                             <button
@@ -300,7 +302,7 @@ export function ProjectsSettingsPanel() {
                               className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-ink hover:bg-raised transition-colors cursor-pointer"
                             >
                               <Palette className="h-3.5 w-3.5 text-muted" />
-                              <span>Change icon…</span>
+                              <span>{t("settings.projects.changeIcon")}</span>
                             </button>
 
                             <button
@@ -320,7 +322,7 @@ export function ProjectsSettingsPanel() {
                               className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-ink hover:bg-raised transition-colors cursor-pointer"
                             >
                               <FolderOpen className="h-3.5 w-3.5 text-muted" />
-                              <span>Show in Explorer</span>
+                              <span>{t("settings.projects.showExplorer")}</span>
                             </button>
 
                             <button
@@ -349,7 +351,7 @@ export function ProjectsSettingsPanel() {
                               className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-danger hover:bg-danger-soft transition-colors cursor-pointer"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
-                              <span>Remove…</span>
+                              <span>{t("settings.projects.remove")}</span>
                             </button>
                           </div>
                         )}

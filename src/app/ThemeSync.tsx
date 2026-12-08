@@ -27,6 +27,7 @@ export function ThemeSync() {
   const accent = useSettingsStore((s) => s.accent);
   const density = useSettingsStore((s) => s.density);
   const fontSize = useSettingsStore((s) => s.fontSize);
+  const language = useSettingsStore((s) => s.language);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -79,7 +80,8 @@ export function ThemeSync() {
     const root = document.documentElement;
     root.setAttribute("data-density", density);
     root.setAttribute("data-font-size", fontSize);
-  }, [density, fontSize]);
+    root.setAttribute("lang", language);
+  }, [density, fontSize, language]);
 
   return null;
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AtSign, Paperclip } from "lucide-react";
 import { useZetaStore, type ComposerSnippet } from "../../core/store/useZetaStore";
+import { useT } from "../../lib/i18n";
 
 interface ActiveSelectionState {
   text: string;
@@ -35,6 +36,7 @@ function isEditableElement(el: HTMLElement | null): boolean {
 }
 
 export function SelectionActionBar() {
+  const t = useT();
   const activeView = useZetaStore((s) => s.activeView);
   const appendToComposerDraft = useZetaStore((s) => s.appendToComposerDraft);
   const addComposerSnippet = useZetaStore((s) => s.addComposerSnippet);
@@ -233,7 +235,7 @@ export function SelectionActionBar() {
         className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full text-xs font-medium text-ink hover:bg-raised-hover transition-colors cursor-pointer"
       >
         <AtSign className="h-3 w-3 text-accent" />
-        <span>Mention</span>
+        <span>{t("selection.mention")}</span>
       </button>
       <span className="h-3.5 w-px bg-edge/80 mx-0.5" />
       <button
@@ -244,7 +246,7 @@ export function SelectionActionBar() {
         className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full text-xs font-medium text-ink hover:bg-raised-hover transition-colors cursor-pointer"
       >
         <Paperclip className="h-3 w-3 text-accent" />
-        <span>Attach</span>
+        <span>{t("selection.attach")}</span>
       </button>
     </div>
   );
