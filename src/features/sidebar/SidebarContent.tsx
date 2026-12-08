@@ -99,10 +99,37 @@ function CornerStatus({
   return <span className="text-[11px] tabular-nums text-faint shrink-0">{shortAge}</span>;
 }
 
+/**
+ * Curved tree connector for a thread under its project: the trunk runs down from the
+ * project's chevron and bends into the row. Each row draws 4px above itself to bridge the
+ * `space-y-1` gap, so consecutive rows read as one continuous line.
+ */
+function TreeBranch({ last, active }: { last: boolean; active: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width="22"
+      height="36"
+      viewBox="0 0 22 36"
+      fill="none"
+      className="pointer-events-none absolute left-0 -top-1 text-edge-strong"
+    >
+      {!last && <path d="M12 0V36" stroke="currentColor" strokeWidth="1.25" />}
+      <path
+        d="M12 0V12Q12 20 20 20H22"
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinecap="round"
+        className={cn("transition-colors duration-150", active && "text-accent/70")}
+      />
+    </svg>
+  );
+}
+
 function ThreadRow({
   thread,
   active,
-  indented = false,
+  branch,
   renaming = false,
   renameDraft,
   onRenameDraftChange,
@@ -113,7 +140,8 @@ function ThreadRow({
 }: {
   thread: Thread;
   active: boolean;
-  indented?: boolean;
+  /** Set for threads listed under a project: draws the tree connector. */
+  branch?: "middle" | "last";
   renaming?: boolean;
   renameDraft: string;
   onRenameDraftChange: (v: string) => void;
@@ -126,8 +154,8 @@ function ThreadRow({
     return (
       <div
         className={cn(
-          "flex items-center gap-2 pr-2 h-[30px] rounded-lg bg-raised",
-          indented ? "pl-5" : "pl-2",
+          "relative flex items-center gap-2 pr-2 h-8 rounded-lg bg-raised",
+          branch ? "ml-[22px] pl-2" : "pl-2",
         )}
       >
         <ProviderBrandIcon providerId={thread.activeProvider} bare size={14} active />
@@ -156,15 +184,14 @@ function ThreadRow({
     thread.status === "awaiting_input" ||
     thread.status === "rate_limited";
 
-  return (
+  const row = (
     <button
       type="button"
       data-glide-item
       onClick={onSelect}
       onContextMenu={onContextMenu}
       className={cn(
-        "relative w-full flex items-center gap-2 pr-2 h-[30px] rounded-lg text-left transition-colors duration-150 cursor-pointer",
-        indented ? "pl-5" : "pl-2",
+        "relative w-full flex items-center gap-2.5 pl-2 pr-2 h-8 rounded-lg text-left transition-colors duration-150 cursor-pointer",
         active
           ? "bg-raised-hover text-ink"
           : needsAttention
@@ -191,6 +218,13 @@ function ThreadRow({
       )}
       <CornerStatus status={thread.status} updatedAt={thread.updatedAt} />
     </button>
+  );
+  if (!branch) return row;
+  return (
+    <div className="relative pl-[22px]">
+      <TreeBranch last={branch === "last"} active={active} />
+      {row}
+    </div>
   );
 }
 
@@ -512,7 +546,7 @@ export function SidebarContent({ onCloseMobile }: SidebarContentProps) {
 
         <HoverGlideList>
           {groupByProject ? (
-            <div className="space-y-2.5">
+            <div className="space-y-4">
               {/* Project-less Quick Chats */}
               {(() => {
                 const projectIds = new Set(projects.map((p) => p.id));
@@ -537,7 +571,7 @@ export function SidebarContent({ onCloseMobile }: SidebarContentProps) {
                         <Plus className="h-3 w-3" />
                       </button>
                     </div>
-                    <div className="space-y-0.5">
+                    <div className="space-y-1">
                       {quickThreads.map((thread) => (
                         <ThreadRow
                           key={thread.id}
@@ -575,7 +609,7 @@ export function SidebarContent({ onCloseMobile }: SidebarContentProps) {
                 );
 
                 return (
-                  <div key={project.id} className="space-y-0.5">
+                  <div key={project.id} className="space-y-1">
                     {/* Collapsible project group header (right-click for Project ContextMenu) */}
                     <div
                       data-glide-item
@@ -583,7 +617,7 @@ export function SidebarContent({ onCloseMobile }: SidebarContentProps) {
                         e.preventDefault();
                         setCtxMenu({ kind: "project", project, x: e.clientX, y: e.clientY });
                       }}
-                      className="group flex items-center justify-between gap-1 px-1.5 h-[26px] rounded-lg transition-colors duration-150"
+                      className="group flex items-center justify-between gap-1 px-1.5 h-7 rounded-lg transition-colors duration-150"
                     >
                       <button
                         type="button"
@@ -621,22 +655,22 @@ export function SidebarContent({ onCloseMobile }: SidebarContentProps) {
 
                     {/* Project threads */}
                     {!isCollapsed && (
-                      <div className="space-y-0.5">
+                      <div className="space-y-1">
                         {projectThreads.length === 0 ? (
                           <button
                             type="button"
                             data-glide-item
                             onClick={() => void createThread(project.id)}
-                            className="w-full pl-5 pr-2 h-7 rounded-lg text-left text-[11px] text-faint hover:text-ink transition-colors cursor-pointer"
+                            className="w-full pl-[30px] pr-2 h-8 rounded-lg text-left text-[11px] text-faint hover:text-ink transition-colors cursor-pointer"
                           >
                             + Start first chat
                           </button>
                         ) : (
-                          projectThreads.map((thread) => (
+                          projectThreads.map((thread, i) => (
                             <ThreadRow
                               key={thread.id}
                               thread={thread}
-                              indented
+                              branch={i === projectThreads.length - 1 ? "last" : "middle"}
                               active={activeView === "chat" && activeThreadId === thread.id}
                               renaming={renamingId === thread.id}
                               renameDraft={renameDraft}
@@ -658,7 +692,7 @@ export function SidebarContent({ onCloseMobile }: SidebarContentProps) {
               })}
             </div>
           ) : (
-            <div className="space-y-0.5">
+            <div className="space-y-1">
               {sortPinnedFirst(allThreads.filter(matchesFilter)).map((thread) => (
                 <ThreadRow
                   key={thread.id}
