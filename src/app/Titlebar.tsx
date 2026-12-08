@@ -38,6 +38,7 @@ import {
 import { useZetaStore } from "../core/store/useZetaStore";
 import { cn } from "../lib/cn";
 import { quitZetaApp } from "../lib/tauri";
+import { UpdatesPopover } from "./UpdatesPopover";
 
 function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -484,6 +485,8 @@ export function Titlebar() {
             </button>
           </>
         )}
+
+        <UpdatesPopover />
 
         <div className="flex items-center ml-1 pl-1.5 border-l border-edge/80 gap-0.5">
           <button

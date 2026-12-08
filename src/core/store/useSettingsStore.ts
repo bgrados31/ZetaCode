@@ -85,6 +85,8 @@ interface SettingsState {
   backdropPreference: BackdropPreference;
   soundEffects: boolean;
   osNotifications: boolean;
+  subqAnalyzeEnabled: boolean;
+  subqTipDismissed: boolean;
   closeToTray: boolean;
   keepAwakeScreenOff: boolean;
   matrixEffects: boolean;
@@ -111,6 +113,8 @@ interface SettingsState {
   setBackdropPreference: (pref: BackdropPreference) => void;
   setSoundEffects: (enabled: boolean) => void;
   setOsNotifications: (enabled: boolean) => void;
+  setSubqAnalyzeEnabled: (enabled: boolean) => void;
+  setSubqTipDismissed: (dismissed: boolean) => void;
   setCloseToTray: (enabled: boolean) => void;
   setKeepAwakeScreenOff: (enabled: boolean) => void;
   setMatrixEffects: (enabled: boolean) => void;
@@ -143,6 +147,8 @@ const DEFAULTS = {
   backdropPreference: "world" as BackdropPreference,
   soundEffects: true,
   osNotifications: true,
+  subqAnalyzeEnabled: true,
+  subqTipDismissed: false,
   closeToTray: true,
   keepAwakeScreenOff: true,
   matrixEffects: true,
@@ -175,6 +181,8 @@ export const useSettingsStore = create<SettingsState>()(
       setBackdropPreference: (backdropPreference) => set({ backdropPreference }),
       setSoundEffects: (soundEffects) => set({ soundEffects }),
       setOsNotifications: (osNotifications) => set({ osNotifications }),
+      setSubqAnalyzeEnabled: (subqAnalyzeEnabled) => set({ subqAnalyzeEnabled }),
+      setSubqTipDismissed: (subqTipDismissed) => set({ subqTipDismissed }),
       setCloseToTray: (closeToTray) => set({ closeToTray }),
       setKeepAwakeScreenOff: (keepAwakeScreenOff) => set({ keepAwakeScreenOff }),
       setMatrixEffects: (matrixEffects) => set({ matrixEffects }),

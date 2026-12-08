@@ -504,3 +504,22 @@ export async function checkAppUpdateNative(): Promise<AppUpdateInfo> {
     message: "Update check runs natively in the ZetaCode desktop app.",
   };
 }
+
+export interface ProviderUpdateInfo {
+  id: string;
+  displayName: string;
+  currentVersion: string;
+  latestVersion: string;
+  updateAvailable: boolean;
+  packageName: string | null;
+}
+
+export async function checkProviderUpdatesNative(): Promise<ProviderUpdateInfo[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<ProviderUpdateInfo[]>("check_provider_updates");
+}
+
+export async function updateProviderCliNative(providerId: string): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<string>("update_provider_cli", { providerId });
+}

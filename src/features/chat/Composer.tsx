@@ -23,6 +23,7 @@ import {
 import { AsciiMatrixSurface, HoverGlideList, ProviderBrandIcon } from "../../components/ui";
 import type { AccessMode, SlashCommandDef, SlashCommandSource } from "../../core/contracts/types";
 import { useProvidersStore } from "../../core/store/useProvidersStore";
+import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
 import { isTauriRuntime, listProjectFilesNative } from "../../lib/tauri";
@@ -101,6 +102,7 @@ export function Composer() {
   const harnesses = useZetaStore((s) => s.harnesses);
   const providerCommands = useZetaStore((s) => s.providerCommands);
   const accountsByProvider = useProvidersStore((s) => s.accountsByProvider);
+  const subqAnalyzeEnabled = useSettingsStore((s) => s.subqAnalyzeEnabled);
 
   const sendMessage = useZetaStore((s) => s.sendMessage);
   const compactThreadContext = useZetaStore((s) => s.compactThreadContext);
@@ -259,6 +261,23 @@ export function Composer() {
         kind: "zeta",
         run: () => void createThread(thread.projectId),
       },
+      ...(subqAnalyzeEnabled
+        ? [
+            {
+              id: "zeta:analyze",
+              cmd: "/analyze",
+              name: "analyze",
+              desc: "Audit & index repository with SubQ Savant (read-only)",
+              source: "zeta" as const,
+              icon: Sparkles,
+              kind: "zeta" as const,
+              run: () =>
+                void sendMessage(
+                  "Analyze this repository in read-only mode (delegating to SubQ Savant if available) and return a compact architecture map, key entry points, and pending tasks.",
+                ),
+            },
+          ]
+        : []),
       {
         id: "zeta:compact",
         cmd: "/compact",

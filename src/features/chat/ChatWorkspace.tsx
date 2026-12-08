@@ -41,6 +41,9 @@ export function ChatWorkspace() {
   const backdropPreference = useSettingsStore((s) => s.backdropPreference);
   const setBackdropPreference = useSettingsStore((s) => s.setBackdropPreference);
   const matrixEffects = useSettingsStore((s) => s.matrixEffects);
+  const subqAnalyzeEnabled = useSettingsStore((s) => s.subqAnalyzeEnabled);
+  const subqTipDismissed = useSettingsStore((s) => s.subqTipDismissed);
+  const setSubqTipDismissed = useSettingsStore((s) => s.setSubqTipDismissed);
 
   const activeThreadId = useZetaStore((s) => s.activeThreadId);
   const activeProvider = useZetaStore((s) =>
@@ -390,6 +393,40 @@ export function ChatWorkspace() {
                   })}
                 </div>
               </HoverGlideList>
+
+              {/* Optional First-Time Tip for /analyze (SubQ Savant repo indexing) */}
+              {subqAnalyzeEnabled && !subqTipDismissed && (
+                <div className="w-full max-w-[540px] flex items-center justify-between gap-2.5 px-3.5 py-2 rounded-xl border border-accent/25 bg-overlay/85 text-xs">
+                  <div className="flex items-center gap-2 min-w-0 text-muted">
+                    <Sparkles className="h-3.5 w-3.5 text-accent shrink-0" />
+                    <span className="truncate">
+                      Tip: Use <span className="font-mono text-ink">/analyze</span> with SubQ Savant to index large repos without filling this chat&apos;s context.
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSubqTipDismissed(true);
+                        void sendMessage(
+                          "Analyze this repository in read-only mode (delegating to SubQ Savant if available) and return a compact architecture map, key entry points, and pending tasks.",
+                        );
+                      }}
+                      className="px-2 py-1 rounded-md bg-accent/15 text-accent hover:bg-accent/25 font-mono text-[11px] font-medium transition-colors cursor-pointer"
+                    >
+                      Run /analyze
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSubqTipDismissed(true)}
+                      aria-label="Dismiss /analyze tip"
+                      className="p-1 rounded-md text-faint hover:text-ink hover:bg-raised transition-colors cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <>

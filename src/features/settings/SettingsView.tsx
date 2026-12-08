@@ -235,6 +235,7 @@ export function SettingsView() {
   const t3AuthToken = useSettingsStore((s) => s.t3AuthToken);
   const soundEffects = useSettingsStore((s) => s.soundEffects);
   const osNotifications = useSettingsStore((s) => s.osNotifications);
+  const subqAnalyzeEnabled = useSettingsStore((s) => s.subqAnalyzeEnabled);
   const closeToTray = useSettingsStore((s) => s.closeToTray);
   const keepAwakeScreenOff = useSettingsStore((s) => s.keepAwakeScreenOff);
   const backdropPreference = useSettingsStore((s) => s.backdropPreference);
@@ -244,6 +245,7 @@ export function SettingsView() {
   const setT3AuthToken = useSettingsStore((s) => s.setT3AuthToken);
   const setSoundEffects = useSettingsStore((s) => s.setSoundEffects);
   const setOsNotifications = useSettingsStore((s) => s.setOsNotifications);
+  const setSubqAnalyzeEnabled = useSettingsStore((s) => s.setSubqAnalyzeEnabled);
   const setCloseToTray = useSettingsStore((s) => s.setCloseToTray);
   const setKeepAwakeScreenOff = useSettingsStore((s) => s.setKeepAwakeScreenOff);
   const setBackdropPreference = useSettingsStore((s) => s.setBackdropPreference);
@@ -885,7 +887,7 @@ export function SettingsView() {
                     />
                   </div>
 
-                  <div className="flex items-center justify-between gap-3 pt-3.5">
+                  <div className="flex items-center justify-between gap-3 py-3.5">
                     <div>
                       <div className="text-xs font-medium text-ink">
                         Tactile Signal Sounds
@@ -898,6 +900,22 @@ export function SettingsView() {
                       checked={soundEffects}
                       onChange={setSoundEffects}
                       ariaLabel="Tactile Signal Sounds"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 pt-3.5">
+                    <div>
+                      <div className="text-xs font-medium text-ink">
+                        Enable <span className="font-mono text-accent">/analyze</span> (SubQ Savant repo indexing)
+                      </div>
+                      <div className="text-[11px] text-faint mt-0.5">
+                        Optional 1-click repository audit command to index large codebases without bloating your main chat context.
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={subqAnalyzeEnabled}
+                      onChange={setSubqAnalyzeEnabled}
+                      ariaLabel="Enable /analyze SubQ repo indexing"
                     />
                   </div>
                 </Card>

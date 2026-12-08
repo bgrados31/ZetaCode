@@ -3010,6 +3010,141 @@ async fn check_app_update() -> Result<AppUpdateInfo, String> {
     .map_err(|e| format!("Task join error: {e}"))?
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderUpdateInfo {
+    pub id: String,
+    pub display_name: String,
+    pub current_version: String,
+    pub latest_version: String,
+    pub update_available: bool,
+    pub package_name: Option<String>,
+}
+
+fn fetch_npm_latest_version(pkg: &str) -> Option<String> {
+    let url = format!("https://registry.npmjs.org/{pkg}/latest");
+    let mut cmd = Command::new("curl");
+    cmd.args(["-fsSL", "--max-time", "4", &url]);
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    let out = cmd.output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let val: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
+    val.get("version")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+}
+
+fn extract_semver_from_output(raw: &str) -> Option<String> {
+    for token in raw.split(|c: char| c.is_whitespace() || c == ',' || c == '(' || c == ')') {
+        let clean = token.trim().trim_start_matches(['v', 'V']);
+        if parse_semver_tuple(clean).is_some() {
+            return Some(clean.split('-').next().unwrap_or(clean).to_string());
+        }
+    }
+    None
+}
+
+/// Checks installed provider CLIs against their npm latest versions in parallel (non-blocking).
+#[tauri::command]
+async fn check_provider_updates() -> Result<Vec<ProviderUpdateInfo>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        const PROVIDERS: &[(&str, &str, &[&str], &str)] = &[
+            ("claude-code", "Claude Code", &["claude"], "@anthropic-ai/claude-code"),
+            ("codex", "OpenAI Codex", &["codex"], "@openai/codex"),
+            ("opencode", "OpenCode", &["opencode"], "opencode-ai"),
+            ("gemini", "Gemini CLI", &["gemini"], "@google/gemini-cli"),
+        ];
+
+        let results: Mutex<Vec<ProviderUpdateInfo>> = Mutex::new(Vec::new());
+        std::thread::scope(|s| {
+            for &(id, display_name, bins, npm_pkg) in PROVIDERS {
+                let res_ref = &results;
+                s.spawn(move || {
+                    let Some(sys_path) = find_executable_in_path(bins) else {
+                        return;
+                    };
+                    let raw_ver = read_cli_version(&sys_path).unwrap_or_default();
+                    let Some(current) = extract_semver_from_output(&raw_ver) else {
+                        return;
+                    };
+                    let Some(latest) = fetch_npm_latest_version(npm_pkg) else {
+                        return;
+                    };
+                    let update_available = match (
+                        parse_semver_tuple(&current),
+                        parse_semver_tuple(&latest),
+                    ) {
+                        (Some(c), Some(l)) => l > c,
+                        _ => false,
+                    };
+                    if let Ok(mut guard) = res_ref.lock() {
+                        guard.push(ProviderUpdateInfo {
+                            id: id.to_string(),
+                            display_name: display_name.to_string(),
+                            current_version: current,
+                            latest_version: latest,
+                            update_available,
+                            package_name: Some(npm_pkg.to_string()),
+                        });
+                    }
+                });
+            }
+        });
+
+        let mut list = results.into_inner().unwrap_or_default();
+        list.sort_by(|a, b| a.display_name.cmp(&b.display_name));
+        Ok(list)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// Updates an installed provider CLI package asynchronously via npm.
+#[tauri::command]
+async fn update_provider_cli(provider_id: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let pkg = match provider_id.as_str() {
+            "claude" | "claude-code" => "@anthropic-ai/claude-code@latest",
+            "codex" => "@openai/codex@latest",
+            "opencode" => "opencode-ai@latest",
+            "gemini" => "@google/gemini-cli@latest",
+            _ => return Err(format!("Automatic update is not configured for {provider_id}")),
+        };
+
+        #[cfg(target_os = "windows")]
+        let mut cmd = {
+            let mut c = Command::new("cmd");
+            c.args(["/C", "npm", "install", "-g", pkg])
+                .creation_flags(CREATE_NO_WINDOW);
+            c
+        };
+        #[cfg(not(target_os = "windows"))]
+        let mut cmd = {
+            let mut c = Command::new("npm");
+            c.args(["install", "-g", pkg]);
+            c
+        };
+
+        let out = cmd
+            .output()
+            .map_err(|e| format!("Failed to run npm update: {e}"))?;
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            return Err(if err.is_empty() {
+                format!("Failed to update {pkg}")
+            } else {
+                err
+            });
+        }
+        Ok(format!("Updated {pkg}"))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -3121,7 +3256,9 @@ pub fn run() {
             restore_git_checkpoint,
             send_os_notification,
             show_in_explorer,
-            check_app_update
+            check_app_update,
+            check_provider_updates,
+            update_provider_cli
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
