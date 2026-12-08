@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-08
+
+### Added
+- copy diagnostics, real version fallbacks, clean uninstall (e876c3a)
+- translate chat/sidebar/inspector/projects, add a CSP (521d70f)
+
+### Fixed
+- real CLI models, safe chat starters, opt-in MCP defaults (39e7382)
+
+### Changed
+- translate toasts and palette, hide dev workbench, document contracts (d7ae0ee)
+
 ## [0.5.0] - 2026-12-08
 
 ### Added
