@@ -849,6 +849,7 @@ export function Composer() {
           <div className="flex items-center gap-1 min-w-0">
             <button
               type="button"
+              onMouseDown={(e) => e.stopPropagation()}
               onClick={() => {
                 setWorkInPopoverOpen(false);
                 setModelPopoverOpen(false);
@@ -879,6 +880,7 @@ export function Composer() {
             {activeProject && (
               <button
                 type="button"
+                onMouseDown={(e) => e.stopPropagation()}
                 onClick={() => {
                   setAccessPopoverOpen(false);
                   setModelPopoverOpen(false);
@@ -1001,6 +1003,7 @@ export function Composer() {
 
             <button
               type="button"
+              onMouseDown={(e) => e.stopPropagation()}
               onMouseEnter={() => setHoveredMetric("usage")}
               onMouseLeave={() => setHoveredMetric((v) => (v === "usage" ? null : v))}
               onClick={() => {

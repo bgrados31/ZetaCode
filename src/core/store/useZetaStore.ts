@@ -3,6 +3,7 @@ import { playSignalCue } from "../../lib/sound";
 import {
   createGitCheckpointNative,
   createLocalGitWorktree,
+  ensureLocalDaemon,
   getLocalGitDiffs,
   isTauriRuntime,
   restoreGitCheckpointNative,
@@ -105,6 +106,7 @@ interface ZetaState {
     mode: "mock" | "daemon" | "t3",
     baseUrl?: string,
     authToken?: string,
+    silent?: boolean,
   ) => Promise<boolean>;
   setActiveView: (view: AppView) => void;
   openSettings: (section?: SettingsSectionId) => void;
@@ -276,22 +278,46 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
   init: async () => {
     if (get().initialized) return;
 
-    // In the native Tauri desktop app, automatically connect to the local ZetaDaemon (:3774)
-    // (or configured T3 server) so production installs launch directly into live mode.
+    // In the native Tauri desktop app, always boot & connect to the real local ZetaDaemon (:3774)
+    // (or configured T3 server) with startup retries so production installs never fall into Mock demo data.
     if (isTauriRuntime()) {
       const settings = useSettingsStore.getState();
       if (settings.backendMode === "t3" && settings.tailscaleAddress) {
         const ok = await get().switchBackend("t3", settings.tailscaleAddress, settings.t3AuthToken);
         if (ok) return;
-      } else {
-        const ok = await get().switchBackend("daemon", "http://127.0.0.1:3774");
+      }
+
+      // Ensure detached zeta-daemon binary is running, then wait briefly while SQLite + HTTP bind
+      await ensureLocalDaemon(3774).catch(() => false);
+      for (let attempt = 0; attempt < 10; attempt++) {
+        const ok = await get().switchBackend("daemon", "http://127.0.0.1:3774", undefined, true);
         if (ok) {
           if (settings.backendMode !== "daemon") {
             settings.setBackendMode("daemon");
           }
           return;
         }
+        await new Promise((r) => window.setTimeout(r, 300));
       }
+
+      // Even if daemon failed to bind after 3s, keep a clean empty production state instead of demo mockup threads
+      const harnesses = await defaultAdapter.listHarnesses();
+      set({
+        initialized: true,
+        adapter: new ZetaDaemonAdapter("http://127.0.0.1:3774"),
+        harnesses,
+        projects: [],
+        threads: {},
+        threadOrder: [],
+        activeThreadId: null,
+        openTabIds: [],
+        messagesByThread: {},
+        selectedFilePath: null,
+        openInspectorFiles: [],
+        inspectorOpen: false,
+      });
+      get().showToast("Starting local ZetaDaemon (:3774)… retry in Settings → General if needed");
+      return;
     }
 
     const adapter = get().adapter;
@@ -335,7 +361,7 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
     });
   },
 
-  switchBackend: async (mode, baseUrl, authToken) => {
+  switchBackend: async (mode, baseUrl, authToken, silent = false) => {
     const nextAdapter =
       mode === "t3"
         ? new T3ProtocolAdapter({
@@ -385,18 +411,22 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
           : [],
       });
 
-      get().showToast(
-        mode === "t3"
-          ? `Connected to T3 Live Server (${baseUrl ?? "localhost:3773"})`
-          : mode === "daemon"
-            ? `Connected to ZetaDaemon (${baseUrl ?? "localhost:3774"})`
-            : "Switched to MockAdapter (Demo)",
-      );
+      if (!silent) {
+        get().showToast(
+          mode === "t3"
+            ? `Connected to T3 Live Server (${baseUrl ?? "localhost:3773"})`
+            : mode === "daemon"
+              ? `Connected to ZetaDaemon (${baseUrl ?? "localhost:3774"})`
+              : "Switched to MockAdapter (Demo)",
+        );
+      }
       return true;
     } catch (err) {
-      get().showToast(
-        `Could not connect to backend: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      if (!silent) {
+        get().showToast(
+          `Could not connect to backend: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
       return false;
     }
   },
