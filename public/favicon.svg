@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#13161c"/>
+      <stop offset="100%" stop-color="#08090c"/>
+    </linearGradient>
+    <linearGradient id="zeta" x1="110" y1="110" x2="410" y2="430" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5eead4"/>
+      <stop offset="100%" stop-color="#14b8a6"/>
+    </linearGradient>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#bg)" stroke="#2dd4bf" stroke-opacity="0.28" stroke-width="10"/>
+  <g transform="translate(88 88) scale(14)">
+    <path
+      d="M5.5 5.5H18.5L7.5 16.5H15.5C17.433 16.5 19 18.067 19 20"
+      stroke="url(#zeta)"
+      stroke-width="2.45"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <circle cx="18.5" cy="5.5" r="1.65" fill="#5eead4"/>
+  </g>
+</svg>

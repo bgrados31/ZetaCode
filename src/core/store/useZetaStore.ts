@@ -275,6 +275,25 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
 
   init: async () => {
     if (get().initialized) return;
+
+    // In the native Tauri desktop app, automatically connect to the local ZetaDaemon (:3774)
+    // (or configured T3 server) so production installs launch directly into live mode.
+    if (isTauriRuntime()) {
+      const settings = useSettingsStore.getState();
+      if (settings.backendMode === "t3" && settings.tailscaleAddress) {
+        const ok = await get().switchBackend("t3", settings.tailscaleAddress, settings.t3AuthToken);
+        if (ok) return;
+      } else {
+        const ok = await get().switchBackend("daemon", "http://127.0.0.1:3774");
+        if (ok) {
+          if (settings.backendMode !== "daemon") {
+            settings.setBackendMode("daemon");
+          }
+          return;
+        }
+      }
+    }
+
     const adapter = get().adapter;
 
     if (unsubscribeAdapter) unsubscribeAdapter();

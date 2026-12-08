@@ -797,8 +797,14 @@ fn spawn_detached_daemon(port: u16) -> Result<bool, String> {
                 exe_dir.join("zeta-daemon"),
                 exe_dir.join("bin").join("zeta-daemon.exe"),
                 exe_dir.join("bin").join("zeta-daemon"),
+                exe_dir.join("resources").join("bin").join("zeta-daemon.exe"),
+                exe_dir.join("resources").join("bin").join("zeta-daemon"),
                 exe_dir.join("resources").join("zeta-daemon.exe"),
                 exe_dir.join("resources").join("zeta-daemon"),
+                exe_dir
+                    .parent()
+                    .map(|p| p.join("Resources").join("bin").join("zeta-daemon"))
+                    .unwrap_or_default(),
             ]
             .into_iter()
             .find(|p| p.exists());

@@ -1,0 +1,2 @@
+# Keeps src-tauri/bin/ present so Tauri `resources: ["bin/*"]` succeeds in dev & CI.
+# Compiled `zeta-daemon` / `zeta-daemon.exe` binaries are generated at release build time.
