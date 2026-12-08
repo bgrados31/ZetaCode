@@ -553,6 +553,42 @@ export async function listGitHubReposNative(limit = 60): Promise<GitHubRepoItem[
   return invoke<GitHubRepoItem[]>("list_github_repos", { limit });
 }
 
+export interface GitHubAccount {
+  host: string;
+  username: string;
+  active: boolean;
+}
+
+export interface GitIdentity {
+  name: string | null;
+  email: string | null;
+}
+
+export async function listGitHubAccountsNative(): Promise<GitHubAccount[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<GitHubAccount[]>("list_github_accounts");
+}
+
+export async function switchGitHubAccountNative(username: string): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("switch_github_account", { username });
+}
+
+export async function logoutGitHubAccountNative(username: string): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("logout_github_account", { username });
+}
+
+export async function getGitIdentityNative(): Promise<GitIdentity> {
+  if (!isTauriRuntime()) return { name: null, email: null };
+  return invoke<GitIdentity>("get_git_identity");
+}
+
+export async function setGitIdentityNative(name: string, email: string): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("set_git_identity", { name, email });
+}
+
 export async function launchGitHubAuthNative(): Promise<"terminal" | "install_gh" | null> {
   if (!isTauriRuntime()) return null;
   const res = await invoke<string>("launch_github_auth");

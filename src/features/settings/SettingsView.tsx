@@ -7,6 +7,7 @@ import {
   FolderWithFilesIcon as FolderGit2,
   InfoCircleIcon as Info,
   KeyboardIcon as Keyboard,
+  LinkRoundIcon as LinkRound,
   MonitorIcon as Monitor,
   PaletteIcon as Palette,
   ProgrammingIcon as Terminal,
@@ -61,6 +62,7 @@ import {
   setKeepAwakeNative,
   type AppUpdateInfo,
 } from "../../lib/tauri";
+import { ConnectionsPanel } from "./ConnectionsPanel";
 import { McpServersPanel } from "./McpServersPanel";
 import { ProjectsSettingsPanel } from "./ProjectsSettingsPanel";
 import { ProvidersPanel } from "./ProvidersPanel";
@@ -103,6 +105,7 @@ const NAV_GROUPS: NavGroup[] = [
     labelKey: "nav.agents",
     items: [
       { id: "providers", labelKey: "nav.providers", icon: Cpu },
+      { id: "connections", labelKey: "nav.connections", icon: LinkRound },
       { id: "mcp", labelKey: "nav.mcp", icon: Blocks },
       { id: "remote", labelKey: "nav.remote", icon: Smartphone },
     ],
@@ -985,6 +988,9 @@ export function SettingsView() {
 
             {/* PROVIDERS & MULTI-ACCOUNT */}
             {section === "providers" && <ProvidersPanel />}
+
+            {/* CONNECTIONS (GitHub accounts, git identity) */}
+            {section === "connections" && <ConnectionsPanel />}
 
             {/* MCP SERVERS */}
             {section === "mcp" && <McpServersPanel />}

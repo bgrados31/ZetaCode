@@ -44,6 +44,7 @@ export type SettingsSectionId =
   | "projects"
   | "archived"
   | "providers"
+  | "connections"
   | "mcp"
   | "workspace"
   | "terminal"

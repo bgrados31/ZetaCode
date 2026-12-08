@@ -610,7 +610,7 @@ async fn install_managed_provider(provider_id: String) -> Result<DetectedProvide
             "gemini" => "@google/gemini-cli",
             "antigravity" => {
                 return Err(
-                    "Antigravity (agy) uses its native installer; install it via agy and click Scan PC."
+                    "Antigravity ships with its own installer: download it from https://antigravity.google/download, then click Scan PC."
                         .to_string(),
                 );
             }
@@ -3387,6 +3387,163 @@ async fn launch_github_auth() -> Result<String, String> {
     .map_err(|e| format!("Task join error: {e}"))?
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitHubAccount {
+    pub host: String,
+    pub username: String,
+    pub active: bool,
+}
+
+/// Parses every account `gh auth status` reports (gh ≥ 2.40 supports several per host).
+/// Parsing text is intentional: `gh auth status` has no stable JSON output across versions.
+fn parse_gh_accounts(raw: &str) -> Vec<GitHubAccount> {
+    let mut accounts: Vec<GitHubAccount> = Vec::new();
+    let mut host = String::from("github.com");
+    for line in raw.lines() {
+        let t = line.trim();
+        if !t.is_empty() && !line.starts_with(' ') && !t.contains(' ') {
+            host = t.to_string();
+            continue;
+        }
+        if let Some(idx) = t.find(" account ") {
+            let user = t[idx + " account ".len()..]
+                .split_whitespace()
+                .next()
+                .unwrap_or("")
+                .trim_matches(|c: char| !c.is_alphanumeric() && c != '-' && c != '_')
+                .to_string();
+            if !user.is_empty() {
+                accounts.push(GitHubAccount { host: host.clone(), username: user, active: false });
+            }
+        } else if t.contains("Active account: true") {
+            if let Some(last) = accounts.last_mut() {
+                last.active = true;
+            }
+        }
+    }
+    accounts
+}
+
+/// Lists all GitHub CLI accounts signed in on this PC.
+#[tauri::command]
+async fn list_github_accounts() -> Result<Vec<GitHubAccount>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let out = silent_command("gh")
+            .args(["auth", "status"])
+            .output()
+            .map_err(|_| "GitHub CLI (gh) is not installed".to_string())?;
+        let combined = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        Ok(parse_gh_accounts(&combined))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+fn validate_gh_username(username: &str) -> Result<(), String> {
+    // GitHub logins: alphanumerics and single hyphens, ≤ 39 chars. Reject anything else
+    // before it reaches a process argument.
+    if username.is_empty()
+        || username.len() > 39
+        || !username.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    {
+        return Err("Invalid GitHub username".to_string());
+    }
+    Ok(())
+}
+
+/// Makes `username` the active GitHub CLI account (used by `gh` and git HTTPS pushes).
+#[tauri::command]
+async fn switch_github_account(username: String) -> Result<(), String> {
+    validate_gh_username(&username)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let out = silent_command("gh")
+            .args(["auth", "switch", "--hostname", "github.com", "--user", &username])
+            .output()
+            .map_err(|e| format!("Failed to run gh: {e}"))?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+        }
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// Signs `username` out of the GitHub CLI on this PC.
+#[tauri::command]
+async fn logout_github_account(username: String) -> Result<(), String> {
+    validate_gh_username(&username)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let out = silent_command("gh")
+            .args(["auth", "logout", "--hostname", "github.com", "--user", &username])
+            .output()
+            .map_err(|e| format!("Failed to run gh: {e}"))?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+        }
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitIdentity {
+    pub name: Option<String>,
+    pub email: Option<String>,
+}
+
+fn read_git_global(key: &str) -> Option<String> {
+    let out = silent_command("git").args(["config", "--global", key]).output().ok()?;
+    let v = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (out.status.success() && !v.is_empty()).then_some(v)
+}
+
+/// Reads the global git author identity used for agent commits.
+#[tauri::command]
+async fn get_git_identity() -> Result<GitIdentity, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        Ok(GitIdentity {
+            name: read_git_global("user.name"),
+            email: read_git_global("user.email"),
+        })
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// Writes the global git author identity (`git config --global user.name/email`).
+#[tauri::command]
+async fn set_git_identity(name: String, email: String) -> Result<(), String> {
+    let name = name.trim().to_string();
+    let email = email.trim().to_string();
+    if name.is_empty() || name.len() > 120 || email.len() > 254 || !email.contains('@') {
+        return Err("Enter a valid name and email".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        for (key, value) in [("user.name", &name), ("user.email", &email)] {
+            let out = silent_command("git")
+                .args(["config", "--global", key, value])
+                .output()
+                .map_err(|e| format!("Failed to run git: {e}"))?;
+            if !out.status.success() {
+                return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+            }
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -3503,7 +3660,12 @@ pub fn run() {
             update_provider_cli,
             get_github_auth_status,
             list_github_repos,
-            launch_github_auth
+            launch_github_auth,
+            list_github_accounts,
+            switch_github_account,
+            logout_github_account,
+            get_git_identity,
+            set_git_identity
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

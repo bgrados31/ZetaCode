@@ -37,6 +37,7 @@ import {
 } from "../components/ui";
 import { useZetaStore } from "../core/store/useZetaStore";
 import { cn } from "../lib/cn";
+import { useSettingsStore } from "../core/store/useSettingsStore";
 import { quitZetaApp } from "../lib/tauri";
 import { UpdatesPopover } from "./UpdatesPopover";
 
@@ -129,7 +130,10 @@ export function Titlebar() {
   };
 
   const handleClose = () => {
-    if (isTauriRuntime()) void getCurrentWindow().close();
+    if (!isTauriRuntime()) return;
+    // The native CloseRequested handler always hides to tray; honour the user's setting here
+    if (useSettingsStore.getState().closeToTray) void getCurrentWindow().close();
+    else void quitZetaApp();
   };
 
   const handleHeaderMouseDown = (e: MouseEvent<HTMLElement>) => {
