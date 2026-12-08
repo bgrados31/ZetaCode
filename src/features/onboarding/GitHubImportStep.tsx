@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Check, FolderOpen, Globe, Loader2, Lock, RefreshCw } from "lucide-react";
 import { Button, GitHubIcon } from "../../components/ui";
+import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
-import { useT } from "../../lib/i18n";
+import { tx, useT } from "../../lib/i18n";
 import {
   getGitHubAuthStatusNative,
   isTauriRuntime,
@@ -30,7 +31,11 @@ export function GitHubImportStep({ onImported }: { onImported: () => void }) {
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [parentDir, setParentDir] = useState("");
+  const parentDir = useSettingsStore((s) => s.cloneParentDir);
+  const setParentDir = useSettingsStore((s) => s.setCloneParentDir);
+  // A gh login already on this PC is only a suggestion until the user picks it.
+  const linked = useSettingsStore((s) => s.githubLinked);
+  const setLinked = useSettingsStore((s) => s.setGithubLinked);
   const [importing, setImporting] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -39,7 +44,8 @@ export function GitHubImportStep({ onImported }: { onImported: () => void }) {
     try {
       const auth = await getGitHubAuthStatusNative();
       setStatus(auth);
-      setRepos(auth.authenticated ? await listGitHubReposNative(100) : []);
+      const useIt = auth.authenticated && useSettingsStore.getState().githubLinked;
+      setRepos(useIt ? await listGitHubReposNative(100) : []);
     } catch {
       setRepos([]);
     } finally {
@@ -70,6 +76,7 @@ export function GitHubImportStep({ onImported }: { onImported: () => void }) {
   };
 
   const connect = async () => {
+    setLinked(true);
     const mode = await launchGitHubAuthNative().catch(() => null);
     showToast(
       mode === "install_gh"
@@ -93,7 +100,7 @@ export function GitHubImportStep({ onImported }: { onImported: () => void }) {
           path: info.path,
           gitBranch: info.gitBranch,
           hasWorktrees: info.isGitRepo,
-        });
+        }, false);
         ok += 1;
       } catch (err) {
         showToast(`${repo}: ${String(err)}`);
@@ -116,7 +123,7 @@ export function GitHubImportStep({ onImported }: { onImported: () => void }) {
         <div className="flex items-center gap-1.5 min-w-0 text-xs text-ink">
           <GitHubIcon size={13} />
           <span className="truncate">
-            {status?.authenticated ? `@${status.username ?? "github"}` : t("setup.github.desc")}
+            {status?.authenticated && linked ? `@${status.username ?? "github"}` : t("setup.github.desc")}
           </span>
         </div>
         <div className="flex items-center gap-1 shrink-0">
@@ -136,7 +143,31 @@ export function GitHubImportStep({ onImported }: { onImported: () => void }) {
         <p className="text-xs text-faint">{t("setup.github.notConnected")}</p>
       )}
 
-      {status?.authenticated && (
+      {status?.authenticated && !linked && (
+        <div className="rounded-xl border border-edge bg-card/60 p-3 space-y-2.5">
+          <p className="text-xs text-muted">
+            {tx("A GitHub account is already signed in on this PC")}:{" "}
+            <span className="font-medium text-ink">@{status.username ?? "github"}</span>
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            <Button
+              variant="primary"
+              size="xs"
+              onClick={() => {
+                setLinked(true);
+                void load();
+              }}
+            >
+              {tx("Use this account")}
+            </Button>
+            <Button variant="secondary" size="xs" onClick={() => void connect()}>
+              {tx("Sign in with another account")}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {status?.authenticated && linked && (
         <>
           <input
             value={query}

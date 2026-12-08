@@ -12,6 +12,7 @@ use tauri::{Emitter, Manager, WindowEvent};
 
 mod chat_attachments;
 mod provider_auth;
+mod provider_install;
 
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
@@ -24,6 +25,10 @@ fn silent_command<S: AsRef<std::ffi::OsStr>>(program: S) -> Command {
     let mut cmd = Command::new(program);
     #[cfg(target_os = "windows")]
     cmd.creation_flags(CREATE_NO_WINDOW);
+    // Tools installed while the app runs (or a minimal Finder PATH on macOS) must still resolve.
+    if let Some(path) = provider_install::fresh_path() {
+        cmd.env("PATH", path);
+    }
     cmd
 }
 
@@ -508,6 +513,7 @@ fn read_cli_version(exe: &str) -> Option<String> {
 #[tauri::command]
 async fn detect_installed_providers() -> Result<Vec<DetectedProviderCli>, String> {
     tauri::async_runtime::spawn_blocking(|| {
+        provider_install::refresh_path();
         let home = std::env::var("USERPROFILE")
             .or_else(|_| std::env::var("HOME"))
             .unwrap_or_else(|_| ".".to_string());
@@ -597,82 +603,6 @@ async fn create_provider_profile(provider_id: String, profile_id: String) -> Res
             .map_err(|e| format!("Failed to create isolated profile directory: {e}"))?;
 
         Ok(dir.to_string_lossy().replace('\\', "/"))
-    })
-    .await
-    .map_err(|e| format!("Task join error: {e}"))?
-}
-
-/// Installs a provider CLI cleanly into `~/.zetacode/runtimes/<provider>` without touching global PATH.
-#[tauri::command]
-async fn install_managed_provider(provider_id: String) -> Result<DetectedProviderCli, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let pkg = match provider_id.as_str() {
-            "claude-code" | "claude" => "@anthropic-ai/claude-code",
-            "codex" => "@openai/codex",
-            "opencode" => "opencode-ai",
-            "gemini" => "@google/gemini-cli",
-            "antigravity" => {
-                return Err(
-                    "Antigravity ships with its own installer: download it from https://antigravity.google/download, then click Scan PC."
-                        .to_string(),
-                );
-            }
-            _ => return Err(format!("Unsupported managed provider: {provider_id}")),
-        };
-
-        let home = std::env::var("USERPROFILE")
-            .or_else(|_| std::env::var("HOME"))
-            .unwrap_or_else(|_| ".".to_string());
-        let runtime_dir = PathBuf::from(home)
-            .join(".zetacode")
-            .join("runtimes")
-            .join(&provider_id);
-
-        std::fs::create_dir_all(&runtime_dir)
-            .map_err(|e| format!("Failed to create runtime directory: {e}"))?;
-
-        #[cfg(target_os = "windows")]
-        let output = silent_command("cmd")
-            .args(["/C", "bun", "add", pkg])
-            .current_dir(&runtime_dir)
-            .output()
-            .or_else(|_| {
-                silent_command("cmd")
-                    .args(["/C", "npm", "install", "--no-audit", "--no-fund", pkg])
-                    .current_dir(&runtime_dir)
-                    .output()
-            })
-            .map_err(|e| format!("Failed to run bun/npm installer: {e}"))?;
-
-        #[cfg(not(target_os = "windows"))]
-        let output = silent_command("bun")
-            .args(["add", pkg])
-            .current_dir(&runtime_dir)
-            .output()
-            .or_else(|_| {
-                silent_command("npm")
-                    .args(["install", "--no-audit", "--no-fund", pkg])
-                    .current_dir(&runtime_dir)
-                    .output()
-            })
-            .map_err(|e| format!("Failed to run bun/npm installer: {e}"))?;
-
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-            return Err(if stderr.is_empty() {
-                format!("Failed to install {pkg}")
-            } else {
-                stderr.chars().take(240).collect()
-            });
-        }
-
-        Ok(DetectedProviderCli {
-            id: provider_id,
-            installed: true,
-            source: "managed".to_string(),
-            version: Some("latest".to_string()),
-            executable_path: Some(runtime_dir.to_string_lossy().replace('\\', "/")),
-        })
     })
     .await
     .map_err(|e| format!("Task join error: {e}"))?
@@ -3580,6 +3510,7 @@ pub fn run() {
         .setup(|app| {
             // Keep laptop CPU & network awake while allowing the display to turn off
             start_keep_awake_thread();
+            std::thread::spawn(provider_install::refresh_path);
             // Best-effort silent background start of detached ZetaDaemon
             let _ = spawn_detached_daemon(3774);
 
@@ -3649,6 +3580,8 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            provider_install::install_provider_cli,
+            provider_install::detect_editors,
             inspect_local_folder,
             pick_local_folder,
             clone_github_repo,
@@ -3657,7 +3590,6 @@ pub fn run() {
             list_git_worktrees,
             detect_installed_providers,
             create_provider_profile,
-            install_managed_provider,
             uninstall_managed_provider,
             create_git_worktree,
             remove_git_worktree,

@@ -484,23 +484,20 @@ export function ProvidersPanel() {
                       size="xs"
                       disabled={isBusy}
                       onClick={() => {
-                        const nativeUrl = NATIVE_INSTALLER_URLS[rt.id];
-                        if (nativeUrl) {
-                          // Ships as a desktop app with its own installer: open the official download page
-                          void openUrl(nativeUrl)
-                            .then(() =>
-                              showToast(
-                                `Install ${rt.displayName} from the official page, then click Scan PC`,
-                              ),
-                            )
-                            .catch((err) => showToast(String(err)));
-                          return;
-                        }
+                        showToast(`${tx("Installing")} ${rt.displayName}…`);
                         void installManagedProvider(rt.id)
-                          .then(() =>
-                            showToast(`Installed ${rt.displayName} in ~/.zetacode/runtimes/${rt.id}`),
-                          )
-                          .catch((err) => showToast(String(err)));
+                          .then(() => showToast(`${rt.displayName} ${tx("installed — sign in to start using it")}`))
+                          .catch((err) => {
+                            const msg = String(err);
+                            const nativeUrl = NATIVE_INSTALLER_URLS[rt.id];
+                            // No one-click channel here (e.g. no winget): send the user to the official page.
+                            if (msg.includes("UNSUPPORTED") && nativeUrl) {
+                              void openUrl(nativeUrl).catch(() => undefined);
+                              showToast(`${tx("Install it from the official page, then click Scan PC")}: ${rt.displayName}`);
+                              return;
+                            }
+                            showToast(`${tx("Install failed")}: ${msg.replace(/^Error:\s*/, "")}`);
+                          });
                       }}
                     >
                       <Download className="h-3 w-3 text-accent" />

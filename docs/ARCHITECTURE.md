@@ -108,6 +108,32 @@ Settings → Connections manages GitHub CLI accounts (`gh auth status/switch/log
 global git identity. The user and machine names shown in the UI come from `get_device_info`
 (`useDeviceStore`), never from hardcoded strings.
 
+### One-click provider install & fresh PATH
+"Install" in Settings → Providers calls `install_provider_cli` (`src-tauri/src/provider_install.rs`),
+which only uses official channels:
+- **Windows:** winget (`Anthropic.ClaudeCode`, `OpenAI.Codex`, `Anomaly.OpenCode`,
+  `Google.AntigravityCLI`). npm-only CLIs (Gemini) install Node.js LTS through winget first if needed.
+- **macOS/Linux:** the vendors' install scripts (Claude, OpenCode), otherwise `npm -g`.
+
+An `UNSUPPORTED:` error makes the UI open the vendor's download page instead.
+Installers change the OS PATH, not the running app's, so `refresh_path()` re-reads it (Windows
+registry user + machine PATH; common bin dirs on macOS/Linux, which matters for Finder-launched
+apps) and `silent_command()` passes it to every child process. The daemon does the same in
+`resolveProviderBinary()`, so new CLIs work without restarting anything.
+
+`detect_editors` reports which of VS Code, Cursor, Zed and Antigravity are installed; onboarding
+preselects one the user actually has.
+
+### Drafts, GitHub linking and clone folder
+- **Drafts:** a thread that never received a message (still titled "New thread") is a draft.
+  The app keeps one ready so the composer works, but `isDraftThread()` keeps drafts out of the
+  sidebar. Wizard imports add projects without opening chats.
+- **GitHub linking:** a `gh` login found on the PC is only offered ("Use this account" /
+  "Sign in with another account"). Repos are listed only after the user confirms
+  (`githubLinked` setting).
+- **Clone folder:** `cloneParentDir` is shared by the wizard, Add project and
+  Settings → Projects (empty = `~/Projects`).
+
 ### Models: "default" means the CLI decides
 `src/core/harnesses.ts` is the built-in harness catalogue. Each harness offers `default`
 (no `--model` flag; the CLI uses its own configured/latest model) plus only ids the CLI really

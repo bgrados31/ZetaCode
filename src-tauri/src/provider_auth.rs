@@ -253,6 +253,9 @@ pub async fn launch_provider_login(
             cmd.args(["/C", "start", "ZetaCode - Sign in", "cmd", "/K"])
                 .arg(&exe)
                 .args(spec.login_args);
+            if let Some(path) = crate::provider_install::fresh_path() {
+                cmd.env("PATH", path);
+            }
             if let Some(dir) = &profile {
                 cmd.env(spec.env_var, dir);
             }

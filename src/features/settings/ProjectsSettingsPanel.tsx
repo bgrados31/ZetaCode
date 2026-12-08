@@ -22,6 +22,7 @@ import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
 import { tx, useT } from "../../lib/i18n";
 import { openInExternalEditor, showInExplorerNative } from "../../lib/tauri";
+import { CloneFolderRow } from "./CloneFolderRow";
 
 const AVATAR_COLOR_MAP: Record<string, string> = {
   teal: "bg-accent/20 text-accent border-accent/35",
@@ -156,6 +157,8 @@ export function ProjectsSettingsPanel() {
           </Button>
         </div>
       </div>
+
+      <CloneFolderRow />
 
       {/* Device Group Header */}
       <div className="space-y-2">

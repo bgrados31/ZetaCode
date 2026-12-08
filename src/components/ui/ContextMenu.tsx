@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "../../lib/cn";
 import { HoverGlideList } from "./HoverGlideList";
 
@@ -57,7 +58,8 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
     };
   }, [onClose]);
 
-  return (
+  // Portalled to <body>: panes use `contain: paint`, which would clip a fixed menu to the pane.
+  return createPortal(
     <div
       ref={menuRef}
       role="menu"
@@ -96,6 +98,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
           </div>
         ))}
       </HoverGlideList>
-    </div>
+    </div>,
+    document.body,
   );
 }

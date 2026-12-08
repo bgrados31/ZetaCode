@@ -14,21 +14,18 @@ import {
 import {
   AmbientMatrixBackdrop,
   AsciiMatrixSurface,
-  AsciiSignalBar,
   BACKDROP_VARIANTS,
   DecodeText,
   HoverGlideList,
   ZetaLogo,
   type BackdropVariant,
 } from "../../components/ui";
-import { cn } from "../../lib/cn";
 import { isUiInteracting } from "../../lib/perfMode";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { tx, useT } from "../../lib/i18n";
 import { Composer } from "./Composer";
 import { MessageItem } from "./MessageItem";
-import { QuickGitHubReposCard } from "./QuickGitHubReposCard";
 
 const EMPTY_MESSAGES: never[] = [];
 const INITIAL_VISIBLE_MESSAGES = 40;
@@ -43,7 +40,6 @@ export function ChatWorkspace() {
   const [compacting, setCompacting] = useState(false);
   const pointerRef = useRef({ x: 0, y: 0, active: false });
   const backdropPreference = useSettingsStore((s) => s.backdropPreference);
-  const setBackdropPreference = useSettingsStore((s) => s.setBackdropPreference);
   const matrixEffects = useSettingsStore((s) => s.matrixEffects);
   const subqAnalyzeEnabled = useSettingsStore((s) => s.subqAnalyzeEnabled);
   const subqTipDismissed = useSettingsStore((s) => s.subqTipDismissed);
@@ -293,31 +289,6 @@ export function ChatWorkspace() {
               opacity={0.32}
             />
           )}
-          {/* Discreet top-right variant switcher (World / Neural / Earth 3D / Topology / Auto / Off) */}
-          <div className="absolute top-3 right-3 sm:right-5 z-20 flex items-center gap-0.5 p-0.5 rounded-lg border border-edge bg-overlay/95">
-            {[
-              ...BACKDROP_VARIANTS,
-              { id: "auto" as const, label: "Auto" },
-              { id: "off" as const, label: "Off" },
-            ].map((v) => {
-              const active = backdropPreference === v.id;
-              return (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => setBackdropPreference(v.id)}
-                  className={cn(
-                    "h-5 px-2 rounded-md font-mono text-[10px] transition-colors cursor-pointer",
-                    active
-                      ? "bg-raised-hover text-ink"
-                      : "text-faint hover:text-ink",
-                  )}
-                >
-                  {v.label}
-                </button>
-              );
-            })}
-          </div>
         </>
       )}
 
@@ -355,7 +326,6 @@ export function ChatWorkspace() {
                 <div className="flex items-center justify-center h-12 w-12 rounded-2xl bg-accent-soft text-accent border border-accent/25 shadow-lg">
                   <ZetaLogo size={26} />
                 </div>
-                <AsciiSignalBar width={72} height={9} tone="accent" />
                 <div className="space-y-1 max-w-md pt-1">
                   <h2 className="text-xl font-semibold tracking-tight text-ink">
                     <DecodeText text="ZetaCode" durationMs={440} />
@@ -405,9 +375,6 @@ export function ChatWorkspace() {
                   })}
                 </div>
               </HoverGlideList>
-
-              {/* Quick GitHub Repositories & Public Repo Clone */}
-              <QuickGitHubReposCard />
 
               {/* Optional First-Time Tip for /analyze (SubQ Savant repo indexing) */}
               {subqAnalyzeEnabled && !subqTipDismissed && (

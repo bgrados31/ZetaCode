@@ -1,4 +1,4 @@
-﻿# ZetaCode — 1-Command Update & Native Installer Build Script (Windows PowerShell)
+# ZetaCode — 1-Command Update & Native Installer Build Script (Windows PowerShell)
 # Usage: .\scripts\update-zetacode.ps1
 
 $ErrorActionPreference = "Stop"

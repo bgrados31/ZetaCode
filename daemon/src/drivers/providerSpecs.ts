@@ -402,14 +402,54 @@ export function normalizeProviderKey(provider: string): string {
   return ALIAS_TO_ID.get(lower) ?? lower;
 }
 
-export function resolveProviderBinary(spec: ProviderSpec): string {
-  for (const bin of spec.bins) {
-    if (typeof Bun !== "undefined" && typeof Bun.which === "function") {
-      const resolved = Bun.which(bin);
-      if (resolved) return resolved;
+let pathRefreshedAt = 0;
+
+/**
+ * The daemon outlives installs done from Settings → Providers (winget/npm/scripts update the
+ * OS PATH, not ours). Re-read the user + machine PATH at most every 15 s and merge it into
+ * process.env so both binary lookup and spawned agents (npm shims need node) see new tools.
+ */
+function refreshProcessPath(): void {
+  if (Date.now() - pathRefreshedAt < 15_000) return;
+  pathRefreshedAt = Date.now();
+  const sep = process.platform === "win32" ? ";" : ":";
+  const extra: string[] = [];
+  if (process.platform === "win32") {
+    try {
+      const out = Bun.spawnSync(
+        [
+          "powershell",
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "[Environment]::GetEnvironmentVariable('Path','User'); [Environment]::GetEnvironmentVariable('Path','Machine')",
+        ],
+        { windowsHide: true, stdout: "pipe", stderr: "ignore" },
+      );
+      extra.push(...new TextDecoder().decode(out.stdout).split(/[;\r\n]+/));
+      if (process.env.LOCALAPPDATA) extra.push(join(process.env.LOCALAPPDATA, "Microsoft", "WinGet", "Links"));
+    } catch {
+      // PowerShell unavailable: keep the current PATH.
     }
+  } else {
+    const home = homedir();
+    extra.push(join(home, ".local/bin"), join(home, ".opencode/bin"), join(home, ".bun/bin"), "/opt/homebrew/bin", "/usr/local/bin");
   }
-  return spec.bins[0];
+  const current = (process.env.PATH ?? "").split(sep);
+  const seen = new Set(current.map((d) => d.toLowerCase()));
+  const added = extra.map((d) => d.trim()).filter((d) => d && !seen.has(d.toLowerCase()) && seen.add(d.toLowerCase()));
+  if (added.length) process.env.PATH = [...current, ...added].join(sep);
+}
+
+export function resolveProviderBinary(spec: ProviderSpec): string {
+  if (typeof Bun === "undefined" || typeof Bun.which !== "function") return spec.bins[0];
+  const find = () => spec.bins.map((bin) => Bun.which(bin, { PATH: process.env.PATH ?? "" })).find(Boolean);
+  let resolved = find();
+  if (!resolved) {
+    refreshProcessPath();
+    resolved = find();
+  }
+  return resolved ?? spec.bins[0];
 }
 
 export function getSharedSkillDirs(cwd?: string): string[] {

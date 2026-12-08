@@ -480,4 +480,16 @@ export const ES_TEXT: Readonly<Record<string, string>> = {
   "Could not copy diagnostics": "No se pudo copiar el diagnóstico",
   "Versions, platform and detected providers for bug reports. No emails or file paths.":
     "Versiones, plataforma y proveedores detectados para reportar errores. Sin emails ni rutas.",
+  "Reveal in File Explorer": "Mostrar en el Explorador de archivos",
+  "Could not open the folder": "No se pudo abrir la carpeta",
+  Installing: "Instalando",
+  "installed — sign in to start using it": "instalado: inicia sesión para empezar a usarlo",
+  "Install it from the official page, then click Scan PC": "Instálalo desde la página oficial y luego pulsa Escanear PC",
+  "Install failed": "Falló la instalación",
+  "✓ = installed on this PC": "✓ = instalado en este PC",
+  "No supported editor found on this PC": "No se encontró ningún editor compatible en este PC",
+  "A GitHub account is already signed in on this PC": "Ya hay una cuenta de GitHub con sesión iniciada en este PC",
+  "Use this account": "Usar esta cuenta",
+  "Clone GitHub repos into": "Clonar repos de GitHub en",
+  "Empty uses ~/Projects": "Vacío usa ~/Projects",
 };

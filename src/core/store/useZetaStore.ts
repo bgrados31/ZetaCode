@@ -250,6 +250,14 @@ function maybeNotifyOs(title: string, body: string) {
   void sendOsNotificationNative(title, body).catch(() => {});
 }
 
+/**
+ * A chat the user opened but never sent a message to (the first send renames it). The app keeps
+ * one ready so the composer always works, but drafts are not listed as conversations.
+ */
+export function isDraftThread(t: Thread): boolean {
+  return t.title === "New thread" && !t.pinned && !t.archived;
+}
+
 export const useZetaStore = create<ZetaState>((set, get) => ({
   adapter: defaultAdapter,
   initialized: false,

@@ -31,7 +31,7 @@ import { tx, useT } from "../../lib/i18n";
 import { isTauriRuntime, listProjectFilesNative } from "../../lib/tauri";
 import { AccessModePopover } from "./AccessModePopover";
 import { ModelReasoningPopover } from "./ModelReasoningPopover";
-import { AttachmentChipList } from "./AttachmentChips";
+import { AttachmentChipList } from "./AttachmentList";
 import { serializePrompt } from "./composerAttachments";
 import { RunningSubagentsTray } from "./RunningSubagentsTray";
 import { useComposerAttachments } from "./useComposerAttachments";
@@ -97,6 +97,7 @@ export function Composer() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const activeThreadId = useZetaStore((s) => s.activeThreadId);
+  const matrixEffects = useSettingsStore((s) => s.matrixEffects);
   const thread = useZetaStore((s) =>
     s.activeThreadId ? s.threads[s.activeThreadId] : undefined,
   );
@@ -658,6 +659,8 @@ export function Composer() {
           onDrop={handleDrop}
           className={cn(
             "relative overflow-hidden rounded-[26px] border bg-card/95 transition-colors focus-within:border-edge-strong",
+            matrixEffects && "zc-composer-glow",
+            matrixEffects && isWorking && "zc-composer-glow-active",
             isDraggingFile
               ? "border-accent bg-accent-soft/30"
               : isWorking

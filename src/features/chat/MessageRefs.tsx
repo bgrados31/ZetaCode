@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { FileCode2, Film, Folder, Globe, Image as ImageIcon } from "lucide-react";
 import { useZetaStore } from "../../core/store/useZetaStore";
-import { AttachmentChipList, openExternalUrl, openLocalPath } from "./AttachmentChips";
+import { openExternalUrl, openLocalPath } from "./AttachmentChips";
+import { AttachmentChipList } from "./AttachmentList";
 import { parseUserMessage } from "./composerAttachments";
 
 const CODE_EXT_RE = /\.(tsx?|jsx?|mjs|cjs|css|scss|json|sql|rs|md|mdx|luau|lua|toml|ya?ml|html|py|go|java|kt|swift|c|cc|cpp|h|hpp|cs|rb|php|sh|ps1|txt|lock|env)$/i;

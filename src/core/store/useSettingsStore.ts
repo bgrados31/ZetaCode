@@ -45,7 +45,7 @@ export interface McpServerConfig {
 const PREVIOUSLY_AUTO_ENABLED_MCP = new Set(["mcp-filesystem", "mcp-github"]);
 
 /**
- * v0 → v1: third-party MCP servers and the SubQ /analyze tip become opt-in. Early builds turned
+ * v0 â†’ v1: third-party MCP servers and the SubQ /analyze tip become opt-in. Early builds turned
  * them on for everyone, so agents spawned MCP processes the user never configured.
  */
 export function migrateSettings(persisted: unknown, version: number): unknown {
@@ -110,6 +110,10 @@ interface SettingsState {
   osNotifications: boolean;
   subqAnalyzeEnabled: boolean;
   subqTipDismissed: boolean;
+  /** The user confirmed the GitHub account to use; a gh login found on the PC is only a suggestion. */
+  githubLinked: boolean;
+  /** Folder new GitHub clones go into (empty = ~/Projects). */
+  cloneParentDir: string;
   /** First-run Setup Wizard finished or skipped; set back to false to re-run it from Settings. */
   setupCompleted: boolean;
   closeToTray: boolean;
@@ -141,6 +145,8 @@ interface SettingsState {
   setOsNotifications: (enabled: boolean) => void;
   setSubqAnalyzeEnabled: (enabled: boolean) => void;
   setSubqTipDismissed: (dismissed: boolean) => void;
+  setGithubLinked: (linked: boolean) => void;
+  setCloneParentDir: (dir: string) => void;
   setSetupCompleted: (completed: boolean) => void;
   setCloseToTray: (enabled: boolean) => void;
   setKeepAwakeScreenOff: (enabled: boolean) => void;
@@ -183,6 +189,8 @@ const DEFAULTS = {
   soundEffects: true,
   osNotifications: true,
   subqAnalyzeEnabled: false,
+  githubLinked: false,
+  cloneParentDir: "",
   subqTipDismissed: false,
   setupCompleted: false,
   closeToTray: true,
@@ -219,6 +227,8 @@ export const useSettingsStore = create<SettingsState>()(
       setSoundEffects: (soundEffects) => set({ soundEffects }),
       setOsNotifications: (osNotifications) => set({ osNotifications }),
       setSubqAnalyzeEnabled: (subqAnalyzeEnabled) => set({ subqAnalyzeEnabled }),
+      setGithubLinked: (githubLinked) => set({ githubLinked }),
+      setCloneParentDir: (cloneParentDir) => set({ cloneParentDir }),
       setSubqTipDismissed: (subqTipDismissed) => set({ subqTipDismissed }),
       setSetupCompleted: (setupCompleted) => set({ setupCompleted }),
       setCloseToTray: (closeToTray) => set({ closeToTray }),

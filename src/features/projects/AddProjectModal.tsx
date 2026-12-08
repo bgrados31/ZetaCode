@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { Button, GitHubIcon, Input, Modal } from "../../components/ui";
+import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
 import {
@@ -38,7 +39,9 @@ export function AddProjectModal() {
   const [tab, setTab] = useState<"local" | "github">("local");
   const [localPath, setLocalPath] = useState("");
   const [repoUrl, setRepoUrl] = useState("");
-  const [cloneParent, setCloneParent] = useState("");
+  // Remembered clone destination (Settings → Projects shows and edits the same value).
+  const cloneParent = useSettingsStore((s) => s.cloneParentDir);
+  const setCloneParent = useSettingsStore((s) => s.setCloneParentDir);
   const [busy, setBusy] = useState(false);
   const [cloningRepo, setCloningRepo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

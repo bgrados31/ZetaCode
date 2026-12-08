@@ -32,7 +32,7 @@ export async function openExternalUrl(url: string): Promise<void> {
 }
 
 /** Lazily loads a thumbnail for an image path (desktop only). */
-function useImagePreview(att: ComposerAttachment): string | null {
+export function useImagePreview(att: ComposerAttachment): string | null {
   const initial = att.kind === "image" ? (att.previewUrl ?? null) : null;
   const [url, setUrl] = useState<string | null>(initial);
   const path = att.kind === "image" ? att.path : null;
@@ -47,7 +47,7 @@ function useImagePreview(att: ComposerAttachment): string | null {
   return url;
 }
 
-function PreviewModal({ att, imageUrl, onClose }: { att: ComposerAttachment; imageUrl: string | null; onClose: () => void }) {
+export function PreviewModal({ att, imageUrl, onClose }: { att: ComposerAttachment; imageUrl: string | null; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   const copyText = att.kind === "paste" ? att.content : att.kind === "link" ? att.url : att.path;
   return (
@@ -165,22 +165,3 @@ export const AttachmentChip = memo(function AttachmentChip({ att, onRemove }: At
     </>
   );
 });
-
-export function AttachmentChipList({
-  attachments,
-  onRemove,
-  className,
-}: {
-  attachments: ComposerAttachment[];
-  onRemove?: (id: string) => void;
-  className?: string;
-}) {
-  if (attachments.length === 0) return null;
-  return (
-    <div className={cn("flex flex-wrap items-center gap-1.5 min-w-0", className)}>
-      {attachments.map((a) => (
-        <AttachmentChip key={a.id} att={a} onRemove={onRemove ? () => onRemove(a.id) : undefined} />
-      ))}
-    </div>
-  );
-}

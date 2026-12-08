@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { detectEditorsNative } from "../../lib/tauri";
 import {
   useSettingsStore,
   type AppLanguage,
@@ -6,7 +7,7 @@ import {
   type ThemeMode,
 } from "../../core/store/useSettingsStore";
 import { cn } from "../../lib/cn";
-import { useT } from "../../lib/i18n";
+import { tx, useT } from "../../lib/i18n";
 
 const LANGUAGES: readonly { id: AppLanguage; label: string }[] = [
   { id: "en", label: "English" },
@@ -71,6 +72,28 @@ export function EnvironmentStep() {
   const setTheme = useSettingsStore((s) => s.setTheme);
   const editor = useSettingsStore((s) => s.defaultEditor);
   const setEditor = useSettingsStore((s) => s.setDefaultEditor);
+  const [installed, setInstalled] = useState<string[] | null>(null);
+
+  // Detect installed editors once and preselect one the user actually has.
+  useEffect(() => {
+    let alive = true;
+    void detectEditorsNative().then((ids) => {
+      if (!alive) return;
+      setInstalled(ids);
+      const current = useSettingsStore.getState().defaultEditor;
+      if (ids.length > 0 && !ids.includes(current)) setEditor(ids[0] as ExternalEditor);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [setEditor]);
+
+  // Installed editors first, each marked; the rest stay selectable for later installs.
+  const editorOptions = installed
+    ? [...EDITORS]
+        .sort((a, b) => Number(installed.includes(b.id)) - Number(installed.includes(a.id)))
+        .map((e) => ({ id: e.id, label: installed.includes(e.id) ? `${e.label} ✓` : e.label }))
+    : EDITORS;
 
   return (
     <div className="space-y-4">
@@ -82,7 +105,12 @@ export function EnvironmentStep() {
         <Segmented options={THEMES} value={theme} onChange={setTheme} />
       </Field>
       <Field label={t("setup.env.editor")}>
-        <Segmented options={EDITORS} value={editor} onChange={setEditor} />
+        <Segmented options={editorOptions} value={editor} onChange={setEditor} />
+        {installed && (
+          <p className="text-[11px] text-faint">
+            {installed.length > 0 ? tx("✓ = installed on this PC") : tx("No supported editor found on this PC")}
+          </p>
+        )}
       </Field>
     </div>
   );

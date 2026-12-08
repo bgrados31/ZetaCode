@@ -32,9 +32,9 @@ import {
 import type { Project, Thread, ThreadStatus } from "../../core/contracts/types";
 import { useDeviceStore } from "../../core/store/useDeviceStore";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
-import { useZetaStore } from "../../core/store/useZetaStore";
+import { isDraftThread, useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
-import { openInExternalEditor } from "../../lib/tauri";
+import { openInExternalEditor, showInExplorerNative } from "../../lib/tauri";
 import { tx } from "../../lib/i18n";
 
 function CornerStatus({
@@ -256,6 +256,8 @@ export function SidebarContent({ onCloseMobile }: SidebarContentProps) {
   const archivedCount = allThreads.filter((t) => Boolean(t.archived)).length;
 
   const matchesFilter = (t: Thread): boolean => {
+    // Untouched drafts (never sent a message) stay out of the list, like Zeron.
+    if (isDraftThread(t)) return false;
     if (filter === "archived") return Boolean(t.archived);
     if (t.archived) return false;
     if (filter === "active") {
@@ -305,6 +307,18 @@ export function SidebarContent({ onCloseMobile }: SidebarContentProps) {
                 ),
               )
               .catch((err) => showToast(`Failed to open editor: ${String(err)}`));
+          },
+        },
+        {
+          id: "reveal",
+          label: tx("Reveal in File Explorer"),
+          icon: <FolderGit2 className="h-3.5 w-3.5" />,
+          onSelect: () => {
+            void showInExplorerNative(project.path)
+              .then((ok) => {
+                if (!ok) showToast(tx("Could not open the folder"));
+              })
+              .catch(() => showToast(tx("Could not open the folder")));
           },
         },
         {
@@ -428,7 +442,7 @@ export function SidebarContent({ onCloseMobile }: SidebarContentProps) {
       </HoverGlideList>
 
       {/* Threads organized by Project (collapsible) or flat Activity with gliding hover wash */}
-      <div className="flex-1 overflow-y-auto pt-1 space-y-1.5">
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pt-1 space-y-1.5">
         {/* Compact status filter pills */}
         <div className="flex items-center gap-1 px-1">
           {(

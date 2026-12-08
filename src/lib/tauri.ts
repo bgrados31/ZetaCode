@@ -41,13 +41,20 @@ export async function createProviderProfileDir(
 }
 
 /**
- * Installs a provider CLI cleanly into `~/.zetacode/runtimes/<provider>` via Rust.
+ * Installs a provider CLI through its official channel (winget on Windows, vendor scripts or
+ * npm elsewhere). Rejects with a message starting `UNSUPPORTED:` when only the vendor's
+ * download page can install it on this system.
  */
-export async function installManagedProviderCli(
-  providerId: string,
-): Promise<DetectedProviderCli | null> {
-  if (!isTauriRuntime()) return null;
-  return invoke<DetectedProviderCli>("install_managed_provider", { providerId });
+export async function installProviderCliNative(providerId: string): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  await invoke<void>("install_provider_cli", { providerId });
+  return true;
+}
+
+/** Ids of the supported code editors whose launcher is installed on this PC. */
+export async function detectEditorsNative(): Promise<string[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<string[]>("detect_editors").catch(() => []);
 }
 
 /**

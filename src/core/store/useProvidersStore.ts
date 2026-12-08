@@ -3,7 +3,7 @@ import { persist } from "zustand/middleware";
 import {
   createProviderProfileDir,
   detectInstalledProviders,
-  installManagedProviderCli,
+  installProviderCliNative,
   uninstallManagedProviderCli,
   getProviderIdentityNative,
   launchProviderLoginNative,
@@ -104,9 +104,13 @@ const LEGACY_SEEDED_ACCOUNT_IDS = new Set([
   "acc-opencode-1",
 ]);
 
-/** Providers whose CLI is distributed by a native installer rather than npm. */
+/** Official download pages, used only when a one-click install isn't available on this system. */
 export const NATIVE_INSTALLER_URLS: Partial<Record<ProviderId, string>> = {
   antigravity: "https://antigravity.google/download",
+  "claude-code": "https://docs.anthropic.com/en/docs/claude-code/setup",
+  codex: "https://github.com/openai/codex",
+  gemini: "https://github.com/google-gemini/gemini-cli",
+  opencode: "https://opencode.ai/download",
 };
 
 /** Providers whose official CLI exposes a sign-in flow ZetaCode can open. */
@@ -335,29 +339,17 @@ export const useProvidersStore = create<ProvidersState>()(
           },
         }));
         try {
-          const nativeRes = await installManagedProviderCli(providerId);
-          if (!nativeRes) {
+          const ok = await installProviderCliNative(providerId);
+          if (!ok) {
             throw new Error("Installing providers requires the ZetaCode desktop app.");
           }
-          set((s) => {
-            const cur = s.runtimes[providerId];
-            if (!cur) return s;
-            return {
-              runtimes: {
-                ...s.runtimes,
-                [providerId]: {
-                  ...cur,
-                  installed: true,
-                  enabled: true,
-                  source: "managed",
-                  version: null,
-                  executablePath: nativeRes.executablePath,
-                  busyAction: null,
-                },
-              },
-            };
-          });
-          // Re-scan so the card shows the real `--version` instead of a placeholder
+          set((s) => ({
+            runtimes: {
+              ...s.runtimes,
+              [providerId]: { ...s.runtimes[providerId], enabled: true, busyAction: null },
+            },
+          }));
+          // Re-scan so the card shows the real install path and `--version`
           await get().scanLocalProviders();
         } catch (err) {
           set((s) => ({
