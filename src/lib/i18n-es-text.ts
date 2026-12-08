@@ -509,4 +509,10 @@ export const ES_TEXT: Readonly<Record<string, string>> = {
   "Decrease": "Disminuir",
   "Increase": "Aumentar",
   "seconds": "segundos",
+  "Update": "Actualizar",
+  "Downloading": "Descargando",
+  "Verifying…": "Verificando…",
+  "Restarting…": "Reiniciando…",
+  "Update failed": "La actualización falló",
+  "This install can't update itself — opening the download page.": "Esta instalación no puede actualizarse sola: abriendo la página de descarga.",
 };

@@ -14,6 +14,7 @@ mod chat_attachments;
 mod provider_auth;
 mod provider_install;
 mod login_session;
+mod app_updater;
 
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
@@ -2876,32 +2877,7 @@ async fn check_app_update() -> Result<AppUpdateInfo, String> {
         let current = env!("CARGO_PKG_VERSION").to_string();
         let releases_page = "https://github.com/bgrados31/ZetaCode/releases".to_string();
 
-        let mut cmd = silent_command("curl");
-        cmd.args([
-            "-fsSL",
-            "--max-time",
-            "6",
-            "-H",
-            "Accept: application/vnd.github+json",
-            "-H",
-            &format!("User-Agent: ZetaCode/{current}"),
-            "https://api.github.com/repos/bgrados31/ZetaCode/releases/latest",
-        ]);
-        #[cfg(target_os = "windows")]
-        cmd.creation_flags(CREATE_NO_WINDOW);
-
-        let mut out = cmd.output().map_err(|e| format!("Failed to check updates: {e}"))?;
-        if !out.status.success() {
-            // Private repository: the anonymous API answers 404. A signed-in GitHub CLI with
-            // access can still read the latest release.
-            if let Ok(gh) = silent_command("gh")
-                .args(["api", "repos/bgrados31/ZetaCode/releases/latest"])
-                .output()
-            {
-                out = gh;
-            }
-        }
-        if !out.status.success() {
+        let Some(parsed) = app_updater::fetch_latest_release() else {
             return Ok(AppUpdateInfo {
                 current_version: current.clone(),
                 latest_version: current,
@@ -2909,14 +2885,10 @@ async fn check_app_update() -> Result<AppUpdateInfo, String> {
                 release_url: releases_page,
                 release_notes: None,
                 published_at: None,
-                message: "Could not check for updates: GitHub releases are unreachable (offline, or the repository is private)."
+                message: "Could not check for updates: GitHub releases are unreachable right now."
                     .to_string(),
             });
-        }
-
-        let body = String::from_utf8_lossy(&out.stdout);
-        let parsed: serde_json::Value =
-            serde_json::from_str(&body).map_err(|e| format!("Invalid release metadata: {e}"))?;
+        };
         let tag = parsed
             .get("tag_name")
             .and_then(|v| v.as_str())
@@ -3570,6 +3542,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             provider_install::install_provider_cli,
+            app_updater::install_app_update,
             login_session::start_login_session,
             login_session::login_session_input,
             login_session::login_session_cancel,

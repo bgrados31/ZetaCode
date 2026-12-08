@@ -512,6 +512,29 @@ export async function checkAppUpdateNative(): Promise<AppUpdateInfo> {
   };
 }
 
+export interface AppUpdateProgress {
+  phase: "downloading" | "verifying" | "installing";
+  downloaded: number;
+  total: number;
+}
+
+/**
+ * Downloads the latest release for this platform, checks its sha256, and restarts into the
+ * installer. Rejects with `UNSUPPORTED:<release url>` when this install kind can't self-update.
+ */
+export async function installAppUpdateNative(
+  onProgress: (p: AppUpdateProgress) => void,
+): Promise<void> {
+  const unlisten = await listen<AppUpdateProgress>("app-update-progress", (e) =>
+    onProgress(e.payload),
+  );
+  try {
+    await invoke<void>("install_app_update");
+  } finally {
+    unlisten();
+  }
+}
+
 export interface ProviderUpdateInfo {
   id: string;
   displayName: string;

@@ -18,7 +18,6 @@ import {
 import {
   Archive,
   Bell,
-  ExternalLink,
   Play,
   RefreshCw,
   RotateCcw,
@@ -63,6 +62,7 @@ import {
   setKeepAwakeNative,
   type AppUpdateInfo,
 } from "../../lib/tauri";
+import { AppUpdateButton } from "../../app/AppUpdateButton";
 import { ConnectionsPanel } from "./ConnectionsPanel";
 import { CopyDiagnosticsRow } from "./CopyDiagnosticsRow";
 import { McpServersPanel } from "./McpServersPanel";
@@ -1363,15 +1363,10 @@ export function SettingsView() {
                         <span>{checkingUpdate ? "Checking…" : "Check for Updates"}</span>
                       </Button>
                       {updateInfo?.updateAvailable && (
-                        <a
-                          href={updateInfo.releaseUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-accent text-accent-ink text-xs font-medium hover:opacity-90 transition-opacity"
-                        >
-                          <span>Download v{updateInfo.latestVersion}</span>
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
+                        <AppUpdateButton
+                          version={updateInfo.latestVersion}
+                          releaseUrl={updateInfo.releaseUrl}
+                        />
                       )}
                     </div>
                   </div>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
-import { Check, Download, ExternalLink, RefreshCw } from "lucide-react";
+import { Check, Download, RefreshCw } from "lucide-react";
+import { AppUpdateButton } from "./AppUpdateButton";
 import { ProviderBrandIcon, ZetaLogo } from "../components/ui";
 import { useZetaStore } from "../core/store/useZetaStore";
 import { cn } from "../lib/cn";
@@ -65,18 +65,6 @@ export function UpdatesPopover() {
   const outdatedProviders = providerUpdates.filter((p) => p.updateAvailable);
   const totalUpdates =
     (appUpdate?.updateAvailable ? 1 : 0) + outdatedProviders.length;
-
-  const handleOpenRelease = async (url: string) => {
-    try {
-      if (isTauriRuntime()) {
-        await openUrl(url);
-        return;
-      }
-    } catch {
-      // fallback
-    }
-    window.open(url, "_blank", "noopener,noreferrer");
-  };
 
   const handleUpdateProvider = async (prov: ProviderUpdateInfo) => {
     if (updatingId) return;
@@ -166,14 +154,10 @@ export function UpdatesPopover() {
               </div>
 
               {appUpdate?.updateAvailable ? (
-                <button
-                  type="button"
-                  onClick={() => void handleOpenRelease(appUpdate.releaseUrl)}
-                  className="inline-flex items-center gap-1 h-7 px-3 rounded-full bg-ink text-bg text-xs font-medium hover:opacity-90 transition-opacity cursor-pointer shrink-0"
-                >
-                  <span>{t("updates.update")}</span>
-                  <ExternalLink className="h-3 w-3" />
-                </button>
+                <AppUpdateButton
+                  version={appUpdate.latestVersion}
+                  releaseUrl={appUpdate.releaseUrl}
+                />
               ) : (
                 <span className="inline-flex items-center gap-1 text-[11px] text-success shrink-0 pr-1">
                   <Check className="h-3.5 w-3.5" />

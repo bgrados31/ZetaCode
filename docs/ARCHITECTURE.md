@@ -158,6 +158,19 @@ newline-delimited stdio, with one agent process and session per chat kept alive 
 `providerHealthIntervalSec` (Settings → Providers → Advanced; default 300 s, 0 disables it).
 It skips runs while the window is hidden.
 
+### In-app self-update
+`install_app_update` (`src-tauri/src/app_updater.rs`) updates ZetaCode without the signed Tauri
+updater plugin (signing is deferred). It downloads this platform's asset from the latest GitHub
+release, checks it against the `sha256` digest GitHub publishes for every asset, and streams
+`app-update-progress` events to `AppUpdateButton`. It then starts a detached helper and quits.
+The helper waits for the app's process to exit, installs, and relaunches:
+- Windows: the NSIS installer runs with `/P /UPDATE /R`.
+- macOS: the `.app` bundle is replaced from `ZetaCode_<arch>.app.tar.gz`.
+- Linux AppImage: the file at `$APPIMAGE` is swapped.
+
+A `.deb` install needs root, so the command answers `UNSUPPORTED:<release url>` and the UI
+opens the release page instead.
+
 ### Drafts, GitHub linking and clone folder
 - **Drafts:** a thread that never received a message (still titled "New thread") is a draft.
   The app keeps one ready so the composer works, but `isDraftThread()` keeps drafts out of the
