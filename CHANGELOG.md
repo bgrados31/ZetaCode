@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-08
+
+### Fixed
+- fix popover toggle reopen on trigger click and boot cleanly into ZetaDaemon with retries (no Mock fallback in desktop) (fc43712)
+
 ## [0.2.0] - 2026-12-08
 
 ### Added
