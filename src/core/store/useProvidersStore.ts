@@ -5,7 +5,11 @@ import {
   detectInstalledProviders,
   installManagedProviderCli,
   uninstallManagedProviderCli,
+  getProviderIdentityNative,
+  launchProviderLoginNative,
+  removeProviderProfileNative,
   updateProviderCliNative,
+  type ProviderIdentity,
 } from "../../lib/tauri";
 import type { ProviderAccount, ProviderId } from "../contracts/types";
 
@@ -105,6 +109,92 @@ export const NATIVE_INSTALLER_URLS: Partial<Record<ProviderId, string>> = {
   antigravity: "https://antigravity.google/download",
 };
 
+/** Providers whose official CLI exposes a sign-in flow ZetaCode can open. */
+export const CLI_LOGIN_PROVIDERS: ReadonlySet<ProviderId> = new Set([
+  "claude-code",
+  "codex",
+  "gemini",
+  "opencode",
+]);
+
+type SetState = (fn: (s: ProvidersState) => Partial<ProvidersState>) => void;
+type GetState = () => ProvidersState;
+
+function identityPatch(id: ProviderIdentity): Partial<ProviderAccount> {
+  return {
+    status: id.signedIn ? "signed-in" : "signed-out",
+    email: id.email ?? "",
+    plan: id.plan ?? undefined,
+    detail: id.detail ?? undefined,
+  };
+}
+
+function patchAccount(
+  set: SetState,
+  providerId: ProviderId,
+  accountId: string,
+  patch: Partial<ProviderAccount>,
+) {
+  set((s) => ({
+    accountsByProvider: {
+      ...s.accountsByProvider,
+      [providerId]: (s.accountsByProvider[providerId] ?? []).map((a) =>
+        a.id === accountId ? { ...a, ...patch } : a,
+      ),
+    },
+  }));
+}
+
+function upsertSystemAccount(set: SetState, providerId: ProviderId, id: ProviderIdentity) {
+  set((s) => {
+    const list = s.accountsByProvider[providerId] ?? [];
+    const sysId = `sys-${providerId}`;
+    const existing = list.find((a) => a.id === sysId);
+    if (!id.signedIn && !existing) return {};
+    const others = list.filter((a) => a.id !== sysId);
+    const account: ProviderAccount = {
+      id: sysId,
+      providerId,
+      label: "Default login",
+      envHint: "System default session",
+      isSystem: true,
+      isDefault: existing?.isDefault ?? !others.some((a) => a.isDefault),
+      ...identityPatch(id),
+      email: id.email ?? "",
+    };
+    return {
+      accountsByProvider: { ...s.accountsByProvider, [providerId]: [account, ...others] },
+    };
+  });
+}
+
+const pollers = new Map<string, number>();
+
+function stopPolling(accountId: string) {
+  const timer = pollers.get(accountId);
+  if (timer !== undefined) window.clearInterval(timer);
+  pollers.delete(accountId);
+}
+
+/** Watches an isolated profile until the user finishes the browser sign-in (max 10 min). */
+function pollIdentity(get: GetState, set: SetState, providerId: ProviderId, accountId: string) {
+  stopPolling(accountId);
+  const startedAt = Date.now();
+  const timer = window.setInterval(async () => {
+    const acc = (get().accountsByProvider[providerId] ?? []).find((a) => a.id === accountId);
+    if (!acc) return stopPolling(accountId);
+    const id = await getProviderIdentityNative(providerId, acc.profileDir).catch(() => null);
+    if (id?.signedIn) {
+      stopPolling(accountId);
+      patchAccount(set, providerId, accountId, identityPatch(id));
+    } else if (Date.now() - startedAt > 10 * 60_000) {
+      stopPolling(accountId);
+      patchAccount(set, providerId, accountId, { status: "signed-out" });
+    }
+  }, 3000);
+  pollers.set(accountId, timer);
+}
+
 interface ProvidersState {
   runtimes: Record<ProviderId, ProviderRuntimeRecord>;
   accountsByProvider: Record<ProviderId, ProviderAccount[]>;
@@ -121,7 +211,12 @@ interface ProvidersState {
   installManagedProvider: (providerId: ProviderId) => Promise<void>;
   updateProvider: (providerId: ProviderId) => Promise<void>;
   uninstallManagedProvider: (providerId: ProviderId) => Promise<void>;
-  addAccount: (providerId: ProviderId, label: string, email: string) => Promise<ProviderAccount>;
+  /** Creates an isolated profile and opens the provider's official sign-in for it. */
+  addAccount: (providerId: ProviderId) => Promise<ProviderAccount>;
+  /** (Re)opens the official sign-in for an account and watches for it to complete. */
+  signInAccount: (providerId: ProviderId, accountId: string) => Promise<void>;
+  /** Re-reads every account's identity (email/plan) from the provider CLIs. */
+  refreshIdentities: () => Promise<void>;
   removeAccount: (providerId: ProviderId, accountId: string) => void;
   setDefaultAccount: (providerId: ProviderId, accountId: string) => void;
 }
@@ -341,36 +436,66 @@ export const useProvidersStore = create<ProvidersState>()(
         }
       },
 
-      addAccount: async (providerId, label, email) => {
-        const safeSlug =
-          label
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, "-")
-            .replace(/^-|-$/g, "") || `profile-${Date.now()}`;
-        const realDir = await createProviderProfileDir(providerId, safeSlug).catch(() => null);
-        const runtime = get().runtimes[providerId];
+      addAccount: async (providerId) => {
         const existing = get().accountsByProvider[providerId] ?? [];
+        const slug = `account-${Date.now().toString(36)}`;
+        const profileDir = await createProviderProfileDir(providerId, slug);
+        if (!profileDir) throw new Error("Adding accounts requires the ZetaCode desktop app.");
+        const runtime = get().runtimes[providerId];
 
         const account: ProviderAccount = {
           id: `acc-${providerId}-${Date.now()}`,
           providerId,
-          label: label.trim(),
-          email: email.trim(),
-          profileDir: realDir ?? `~/.zetacode/profiles/${providerId}/${safeSlug}`,
+          label: `Account ${existing.length + 1}`,
+          email: "",
+          profileDir,
           envHint: `${runtime?.envIsolationVar ?? "PROFILE_DIR"} isolated`,
           isDefault: existing.length === 0,
+          status: "pending",
         };
-
         set((s) => ({
           accountsByProvider: {
             ...s.accountsByProvider,
             [providerId]: [...(s.accountsByProvider[providerId] ?? []), account],
           },
         }));
+        await get().signInAccount(providerId, account.id);
         return account;
       },
 
+      signInAccount: async (providerId, accountId) => {
+        const acc = (get().accountsByProvider[providerId] ?? []).find((a) => a.id === accountId);
+        if (!acc) return;
+        patchAccount(set, providerId, accountId, { status: "pending" });
+        await launchProviderLoginNative(providerId, acc.profileDir);
+        pollIdentity(get, set, providerId, accountId);
+      },
+
+      refreshIdentities: async () => {
+        const { runtimes } = get();
+        await Promise.all(
+          Object.values(runtimes)
+            .filter((rt) => rt.installed && CLI_LOGIN_PROVIDERS.has(rt.id))
+            .map(async (rt) => {
+              // The CLI's own default login appears as a non-removable "system" account
+              const sys = await getProviderIdentityNative(rt.id).catch(() => null);
+              if (sys) upsertSystemAccount(set, rt.id, sys);
+              for (const acc of get().accountsByProvider[rt.id] ?? []) {
+                // Skip only accounts whose sign-in is being watched right now
+                if (acc.isSystem || !acc.profileDir || pollers.has(acc.id)) continue;
+                const id = await getProviderIdentityNative(rt.id, acc.profileDir).catch(() => null);
+                if (id) patchAccount(set, rt.id, acc.id, identityPatch(id));
+              }
+            }),
+        );
+      },
+
       removeAccount: (providerId, accountId) => {
+        stopPolling(accountId);
+        const acc = (get().accountsByProvider[providerId] ?? []).find((a) => a.id === accountId);
+        if (acc?.isSystem) return;
+        // Delete the isolated profile so its stored login doesn't linger on disk
+        if (acc?.profileDir) void removeProviderProfileNative(acc.profileDir).catch(() => undefined);
         set((s) => {
           const filtered = (s.accountsByProvider[providerId] ?? []).filter(
             (a) => a.id !== accountId,
@@ -401,15 +526,25 @@ export const useProvidersStore = create<ProvidersState>()(
     }),
     {
       name: "zetacode-providers-v1",
-      version: 2,
+      version: 3,
       // v0 → v2: drop placeholder accounts and fake "installed" runtimes from earlier builds.
       // Runtimes are reset to "not installed"; the startup scan repopulates the real ones.
+      // v2 → v3: emails were typed by hand; clear them so identity is re-read from the CLIs.
       migrate: (persisted, version) => {
         const state = (persisted ?? {}) as Partial<ProvidersState>;
-        if (version >= 2) return state as ProvidersState;
+        if (version === 2) {
+          const accounts: Record<ProviderId, ProviderAccount[]> = {};
+          for (const [pid, list] of Object.entries(state.accountsByProvider ?? {})) {
+            accounts[pid] = list.map((a) => ({ ...a, email: "", status: undefined }));
+          }
+          return { ...state, accountsByProvider: accounts } as ProvidersState;
+        }
+        if (version >= 3) return state as ProvidersState;
         const accounts: Record<ProviderId, ProviderAccount[]> = { ...INITIAL_ACCOUNTS };
         for (const [pid, list] of Object.entries(state.accountsByProvider ?? {})) {
-          accounts[pid] = list.filter((a) => !LEGACY_SEEDED_ACCOUNT_IDS.has(a.id));
+          accounts[pid] = list
+            .filter((a) => !LEGACY_SEEDED_ACCOUNT_IDS.has(a.id))
+            .map((a) => ({ ...a, email: "", status: undefined }));
         }
         const runtimes: Record<ProviderId, ProviderRuntimeRecord> = { ...INITIAL_RUNTIMES };
         for (const [pid, rt] of Object.entries(state.runtimes ?? {})) {

@@ -51,7 +51,10 @@ export function App() {
 
   // Provider state is never trusted from storage: re-detect the real CLIs on every launch
   useEffect(() => {
-    if (isTauriRuntime()) void useProvidersStore.getState().scanLocalProviders();
+    if (isTauriRuntime()) {
+      const providers = useProvidersStore.getState();
+      void providers.scanLocalProviders().then(() => providers.refreshIdentities());
+    }
     void useDeviceStore.getState().load();
   }, []);
 

@@ -1,9 +1,11 @@
-import { useState, type MouseEvent } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import {
   Check,
   ChevronRight,
   Copy,
   Download,
+  Loader2,
+  LogIn,
   MoreHorizontal,
   Plus,
   RefreshCw,
@@ -27,6 +29,7 @@ import {
 import type { ProviderAccount, ProviderId } from "../../core/contracts/types";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
+  CLI_LOGIN_PROVIDERS,
   formatCliVersion,
   NATIVE_INSTALLER_URLS,
   useProvidersStore,
@@ -60,6 +63,27 @@ function BlurredEmail({ email }: { email: string }) {
     >
       {email}
     </button>
+  );
+}
+
+/** Identity line for an account: real email from the CLI, sign-in progress, or a fallback. */
+function AccountIdentity({ account }: { account: ProviderAccount }) {
+  if (account.status === "pending") {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-[12.5px] text-muted min-w-0">
+        <Loader2 className="h-3 w-3 animate-spin text-accent shrink-0" />
+        <span className="truncate">{tx("Waiting for sign-in in your browser…")}</span>
+      </span>
+    );
+  }
+  if (account.status === "signed-out") {
+    return <span className="text-[12.5px] text-faint truncate">{tx("Not signed in")}</span>;
+  }
+  if (account.email) return <BlurredEmail email={account.email} />;
+  return (
+    <span className="text-[13px] font-medium text-ink truncate">
+      {account.detail ?? tx("Signed in")}
+    </span>
   );
 }
 
@@ -170,7 +194,6 @@ type AccountMenuState = {
  * - Clean `Agent settings` modal for MCP isolation and runtime details
  */
 export function ProvidersPanel() {
-  const [addingAccountFor, setAddingAccountFor] = useState<ProviderId | null>(null);
   const [settingsFor, setSettingsFor] = useState<ProviderId | null>(null);
   const [addProviderOpen, setAddProviderOpen] = useState(false);
   const [catalogTab, setCatalogTab] = useState<"catalog" | "custom">("catalog");
@@ -179,8 +202,6 @@ export function ProvidersPanel() {
   const [customCli, setCustomCli] = useState("");
   const [customEnv, setCustomEnv] = useState("");
 
-  const [newLabel, setNewLabel] = useState("");
-  const [newEmail, setNewEmail] = useState("");
   const [accountMenu, setAccountMenu] = useState<AccountMenuState>(null);
 
   const runtimes = useProvidersStore((s) => s.runtimes);
@@ -196,6 +217,8 @@ export function ProvidersPanel() {
   const addAccount = useProvidersStore((s) => s.addAccount);
   const removeAccount = useProvidersStore((s) => s.removeAccount);
   const setDefaultAccount = useProvidersStore((s) => s.setDefaultAccount);
+  const signInAccount = useProvidersStore((s) => s.signInAccount);
+  const refreshIdentities = useProvidersStore((s) => s.refreshIdentities);
 
   const handoffTokenBudget = useSettingsStore((s) => s.handoffTokenBudget);
   const setHandoffTokenBudget = useSettingsStore((s) => s.setHandoffTokenBudget);
@@ -223,14 +246,19 @@ export function ProvidersPanel() {
     showToast(`Detected ${count} installed provider CLIs`);
   };
 
-  const handleCreateAccount = async (providerId: ProviderId) => {
-    if (!newLabel.trim() || !newEmail.trim()) return;
-    const acc = await addAccount(providerId, newLabel, newEmail);
-    setAddingAccountFor(null);
-    setNewLabel("");
-    setNewEmail("");
-    showToast(`Added isolated account "${acc.label}"`);
+  // No credentials are ever typed here: we open the provider's own sign-in and read back who signed in
+  const handleAddAccount = async (providerId: ProviderId) => {
+    try {
+      await addAccount(providerId);
+      showToast(tx("Finish signing in in the window that opened — ZetaCode will detect it automatically."));
+    } catch (err) {
+      showToast(String(err));
+    }
   };
+
+  useEffect(() => {
+    void refreshIdentities();
+  }, [refreshIdentities]);
 
   const handleAddFromCatalog = (entry: CatalogEntry) => {
     if (runtimes[entry.id]) {
@@ -310,9 +338,21 @@ export function ProvidersPanel() {
             },
           ]
         : []),
+      ...(!account.isSystem && CLI_LOGIN_PROVIDERS.has(providerId)
+        ? [
+            {
+              id: "sign-in-again",
+              label: tx("Sign in again"),
+              icon: <LogIn className="h-3.5 w-3.5" />,
+              onSelect: () => {
+                void signInAccount(providerId, account.id).catch((err) => showToast(String(err)));
+              },
+            },
+          ]
+        : []),
       {
         id: "copy-profile",
-        label: "Copy profile directory",
+        label: tx("Copy profile directory"),
         icon: <Copy className="h-3.5 w-3.5" />,
         onSelect: () => {
           const dir = account.profileDir ?? "System default session";
@@ -320,7 +360,7 @@ export function ProvidersPanel() {
           showToast(`Copied: ${dir}`);
         },
       },
-      ...(list.length > 1
+      ...(!account.isSystem && list.length > 0
         ? [
             {
               id: "remove-account",
@@ -392,7 +432,6 @@ export function ProvidersPanel() {
         {runtimeList.map((rt) => {
           const accounts = accountsByProvider[rt.id] ?? [];
           const cleanVersion = formatCliVersion(rt.version);
-          const isAddingHere = addingAccountFor === rt.id;
           const isBusy = Boolean(rt.busyAction);
 
           return (
@@ -494,17 +533,35 @@ export function ProvidersPanel() {
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 min-w-0">
-                          <BlurredEmail email={acc.email} />
-                          {acc.isDefault && (
+                          <AccountIdentity account={acc} />
+                          {acc.isDefault && acc.status !== "pending" && (
                             <span className="px-1.5 py-[1px] rounded bg-accent-soft text-accent font-mono text-[9.5px] shrink-0">
                               {tx("In use")}
                             </span>
                           )}
+                          {acc.plan && (
+                            <span className="px-1.5 py-[1px] rounded bg-raised text-muted font-mono text-[9.5px] shrink-0">
+                              {acc.plan}
+                            </span>
+                          )}
                         </div>
                         <div className="text-[11px] text-faint mt-0.5 truncate">
-                          {acc.label}
+                          {acc.isSystem ? tx("Default login") : acc.label}
                         </div>
                       </div>
+                      {acc.status === "signed-out" && !acc.isSystem && (
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          className="ml-auto shrink-0"
+                          onClick={() =>
+                            void signInAccount(rt.id, acc.id).catch((err) => showToast(String(err)))
+                          }
+                        >
+                          <LogIn className="h-3 w-3" />
+                          <span>{tx("Sign in")}</span>
+                        </Button>
+                      )}
                     </div>
 
                     {/* Column 2: Fixed 28px `⋯` menu button (never shifts alignment!) */}
@@ -524,61 +581,26 @@ export function ProvidersPanel() {
               {/* Bottom Action Row: + Add account */}
               {rt.installed && (
                 <div className="relative z-10">
-                  {!isAddingHere ? (
+                  {CLI_LOGIN_PROVIDERS.has(rt.id) ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        setAddingAccountFor(rt.id);
-                        setNewLabel("");
-                        setNewEmail("");
-                      }}
-                      className="w-full flex items-center justify-between gap-2 px-4 h-10 text-[12.5px] text-muted hover:text-ink hover:bg-raised/40 transition-colors cursor-pointer"
+                      onClick={() => void handleAddAccount(rt.id)}
+                      className="w-full flex items-center justify-between gap-2 px-4 min-h-10 text-[12.5px] text-muted hover:text-ink hover:bg-raised/40 transition-colors cursor-pointer"
                     >
-                      <span className="inline-flex items-center gap-2.5">
-                        <span className="flex items-center justify-center h-5 w-5 rounded-md bg-raised text-faint">
+                      <span className="inline-flex items-center gap-2.5 min-w-0">
+                        <span className="flex items-center justify-center h-5 w-5 rounded-md bg-raised text-faint shrink-0">
                           <Plus className="h-3 w-3" />
                         </span>
-                        <span>Add {rt.displayName} account</span>
+                        <span className="truncate">
+                          {tx("Sign in with another account")} · {rt.displayName}
+                        </span>
                       </span>
-                      <ChevronRight className="h-3.5 w-3.5 text-faint" />
+                      <ChevronRight className="h-3.5 w-3.5 text-faint shrink-0" />
                     </button>
                   ) : (
-                    <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 px-4 py-2.5 bg-shell/40">
-                      <Input
-                        autoFocus
-                        value={newLabel}
-                        onChange={(e) => setNewLabel(e.target.value)}
-                        placeholder={tx("Label (e.g. Work, Alt #2)")}
-                        className="h-8 text-xs"
-                      />
-                      <Input
-                        value={newEmail}
-                        onChange={(e) => setNewEmail(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") void handleCreateAccount(rt.id);
-                          if (e.key === "Escape") setAddingAccountFor(null);
-                        }}
-                        placeholder={tx("Email (auto-blurred)")}
-                        className="h-8 text-xs"
-                      />
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        onClick={() => setAddingAccountFor(null)}
-                        className="shrink-0"
-                      >
-                        {tx("Cancel")}
-                      </Button>
-                      <Button
-                        variant="primary"
-                        size="xs"
-                        disabled={!newLabel.trim() || !newEmail.trim()}
-                        onClick={() => void handleCreateAccount(rt.id)}
-                        className="shrink-0"
-                      >
-                        {tx("Add")}
-                      </Button>
-                    </div>
+                    <p className="px-4 py-2.5 text-[11.5px] text-faint">
+                      {tx("Accounts for this provider are managed inside its own app.")}
+                    </p>
                   )}
                 </div>
               )}

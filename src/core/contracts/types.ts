@@ -28,14 +28,27 @@ export interface ModelOption {
   note?: string;
 }
 
+/**
+ * A provider login ZetaCode can run agents under. Identity fields are only ever read back
+ * from the provider's own CLI after an official sign-in; users never type credentials.
+ */
 export interface ProviderAccount {
   id: string;
   providerId: ProviderId;
   label: string;
+  /** Email reported by the provider CLI ("" until signed in or if the CLI doesn't expose it). */
   email: string;
+  /** Isolated config dir; absent for the system-wide default login. */
   profileDir?: string;
   envHint?: string;
   isDefault?: boolean;
+  /** The CLI's own default login (outside ZetaCode profiles); cannot be removed. */
+  isSystem?: boolean;
+  status?: "pending" | "signed-in" | "signed-out";
+  /** Plan / auth method reported by the CLI, e.g. "pro", "API key". */
+  plan?: string;
+  /** Extra identity detail, e.g. connected OpenCode integrations. */
+  detail?: string;
 }
 
 /**

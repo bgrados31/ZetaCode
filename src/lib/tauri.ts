@@ -553,6 +553,41 @@ export async function listGitHubReposNative(limit = 60): Promise<GitHubRepoItem[
   return invoke<GitHubRepoItem[]>("list_github_repos", { limit });
 }
 
+export interface ProviderIdentity {
+  signedIn: boolean;
+  email: string | null;
+  plan: string | null;
+  detail: string | null;
+  supported: boolean;
+}
+
+/** Who a provider CLI is signed in as (default login, or an isolated ZetaCode profile). */
+export async function getProviderIdentityNative(
+  providerId: string,
+  profileDir?: string,
+): Promise<ProviderIdentity | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<ProviderIdentity>("get_provider_identity", {
+    providerId,
+    profileDir: profileDir ?? null,
+  });
+}
+
+/** Opens the provider's official sign-in flow (browser OAuth) scoped to a profile. */
+export async function launchProviderLoginNative(
+  providerId: string,
+  profileDir?: string,
+): Promise<void> {
+  if (!isTauriRuntime()) throw new Error("Signing in requires the ZetaCode desktop app.");
+  await invoke("launch_provider_login", { providerId, profileDir: profileDir ?? null });
+}
+
+/** Deletes an isolated ZetaCode profile directory (and the login stored inside it). */
+export async function removeProviderProfileNative(profileDir: string): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("remove_provider_profile", { profileDir });
+}
+
 export interface GitHubAccount {
   host: string;
   username: string;

@@ -10,6 +10,8 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, Manager, WindowEvent};
 
+mod provider_auth;
+
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
@@ -3692,7 +3694,10 @@ pub fn run() {
             logout_github_account,
             get_git_identity,
             set_git_identity,
-            get_device_info
+            get_device_info,
+            provider_auth::get_provider_identity,
+            provider_auth::launch_provider_login,
+            provider_auth::remove_provider_profile
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -151,4 +151,16 @@ export const ES_TEXT: Readonly<Record<string, string>> = {
   Use: "Usar",
   "Verify OS toast delivery right now.": "Comprueba ahora que las notificaciones del sistema llegan.",
   "ZetaDaemon (Local)": "ZetaDaemon (local)",
+  "Finish signing in in the window that opened — ZetaCode will detect it automatically.":
+    "Termina de iniciar sesión en la ventana que se abrió; ZetaCode lo detectará automáticamente.",
+  "Sign in again": "Volver a iniciar sesión",
+  "Copy profile directory": "Copiar carpeta del perfil",
+  "Default login": "Sesión por defecto",
+  "Sign in": "Iniciar sesión",
+  "Sign in with another account": "Iniciar sesión con otra cuenta",
+  "Accounts for this provider are managed inside its own app.":
+    "Las cuentas de este proveedor se gestionan dentro de su propia app.",
+  "Waiting for sign-in in your browser…": "Esperando el inicio de sesión en tu navegador…",
+  "Not signed in": "Sin sesión iniciada",
+  "Signed in": "Sesión iniciada",
 };
