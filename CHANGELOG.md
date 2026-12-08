@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-08
+
+### Added
+- paste images, long-text chips, path/URL chips, clickable refs everywhere (a64efdd)
+- chronological live activity like the agent worked, persisted on reload (f58b0de)
+
 ## [0.7.0] - 2026-12-08
 
 ### Added
