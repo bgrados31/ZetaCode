@@ -221,6 +221,26 @@ function main() {
     if (shouldPush) {
       run(["git", "push", "origin", "main", "--follow-tags"]);
       console.log(`[release] Pushed main + v${nextVersion} to origin — GitHub Actions release workflow will build & publish installers.`);
+      // Create the release with the maintainer's gh login: the Actions bot has been refused
+      // (403 "Resource not accessible by integration") when creating releases, but it can still
+      // upload installers to an existing one. The builds take minutes, so this always runs first.
+      const notes = [
+        "See [CHANGELOG.md](https://github.com/bgrados31/ZetaCode/blob/main/CHANGELOG.md) for the full list of changes in this release.",
+        "",
+        "### Downloads",
+        "- **Windows**: `-setup.exe`",
+        "- **macOS**: `.dmg` (Apple Silicon `aarch64` or Intel `x64`)",
+        "- **Linux**: `.AppImage` or `.deb`",
+      ].join("\n");
+      const rel = run(
+        ["gh", "release", "create", `v${nextVersion}`, "--title", `ZetaCode v${nextVersion}`, "--notes", notes, "--verify-tag"],
+        true,
+      );
+      console.log(
+        rel.ok
+          ? `[release] Created GitHub release v${nextVersion}; CI will attach the installers.`
+          : `[release] Could not create the GitHub release with gh (${rel.stderr || rel.stdout}); CI will try.`,
+      );
     }
   }
 }
