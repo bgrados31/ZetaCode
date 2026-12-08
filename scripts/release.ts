@@ -15,6 +15,7 @@ const ROOT = process.cwd();
 const PKG_PATH = join(ROOT, "package.json");
 const TAURI_CONF_PATH = join(ROOT, "src-tauri", "tauri.conf.json");
 const CARGO_TOML_PATH = join(ROOT, "src-tauri", "Cargo.toml");
+const CARGO_LOCK_PATH = join(ROOT, "src-tauri", "Cargo.lock");
 const DAEMON_INDEX_PATH = join(ROOT, "daemon", "src", "index.ts");
 const CHANGELOG_PATH = join(ROOT, "CHANGELOG.md");
 
@@ -155,6 +156,17 @@ function main() {
   );
   writeFileSync(CARGO_TOML_PATH, cargoUpdated, "utf8");
 
+  // 3b. Keep Cargo.lock's own package entry in sync; otherwise the next local `cargo check`
+  // rewrites it and leaves a dirty tree that blocks the following release.
+  if (existsSync(CARGO_LOCK_PATH)) {
+    const lockRaw = readFileSync(CARGO_LOCK_PATH, "utf8");
+    const lockUpdated = lockRaw.replace(
+      /(\[\[package\]\]\r?\nname = "zetacode"\r?\nversion = ")[^"]+(")/,
+      `$1${nextVersion}$2`,
+    );
+    writeFileSync(CARGO_LOCK_PATH, lockUpdated, "utf8");
+  }
+
   // 4. Update daemon/src/index.ts health service version
   if (existsSync(DAEMON_INDEX_PATH)) {
     const daemonRaw = readFileSync(DAEMON_INDEX_PATH, "utf8");
@@ -198,6 +210,7 @@ function main() {
       "package.json",
       "src-tauri/tauri.conf.json",
       "src-tauri/Cargo.toml",
+      "src-tauri/Cargo.lock",
       "daemon/src/index.ts",
       "CHANGELOG.md",
     ]);
