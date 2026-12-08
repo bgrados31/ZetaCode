@@ -15,11 +15,45 @@ export function truncateToolOutput(raw: string): { text: string; omitted: boolea
   };
 }
 
+/** A delegated agent run (Claude `Task`/`Agent`, OpenCode `task`) started from the main turn. */
+export interface SubagentInfo {
+  agentType: string;
+  description: string;
+}
+
+export interface ToolCallMeta {
+  /** Set when the call was made *inside* a subagent: the subagent's own tool call id. */
+  parentCallId?: string;
+  /** Set when this call launches a subagent. */
+  subagent?: SubagentInfo;
+}
+
+const SUBAGENT_TOOL_NAMES = new Set(["Task", "Agent", "task"]);
+
+/** Recognises a tool call that delegates work to a subagent and extracts what it is doing. */
+export function subagentFromToolInput(
+  name: string,
+  input: Record<string, unknown>,
+): SubagentInfo | undefined {
+  if (!SUBAGENT_TOOL_NAMES.has(name)) return undefined;
+  const agentType =
+    typeof input.subagent_type === "string" && input.subagent_type.trim()
+      ? input.subagent_type.trim()
+      : "general-purpose";
+  const description =
+    typeof input.description === "string" && input.description.trim()
+      ? input.description.trim()
+      : typeof input.prompt === "string" && input.prompt.trim()
+        ? input.prompt.trim().slice(0, 80)
+        : "Subagent task";
+  return { agentType, description };
+}
+
 export interface ParsedStreamCallbacks {
   onSessionId: (sessionId: string) => void;
   onTextDelta: (delta: string) => void;
   onReasoningDelta: (delta: string) => void;
-  onToolCall: (toolId: string, name: string, summary: string) => void;
+  onToolCall: (toolId: string, name: string, summary: string, meta?: ToolCallMeta) => void;
   onToolResult: (toolId: string, output: string, isError: boolean) => void;
   onFileChanged: (path: string, kind: "created" | "modified" | "deleted") => void;
   onContextUsage: (usedTokens: number, maxTokens: number, cachedTokens?: number) => void;
@@ -62,6 +96,11 @@ export function parseStructuredCliLine(
   }
 
   const type = typeof obj.type === "string" ? obj.type : "";
+  // Claude Code tags everything a subagent does with the tool_use id that launched it
+  const parentCallId =
+    typeof obj.parent_tool_use_id === "string" && obj.parent_tool_use_id
+      ? obj.parent_tool_use_id
+      : undefined;
   const providerKey = normalizeProviderKey(provider);
   const parserKind = resolveProviderSpec(providerKey)?.parser ?? "plain";
 
@@ -91,6 +130,8 @@ export function parseStructuredCliLine(
     type === "result"
   ) {
     if (type === "stream_event" && obj.event && typeof obj.event === "object") {
+      // A subagent's own prose stays inside its card; only the main agent writes the answer
+      if (parentCallId) return true;
       const ev = obj.event as Record<string, unknown>;
       if (ev.type === "content_block_delta" && ev.delta && typeof ev.delta === "object") {
         const delta = ev.delta as Record<string, unknown>;
@@ -141,7 +182,11 @@ export function parseStructuredCliLine(
                 : filePath
                   ? `${name} ${filePath}`
                   : name;
-            cb.onToolCall(toolId, name, summary);
+            const subagent = subagentFromToolInput(name, input);
+            cb.onToolCall(toolId, name, subagent ? subagent.description : summary, {
+              parentCallId,
+              subagent,
+            });
           }
         }
       }
@@ -232,8 +277,10 @@ export function parseStructuredCliLine(
     if (type === "tool_use" && part) {
       const id = String(part.callID ?? `oc-${Date.now()}`);
       const tool = String(part.tool ?? "tool");
-      cb.onToolCall(id, tool, tool);
       const state = part.state as Record<string, unknown> | undefined;
+      const input = (state?.input ?? {}) as Record<string, unknown>;
+      const subagent = subagentFromToolInput(tool, input);
+      cb.onToolCall(id, tool, subagent ? subagent.description : tool, subagent ? { subagent } : undefined);
       if (state && typeof state.output === "string") {
         const { text } = truncateToolOutput(state.output);
         cb.onToolResult(id, text, state.status === "error");

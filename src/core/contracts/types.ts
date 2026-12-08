@@ -20,6 +20,15 @@ export type FileChangeKind = "created" | "modified" | "deleted";
 
 export type ModelTier = "flagship" | "reasoning" | "balanced" | "fast" | "free";
 
+/**
+ * A delegated agent run inside the same chat (Claude `Task`/`Agent`, OpenCode `task`).
+ * Shown as its own card plus a live entry in the composer's Running tray.
+ */
+export interface SubagentInfo {
+  agentType: string;
+  description: string;
+}
+
 export interface ModelOption {
   id: string;
   label: string;
@@ -157,6 +166,12 @@ export type MessageBlock =
       status: "running" | "success" | "error";
       exitCode?: number;
       output?: string;
+      /** Set when this call ran inside a subagent (the subagent's tool call id). */
+      parentCallId?: string;
+      /** Set when this call launched a subagent; its own calls point back via parentCallId. */
+      subagent?: SubagentInfo;
+      /** Epoch ms when the UI first saw the call (drives live elapsed timers). */
+      startedAt?: number;
     }
   | {
       id: string;
@@ -256,6 +271,8 @@ export type AgentEvent =
       name: string;
       summary: string;
       status: "running" | "success" | "error";
+      parentCallId?: string;
+      subagent?: SubagentInfo;
       seq: number;
     }
   | {

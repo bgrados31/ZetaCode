@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { Drawer } from "../../components/ui";
+import { Drawer, ResizeRail } from "../../components/ui";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
 import {
@@ -114,27 +114,16 @@ export function Sidebar() {
         <div className="w-full min-w-[220px] h-full flex">
           <SidebarContent />
         </div>
-        {/* Wide 16px invisible seam handle with crisp 1px hover/drag rail + double-click reset */}
-        {!desktopSidebarCollapsed && (
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label={tx("Resize sidebar (double-click to reset)")}
-            onPointerDown={onResizePointerDown}
-            onDoubleClick={() => setSidebarWidth(DEFAULT_SIDEBAR_W)}
-            className="absolute top-0 right-0 -mr-2 w-4 h-full cursor-col-resize z-20 group flex justify-center touch-none"
-          >
-            <span
-              className={cn(
-                "w-px h-full transition-opacity duration-150",
-                isDragging
-                  ? "bg-accent opacity-100"
-                  : "bg-edge-strong opacity-0 group-hover:opacity-100",
-              )}
-            />
-          </div>
-        )}
       </aside>
+      {!desktopSidebarCollapsed && (
+        <ResizeRail
+          edge="after-left-panel"
+          dragging={isDragging}
+          ariaLabel={tx("Resize sidebar (double-click to reset)")}
+          onPointerDown={onResizePointerDown}
+          onDoubleClick={() => setSidebarWidth(DEFAULT_SIDEBAR_W)}
+        />
+      )}
 
       {/* Mobile / Tablet slide-over drawer (< lg) */}
       <div className="lg:hidden">

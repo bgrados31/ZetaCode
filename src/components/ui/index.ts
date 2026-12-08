@@ -21,3 +21,4 @@ export { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 export { HoverGlideList } from "./HoverGlideList";
 export { GitHubIcon, ProviderBrandIcon } from "./ProviderBrandIcon";
 export { ToggleSwitch, type ToggleSwitchProps } from "./ToggleSwitch";
+export { ResizeRail } from "./ResizeRail";

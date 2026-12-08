@@ -31,6 +31,7 @@ import { tx, useT } from "../../lib/i18n";
 import { isTauriRuntime, listProjectFilesNative } from "../../lib/tauri";
 import { AccessModePopover } from "./AccessModePopover";
 import { ModelReasoningPopover } from "./ModelReasoningPopover";
+import { RunningSubagentsTray } from "./RunningSubagentsTray";
 import { WorkInPopover } from "./WorkInPopover";
 
 const ACCESS_LABELS: Record<AccessMode, string> = {
@@ -599,6 +600,9 @@ export function Composer() {
             </HoverGlideList>
           </div>
         )}
+
+        {/* Subagents working in this chat right now */}
+        <RunningSubagentsTray />
 
         {/* Queued follow-up prompts waiting for the current turn to finish */}
         {queuedPrompts.length > 0 && (

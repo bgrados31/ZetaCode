@@ -29,6 +29,7 @@ import { cn } from "../../lib/cn";
 import { ApprovalCard } from "./ApprovalCard";
 import { HandoffPill } from "./HandoffPill";
 import { RateLimitHandoffCard } from "./RateLimitHandoffCard";
+import { SubagentCard } from "./SubagentCard";
 import { tx } from "../../lib/i18n";
 
 const FILE_EXT_RE = /\.(tsx?|jsx?|css|json|sql|rs|md|luau|toml|html)$/i;
@@ -808,9 +809,12 @@ export const MessageItem = memo(function MessageItem({
   const reasoningBlocks = message.blocks.filter(
     (b): b is Extract<MessageBlock, { type: "reasoning" }> => b.type === "reasoning",
   );
-  const toolBlocks = message.blocks.filter(
+  const allToolBlocks = message.blocks.filter(
     (b): b is Extract<MessageBlock, { type: "tool" }> => b.type === "tool",
   );
+  // Subagents get their own cards; their inner tool calls nest inside them, not in the rail
+  const subagentBlocks = allToolBlocks.filter((b) => b.subagent);
+  const toolBlocks = allToolBlocks.filter((b) => !b.subagent && !b.parentCallId);
   const fileBlocks = message.blocks.filter(
     (b): b is Extract<MessageBlock, { type: "file_change" }> => b.type === "file_change",
   );
@@ -875,6 +879,18 @@ export const MessageItem = memo(function MessageItem({
         isWorking={isThinking}
         hasAnswer={textBlocks.length > 0}
       />
+
+      {subagentBlocks.length > 0 && (
+        <div className="space-y-1.5">
+          {subagentBlocks.map((b) => (
+            <SubagentCard
+              key={b.id}
+              block={b}
+              steps={allToolBlocks.filter((s) => s.parentCallId === b.callId)}
+            />
+          ))}
+        </div>
+      )}
 
       {textBlocks.map((b, idx) => (
         <EditorialProse

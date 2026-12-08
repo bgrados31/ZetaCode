@@ -27,8 +27,8 @@ function makeCallbacks() {
     onSessionId: (sessionId) => events.push({ kind: "session", payload: sessionId }),
     onTextDelta: (delta) => events.push({ kind: "text", payload: delta }),
     onReasoningDelta: (delta) => events.push({ kind: "reasoning", payload: delta }),
-    onToolCall: (toolId, name, summary) =>
-      events.push({ kind: "tool_call", payload: { toolId, name, summary } }),
+    onToolCall: (toolId, name, summary, meta) =>
+      events.push({ kind: "tool_call", payload: { toolId, name, summary, ...meta } }),
     onToolResult: (toolId, output, isError) =>
       events.push({ kind: "tool_result", payload: { toolId, output, isError } }),
     onFileChanged: (path, kind) =>
@@ -39,6 +39,57 @@ function makeCallbacks() {
   };
   return { events, cb };
 }
+
+describe("subagents", () => {
+  it("marks Claude Task/Agent calls as subagents and nests their inner calls", () => {
+    const { events, cb } = makeCallbacks();
+    parseStructuredCliLine(
+      "claude-code",
+      JSON.stringify({
+        type: "assistant",
+        message: {
+          content: [
+            {
+              type: "tool_use",
+              id: "toolu_sub",
+              name: "Agent",
+              input: { description: "Audit auth flow", subagent_type: "Explore", prompt: "..." },
+            },
+          ],
+        },
+      }),
+      cb,
+    );
+    parseStructuredCliLine(
+      "claude-code",
+      JSON.stringify({
+        type: "assistant",
+        parent_tool_use_id: "toolu_sub",
+        message: { content: [{ type: "tool_use", id: "toolu_in", name: "Grep", input: {} }] },
+      }),
+      cb,
+    );
+    // The subagent's own streamed prose must not leak into the main answer
+    parseStructuredCliLine(
+      "claude-code",
+      JSON.stringify({
+        type: "stream_event",
+        parent_tool_use_id: "toolu_sub",
+        event: { type: "content_block_delta", delta: { type: "text_delta", text: "inner" } },
+      }),
+      cb,
+    );
+
+    const calls = events.filter((e) => e.kind === "tool_call").map((e) => e.payload);
+    expect(calls[0]).toMatchObject({
+      toolId: "toolu_sub",
+      summary: "Audit auth flow",
+      subagent: { agentType: "Explore", description: "Audit auth flow" },
+    });
+    expect(calls[1]).toMatchObject({ toolId: "toolu_in", parentCallId: "toolu_sub" });
+    expect(events.some((e) => e.kind === "text")).toBe(false);
+  });
+});
 
 describe("streamParsers", () => {
   it("keeps short tool output intact and truncates oversized output with head+tail", () => {

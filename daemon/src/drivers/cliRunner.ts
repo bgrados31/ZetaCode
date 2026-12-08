@@ -9,7 +9,7 @@ import {
   resolveProviderBinary,
   resolveProviderSpec,
 } from "./providerSpecs";
-import { parseStructuredCliLine } from "./streamParsers";
+import { parseStructuredCliLine, type ToolCallMeta } from "./streamParsers";
 
 export interface DaemonMcpServer {
   name: string;
@@ -35,7 +35,7 @@ export interface CliRunOptions {
   onSessionId: (sessionId: string) => void;
   onTextDelta: (chunk: string) => void;
   onReasoningDelta: (chunk: string) => void;
-  onToolCall: (toolId: string, name: string, summary: string) => void;
+  onToolCall: (toolId: string, name: string, summary: string, meta?: ToolCallMeta) => void;
   onToolResult: (toolId: string, output: string, isError: boolean) => void;
   onFileChanged: (path: string, kind: "created" | "modified" | "deleted") => void;
   onContextUsage: (usedTokens: number, maxTokens: number, cachedTokens?: number) => void;

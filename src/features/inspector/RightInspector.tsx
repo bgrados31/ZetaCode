@@ -41,6 +41,7 @@ import {
   Drawer,
   HoverGlideList,
   Kbd,
+  ResizeRail,
   ZetaLogo,
 } from "../../components/ui";
 import type { FileChange } from "../../core/contracts/types";
@@ -1247,6 +1248,15 @@ export function RightInspector() {
 
   return (
     <>
+      {inspectorOpen && !inspectorExpanded && (
+        <ResizeRail
+          edge="before-right-panel"
+          dragging={isDragging}
+          ariaLabel={tx("Resize inspector (double-click to reset)")}
+          onPointerDown={onResizePointerDown}
+          onDoubleClick={() => setInspectorWidth(440)}
+        />
+      )}
       {/* Desktop resizable inset card — rAF-coalesced, CSS-contained, zero drag lag */}
       <aside
         ref={asideRef}
@@ -1292,25 +1302,6 @@ export function RightInspector() {
           />
         )}
 
-        {inspectorOpen && !inspectorExpanded && (
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label={tx("Resize inspector (double-click to reset)")}
-            onPointerDown={onResizePointerDown}
-            onDoubleClick={() => setInspectorWidth(440)}
-            className="absolute top-0 left-0 -ml-2 w-4 h-full cursor-col-resize z-20 group flex justify-center touch-none"
-          >
-            <span
-              className={cn(
-                "w-px h-full transition-opacity duration-150",
-                isDragging
-                  ? "bg-accent opacity-100"
-                  : "bg-edge-strong opacity-0 group-hover:opacity-100",
-              )}
-            />
-          </div>
-        )}
         {inspectorOpen && <InspectorBody />}
       </aside>
 

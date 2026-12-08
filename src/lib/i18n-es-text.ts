@@ -425,6 +425,13 @@ export const ES_TEXT: Readonly<Record<string, string>> = {
     "Iniciando ZetaDaemon local (:3774)… si hace falta, reinténtalo en Ajustes → General",
   "Working tree is clean (no uncommitted Git diffs)": "El árbol de trabajo está limpio (sin cambios de Git sin confirmar)",
 
+  // ── Subagents ──
+  Subagent: "Subagente",
+  step: "paso",
+  steps: "pasos",
+  "Starting…": "Iniciando…",
+  Running: "En ejecución",
+
   // ── About / diagnostics ──
   Diagnostics: "Diagnóstico",
   "Copy diagnostics": "Copiar diagnóstico",

@@ -20,6 +20,21 @@ try {
   // best-effort scratchpad folder creation
 }
 
+/**
+ * Project-less chats each get their own folder (`~/.zetacode/scratchpad/<thread>`), so two quick
+ * chats never overwrite each other's files and agents never run inside the daemon's install dir.
+ */
+function quickChatDir(threadId: string): string {
+  const safe = threadId.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80) || "default";
+  const dir = join(SCRATCHPAD_DIR, safe);
+  try {
+    mkdirSync(dir, { recursive: true });
+    return dir;
+  } catch {
+    return SCRATCHPAD_DIR;
+  }
+}
+
 const db = new ZetaDatabase();
 const runner = new CliRunnerManager();
 const sockets = new Set<ServerWebSocket<{ afterSeq: number }>>();
@@ -390,7 +405,7 @@ const server = Bun.serve<{ afterSeq: number }>({
         const projects = db.listProjects();
         const thread = db.listThreads().find((t) => t.id === threadId);
         const project = projects.find((p) => p.id === thread?.projectId);
-        const cwd = thread?.worktreePath || project?.path || SCRATCHPAD_DIR;
+        const cwd = thread?.worktreePath || project?.path || quickChatDir(threadId);
 
         const resumeSessionId = db.getProviderSession(threadId, provider);
         const pendingHandoffPacket = db.consumePendingHandoffPacket(threadId);
@@ -452,7 +467,7 @@ const server = Bun.serve<{ afterSeq: number }>({
               delta,
             });
           },
-          onToolCall: (callId, name, summary) => {
+          onToolCall: (callId, name, summary, meta) => {
             broadcastEvent(threadId, {
               type: "tool_call",
               threadId,
@@ -461,6 +476,8 @@ const server = Bun.serve<{ afterSeq: number }>({
               name,
               summary,
               status: "running",
+              parentCallId: meta?.parentCallId,
+              subagent: meta?.subagent,
             });
           },
           onToolResult: (callId, output, isError) => {

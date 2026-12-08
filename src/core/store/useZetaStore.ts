@@ -1514,6 +1514,9 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
                   name: event.name,
                   summary: event.summary,
                   status: event.status,
+                  parentCallId: event.parentCallId,
+                  subagent: event.subagent,
+                  startedAt: Date.now(),
                 },
               ],
             };
