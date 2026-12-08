@@ -1,6 +1,6 @@
 [package]
 name = "zetacode"
-version = "0.2.2"
+version = "0.2.3"
 description = "Local-first high-performance Agent Development Environment (ADE)"
 authors = ["Bryan Grados <bgrados31>"]
 repository = "https://github.com/bgrados31/ZetaCode"

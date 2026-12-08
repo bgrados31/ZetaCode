@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-08
+
+### Fixed
+- allow http://tauri.localhost origin for Windows WebView2 production installs (838e1cd)
+
 ## [0.2.2] - 2026-12-08
 
 ### Fixed
