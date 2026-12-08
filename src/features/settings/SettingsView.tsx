@@ -55,6 +55,7 @@ import { useT, type TranslationKey } from "../../lib/i18n";
 import {
   checkAppUpdateNative,
   ensureLocalDaemon,
+  isTauriRuntime,
   openZetaDataFolder,
   sendOsNotificationNative,
   setKeepAwakeNative,
@@ -1083,17 +1084,25 @@ export function SettingsView() {
                     <label className="text-xs font-medium text-muted">
                       Active Backend Adapter
                     </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      <Button
-                        variant={backendMode === "mock" ? "primary" : "secondary"}
-                        size="sm"
-                        onClick={async () => {
-                          setBackendMode("mock");
-                          await switchBackend("mock");
-                        }}
-                      >
-                        Mock (Demo)
-                      </Button>
+                    <div
+                      className={cn(
+                        "grid grid-cols-1 gap-2",
+                        isTauriRuntime() ? "sm:grid-cols-2" : "sm:grid-cols-3",
+                      )}
+                    >
+                      {/* Demo data is only for the browser preview, never in the installed app */}
+                      {!isTauriRuntime() && (
+                        <Button
+                          variant={backendMode === "mock" ? "primary" : "secondary"}
+                          size="sm"
+                          onClick={async () => {
+                            setBackendMode("mock");
+                            await switchBackend("mock");
+                          }}
+                        >
+                          Mock (Demo)
+                        </Button>
+                      )}
                       <Button
                         variant={backendMode === "daemon" ? "primary" : "secondary"}
                         size="sm"

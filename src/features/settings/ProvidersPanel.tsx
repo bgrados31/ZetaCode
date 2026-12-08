@@ -25,8 +25,10 @@ import {
   type ContextMenuItem,
 } from "../../components/ui";
 import type { ProviderAccount, ProviderId } from "../../core/contracts/types";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   formatCliVersion,
+  NATIVE_INSTALLER_URLS,
   useProvidersStore,
   type ProviderRuntimeRecord,
 } from "../../core/store/useProvidersStore";
@@ -151,13 +153,6 @@ const PROVIDER_CATALOG: CatalogEntry[] = [
     protocol: "ACP",
   },
 ];
-
-const USAGE_SAMPLE: Record<string, { session: number; week: number }> = {
-  "claude-code": { session: 4, week: 28 },
-  codex: { session: 1, week: 12 },
-  antigravity: { session: 6, week: 19 },
-  opencode: { session: 2, week: 8 },
-};
 
 type AccountMenuState = {
   providerId: ProviderId;
@@ -398,7 +393,6 @@ export function ProvidersPanel() {
           const cleanVersion = formatCliVersion(rt.version);
           const isAddingHere = addingAccountFor === rt.id;
           const isBusy = Boolean(rt.busyAction);
-          const usage = USAGE_SAMPLE[rt.id] ?? { session: 0, week: 0 };
 
           return (
             <div
@@ -450,6 +444,18 @@ export function ProvidersPanel() {
                       size="xs"
                       disabled={isBusy}
                       onClick={() => {
+                        const nativeUrl = NATIVE_INSTALLER_URLS[rt.id];
+                        if (nativeUrl) {
+                          // Ships as a desktop app with its own installer: open the official download page
+                          void openUrl(nativeUrl)
+                            .then(() =>
+                              showToast(
+                                `Install ${rt.displayName} from the official page, then click Scan PC`,
+                              ),
+                            )
+                            .catch((err) => showToast(String(err)));
+                          return;
+                        }
                         void installManagedProvider(rt.id)
                           .then(() =>
                             showToast(`Installed ${rt.displayName} in ~/.zetacode/runtimes/${rt.id}`),
@@ -468,10 +474,10 @@ export function ProvidersPanel() {
 
               {/* Row 2+: Pixel-aligned Account Rows (Fixed 3-column grid: Info | Usage | ⋯) */}
               {rt.installed &&
-                accounts.map((acc, idx) => (
+                accounts.map((acc) => (
                   <div
                     key={acc.id}
-                    className="relative z-10 grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_148px_28px] items-center gap-3 px-4 py-3 hover:bg-raised/25 transition-colors"
+                    className="relative z-10 grid grid-cols-[minmax(0,1fr)_28px] items-center gap-3 px-4 py-3 hover:bg-raised/25 transition-colors"
                   >
                     {/* Column 1: Avatar + Blurred Email + In use + Label */}
                     <div className="flex items-center gap-3 min-w-0">
@@ -500,35 +506,7 @@ export function ProvidersPanel() {
                       </div>
                     </div>
 
-                    {/* Column 2: Fixed-width aligned Session / Week bars */}
-                    <div className="hidden sm:flex flex-col gap-1 w-[148px] font-mono text-[10px] text-faint">
-                      <div className="flex items-center gap-2">
-                        <span className="w-11">Session</span>
-                        <div className="flex-1 h-1 rounded-full bg-raised overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-accent/85"
-                            style={{ width: `${idx === 0 ? usage.session : 0}%` }}
-                          />
-                        </div>
-                        <span className="w-7 text-right tabular-nums">
-                          {idx === 0 ? usage.session : 0}%
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="w-11">Week</span>
-                        <div className="flex-1 h-1 rounded-full bg-raised overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-accent/65"
-                            style={{ width: `${idx === 0 ? usage.week : 2}%` }}
-                          />
-                        </div>
-                        <span className="w-7 text-right tabular-nums">
-                          {idx === 0 ? usage.week : 2}%
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Column 3: Fixed 28px `⋯` menu button (never shifts alignment!) */}
+                    {/* Column 2: Fixed 28px `⋯` menu button (never shifts alignment!) */}
                     <div className="flex items-center justify-end">
                       <button
                         type="button"

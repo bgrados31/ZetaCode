@@ -5,6 +5,7 @@ import {
   detectInstalledProviders,
   installManagedProviderCli,
   uninstallManagedProviderCli,
+  updateProviderCliNative,
 } from "../../lib/tauri";
 import type { ProviderAccount, ProviderId } from "../contracts/types";
 
@@ -32,140 +33,76 @@ export interface ProviderRuntimeRecord {
 export function formatCliVersion(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
-  if (!trimmed || trimmed === "managed" || trimmed === "latest") return "Managed";
+  // Placeholder values are not versions; callers render their own "Installed" label
+  if (!trimmed || trimmed === "managed" || trimmed === "latest") return null;
   const m = trimmed.match(/v?(\d+\.\d+\.\d+(?:-[\w.]+)?)/i);
   if (m) return `v${m[1]}`;
   return trimmed.slice(0, 24);
 }
 
-const INITIAL_RUNTIMES: Record<ProviderId, ProviderRuntimeRecord> = {
-  "claude-code": {
-    id: "claude-code",
-    displayName: "Claude Code",
-    cliCommand: "claude",
-    envIsolationVar: "CLAUDE_CONFIG_DIR",
-    enabled: true,
-    onlyZetaMcp: true,
-    nativeSubagents: true,
-    installed: true,
-    source: "system",
-    version: "v2.1.337",
-    executablePath: "C:/Users/Bryan/.local/bin/claude.exe",
-  },
-  codex: {
-    id: "codex",
-    displayName: "Codex",
-    cliCommand: "codex",
-    envIsolationVar: "CODEX_HOME",
-    enabled: true,
-    onlyZetaMcp: true,
-    nativeSubagents: false,
-    installed: true,
-    source: "system",
-    version: "v0.174.0",
-    executablePath: null,
-  },
-  antigravity: {
-    id: "antigravity",
-    displayName: "Antigravity",
-    cliCommand: "agy",
-    envIsolationVar: "ANTIGRAVITY_HOME",
-    enabled: true,
-    onlyZetaMcp: true,
-    nativeSubagents: true,
-    installed: true,
-    source: "system",
-    version: "v2.1.4",
-    executablePath: null,
-  },
-  opencode: {
-    id: "opencode",
-    displayName: "OpenCode",
-    cliCommand: "opencode",
-    envIsolationVar: "OPENCODE_CONFIG_DIR",
-    enabled: true,
-    onlyZetaMcp: true,
-    nativeSubagents: true,
-    installed: true,
-    source: "system",
-    version: "v2.4.5",
-    executablePath: null,
-  },
-  gemini: {
-    id: "gemini",
-    displayName: "Gemini CLI",
-    cliCommand: "gemini",
-    envIsolationVar: "GEMINI_CLI_HOME",
+/** Providers ZetaCode knows how to detect out of the box. All start "not installed";
+ * real state only ever comes from a PC scan (`detect_installed_providers`). */
+function runtime(
+  id: ProviderId,
+  displayName: string,
+  cliCommand: string,
+  envIsolationVar: string,
+  nativeSubagents: boolean,
+): ProviderRuntimeRecord {
+  return {
+    id,
+    displayName,
+    cliCommand,
+    envIsolationVar,
     enabled: false,
     onlyZetaMcp: true,
-    nativeSubagents: false,
+    nativeSubagents,
     installed: false,
     source: "none",
     version: null,
     executablePath: null,
-  },
+  };
+}
+
+const INITIAL_RUNTIMES: Record<ProviderId, ProviderRuntimeRecord> = {
+  "claude-code": runtime("claude-code", "Claude Code", "claude", "CLAUDE_CONFIG_DIR", true),
+  codex: runtime("codex", "Codex", "codex", "CODEX_HOME", false),
+  antigravity: runtime("antigravity", "Antigravity", "agy", "ANTIGRAVITY_HOME", true),
+  opencode: runtime("opencode", "OpenCode", "opencode", "OPENCODE_CONFIG_DIR", true),
+  gemini: runtime("gemini", "Gemini CLI", "gemini", "GEMINI_CLI_HOME", false),
 };
 
+/** Extra CLIs the native scanner recognises; added to the list automatically once found. */
+const DETECTABLE_EXTRAS: Record<ProviderId, ProviderRuntimeRecord> = {
+  devin: runtime("devin", "Devin", "devin", "DEVIN_HOME", true),
+  cursor: runtime("cursor", "Cursor Agent", "cursor-agent", "CURSOR_CONFIG_DIR", false),
+  grok: runtime("grok", "Grok CLI", "grok", "GROK_HOME", false),
+  aider: runtime("aider", "Aider", "aider", "AIDER_CONFIG_DIR", false),
+  ollama: runtime("ollama", "Ollama Local", "ollama", "OLLAMA_HOME", false),
+};
+
+/** Accounts are only ever created by the user (each maps to an isolated profile dir). */
 const INITIAL_ACCOUNTS: Record<ProviderId, ProviderAccount[]> = {
-  "claude-code": [
-    {
-      id: "acc-claude-1",
-      providerId: "claude-code",
-      label: "Personal (Max)",
-      email: "bryan.personal@gmail.com",
-      envHint: "System default session",
-      isDefault: true,
-    },
-    {
-      id: "acc-claude-2",
-      providerId: "claude-code",
-      label: "Work / Backup",
-      email: "bryan.dev@zetastudio.io",
-      profileDir: "~/.zetacode/profiles/claude-code/work",
-      envHint: "CLAUDE_CONFIG_DIR isolated",
-      isDefault: false,
-    },
-  ],
-  antigravity: [
-    {
-      id: "acc-agy-1",
-      providerId: "antigravity",
-      label: "Primary",
-      email: "bryan.main@gmail.com",
-      envHint: "System default session",
-      isDefault: true,
-    },
-    {
-      id: "acc-agy-2",
-      providerId: "antigravity",
-      label: "Account #2",
-      email: "bryan.alt@gmail.com",
-      profileDir: "~/.zetacode/profiles/antigravity/alt",
-      envHint: "ANTIGRAVITY_HOME isolated",
-      isDefault: false,
-    },
-  ],
-  codex: [
-    {
-      id: "acc-codex-1",
-      providerId: "codex",
-      label: "Plus Account",
-      email: "bryan.personal@gmail.com",
-      envHint: "System default session",
-      isDefault: true,
-    },
-  ],
-  opencode: [
-    {
-      id: "acc-opencode-1",
-      providerId: "opencode",
-      label: "SubQ Free / Local",
-      email: "bryan.personal@gmail.com",
-      envHint: "Managed profile",
-      isDefault: true,
-    },
-  ],
+  "claude-code": [],
+  antigravity: [],
+  codex: [],
+  opencode: [],
   gemini: [],
+};
+
+/** Ids of placeholder accounts shipped in ≤ v0.3.0; purged from persisted state on upgrade. */
+const LEGACY_SEEDED_ACCOUNT_IDS = new Set([
+  "acc-claude-1",
+  "acc-claude-2",
+  "acc-agy-1",
+  "acc-agy-2",
+  "acc-codex-1",
+  "acc-opencode-1",
+]);
+
+/** Providers whose CLI is distributed by a native installer rather than npm. */
+export const NATIVE_INSTALLER_URLS: Partial<Record<ProviderId, string>> = {
+  antigravity: "https://antigravity.google/download",
 };
 
 interface ProvidersState {
@@ -214,13 +151,15 @@ export const useProvidersStore = create<ProvidersState>()(
               const next = { ...s.runtimes };
               for (const item of detected) {
                 const key = rustToZetaId[item.id] ?? item.id;
-                const existing = next[key];
+                const existing =
+                  next[key] ?? (item.installed ? DETECTABLE_EXTRAS[key] : undefined);
                 if (!existing) continue;
                 if (item.installed) foundCount += 1;
                 next[key] = {
                   ...existing,
                   installed: item.installed,
-                  enabled: item.installed ? (existing.enabled ?? true) : false,
+                  // Newly found CLIs start enabled; keep the user's toggle for already-known ones
+                  enabled: item.installed ? (existing.installed ? existing.enabled : true) : false,
                   source: item.source,
                   version: formatCliVersion(item.version) ?? formatCliVersion(existing.version),
                   executablePath: item.executablePath,
@@ -238,8 +177,7 @@ export const useProvidersStore = create<ProvidersState>()(
             return foundCount;
           }
 
-          // Browser/Vite fallback: brief simulated scan
-          await new Promise((r) => window.setTimeout(r, 550));
+          // Browser/Vite preview: no native scan available, keep the current (empty) state
           const count = Object.values(get().runtimes).filter((r) => r.installed).length;
           set({
             scanning: false,
@@ -304,7 +242,7 @@ export const useProvidersStore = create<ProvidersState>()(
         try {
           const nativeRes = await installManagedProviderCli(providerId);
           if (!nativeRes) {
-            await new Promise((r) => window.setTimeout(r, 700));
+            throw new Error("Installing providers requires the ZetaCode desktop app.");
           }
           set((s) => {
             const cur = s.runtimes[providerId];
@@ -317,14 +255,15 @@ export const useProvidersStore = create<ProvidersState>()(
                   installed: true,
                   enabled: true,
                   source: "managed",
-                  version: formatCliVersion(nativeRes?.version) ?? "Managed",
-                  executablePath:
-                    nativeRes?.executablePath ?? `~/.zetacode/runtimes/${providerId}`,
+                  version: null,
+                  executablePath: nativeRes.executablePath,
                   busyAction: null,
                 },
               },
             };
           });
+          // Re-scan so the card shows the real `--version` instead of a placeholder
+          await get().scanLocalProviders();
         } catch (err) {
           set((s) => ({
             runtimes: {
@@ -343,20 +282,23 @@ export const useProvidersStore = create<ProvidersState>()(
             [providerId]: { ...s.runtimes[providerId], busyAction: "updating" },
           },
         }));
-        await new Promise((r) => window.setTimeout(r, 700));
-        set((s) => {
-          const cur = s.runtimes[providerId];
-          if (!cur) return s;
-          return {
-            runtimes: {
-              ...s.runtimes,
-              [providerId]: {
-                ...cur,
-                busyAction: null,
-              },
-            },
-          };
-        });
+        const clearBusy = () =>
+          set((s) => {
+            const cur = s.runtimes[providerId];
+            if (!cur) return s;
+            return { runtimes: { ...s.runtimes, [providerId]: { ...cur, busyAction: null } } };
+          });
+        try {
+          const res = await updateProviderCliNative(providerId);
+          if (res === null) {
+            throw new Error("Updating providers requires the ZetaCode desktop app.");
+          }
+          clearBusy();
+          await get().scanLocalProviders();
+        } catch (err) {
+          clearBusy();
+          throw err;
+        }
       },
 
       uninstallManagedProvider: async (providerId) => {
@@ -369,7 +311,7 @@ export const useProvidersStore = create<ProvidersState>()(
         try {
           const removed = await uninstallManagedProviderCli(providerId);
           if (!removed) {
-            await new Promise((r) => window.setTimeout(r, 450));
+            throw new Error("Uninstalling providers requires the ZetaCode desktop app.");
           }
           set((s) => {
             const cur = s.runtimes[providerId];
@@ -459,6 +401,31 @@ export const useProvidersStore = create<ProvidersState>()(
     }),
     {
       name: "zetacode-providers-v1",
+      version: 2,
+      // v0 → v2: drop placeholder accounts and fake "installed" runtimes from earlier builds.
+      // Runtimes are reset to "not installed"; the startup scan repopulates the real ones.
+      migrate: (persisted, version) => {
+        const state = (persisted ?? {}) as Partial<ProvidersState>;
+        if (version >= 2) return state as ProvidersState;
+        const accounts: Record<ProviderId, ProviderAccount[]> = { ...INITIAL_ACCOUNTS };
+        for (const [pid, list] of Object.entries(state.accountsByProvider ?? {})) {
+          accounts[pid] = list.filter((a) => !LEGACY_SEEDED_ACCOUNT_IDS.has(a.id));
+        }
+        const runtimes: Record<ProviderId, ProviderRuntimeRecord> = { ...INITIAL_RUNTIMES };
+        for (const [pid, rt] of Object.entries(state.runtimes ?? {})) {
+          // Keep user-added custom providers, but never trust previously persisted install state
+          runtimes[pid] = {
+            ...(INITIAL_RUNTIMES[pid] ?? rt),
+            enabled: false,
+            installed: false,
+            source: "none",
+            version: null,
+            executablePath: null,
+            busyAction: null,
+          };
+        }
+        return { ...state, runtimes, accountsByProvider: accounts, lastScannedAt: null } as ProvidersState;
+      },
       partialize: (s) => ({
         runtimes: s.runtimes,
         accountsByProvider: s.accountsByProvider,

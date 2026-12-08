@@ -54,18 +54,6 @@ function saveFavorites(list: string[]) {
   }
 }
 
-function estimateAccountUsage(accountId: string, isDefault?: boolean): {
-  sessionPct: number;
-  weekPct: number;
-} {
-  let h = 0;
-  for (let i = 0; i < accountId.length; i++) h = (h * 31 + accountId.charCodeAt(i)) % 97;
-  return {
-    sessionPct: isDefault ? 4 + (h % 28) : h % 12,
-    weekPct: isDefault ? 18 + (h % 45) : 2 + (h % 19),
-  };
-}
-
 interface ModelReasoningPopoverProps {
   open: boolean;
   onClose: () => void;
@@ -150,10 +138,6 @@ export function ModelReasoningPopover({
     accounts.find((a) => a.isDefault) ??
     accounts[0];
 
-  const activeUsage = activeAccount
-    ? estimateAccountUsage(activeAccount.id, activeAccount.isDefault)
-    : null;
-  const accountUsagePct = activeUsage?.weekPct ?? null;
 
   const toggleFavorite = (providerId: ProviderId, modelId: string) => {
     const key = `${providerId}:${modelId}`;
@@ -450,11 +434,6 @@ export function ModelReasoningPopover({
             ) : (
               <span className="text-[12px] text-faint">Not signed in</span>
             )}
-            {accountUsagePct !== null && (
-              <span className="text-[12px] font-mono tabular-nums text-muted shrink-0">
-                {accountUsagePct}%
-              </span>
-            )}
             {accountsExpanded ? (
               <ChevronDown className="h-3.5 w-3.5 text-faint shrink-0" />
             ) : (
@@ -469,7 +448,6 @@ export function ModelReasoningPopover({
             {accounts.map((acc) => {
               const isSelected = activeAccount?.id === acc.id;
               const isEmailRevealed = Boolean(revealedEmails[acc.id]);
-              const { sessionPct, weekPct } = estimateAccountUsage(acc.id, acc.isDefault);
               return (
                 <div
                   key={acc.id}
@@ -515,29 +493,6 @@ export function ModelReasoningPopover({
                     </button>
                   </div>
 
-                  {/* Aligned 5h session & weekly usage meters */}
-                  <div className="relative z-10 w-[86px] space-y-1 shrink-0">
-                    <div className="grid grid-cols-[18px_1fr_24px] items-center gap-1 text-[9.5px] font-mono tabular-nums">
-                      <span className="text-faint">5h</span>
-                      <span className="h-1 rounded-full bg-raised-hover overflow-hidden">
-                        <span
-                          className="block h-full rounded-full bg-accent/85"
-                          style={{ width: `${Math.max(4, sessionPct)}%` }}
-                        />
-                      </span>
-                      <span className="text-right text-muted">{sessionPct}%</span>
-                    </div>
-                    <div className="grid grid-cols-[18px_1fr_24px] items-center gap-1 text-[9.5px] font-mono tabular-nums">
-                      <span className="text-faint">Wk</span>
-                      <span className="h-1 rounded-full bg-raised-hover overflow-hidden">
-                        <span
-                          className="block h-full rounded-full bg-accent/65"
-                          style={{ width: `${Math.max(4, weekPct)}%` }}
-                        />
-                      </span>
-                      <span className="text-right text-muted">{weekPct}%</span>
-                    </div>
-                  </div>
                 </div>
               );
             })}

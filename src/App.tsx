@@ -4,7 +4,9 @@ import { SelectionActionBar } from "./components/ui/SelectionActionBar";
 import { ThemeSync } from "./app/ThemeSync";
 import { Titlebar } from "./app/Titlebar";
 import { useGlobalShortcuts } from "./app/useGlobalShortcuts";
+import { useProvidersStore } from "./core/store/useProvidersStore";
 import { useSettingsStore } from "./core/store/useSettingsStore";
+import { isTauriRuntime } from "./lib/tauri";
 import { useZetaStore } from "./core/store/useZetaStore";
 import { ChatWorkspace } from "./features/chat/ChatWorkspace";
 import { CommandPalette } from "./features/command-palette/CommandPalette";
@@ -45,6 +47,11 @@ export function App() {
   useEffect(() => {
     void init();
   }, [init]);
+
+  // Provider state is never trusted from storage: re-detect the real CLIs on every launch
+  useEffect(() => {
+    if (isTauriRuntime()) void useProvidersStore.getState().scanLocalProviders();
+  }, []);
 
   // Suppress native browser right-click menu ("Inspect", "Reload") for true desktop app feel,
   // while keeping Copy/Paste intact inside inputs, textareas, and active text selections.

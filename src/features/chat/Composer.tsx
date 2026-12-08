@@ -69,18 +69,6 @@ const SOURCE_BADGE_LABELS: Record<SlashCommandSource, string> = {
   builtin: "CLI",
 };
 
-function estimateAccountUsage(accountId: string, isDefault?: boolean): {
-  sessionPct: number;
-  weekPct: number;
-} {
-  let h = 0;
-  for (let i = 0; i < accountId.length; i++) h = (h * 31 + accountId.charCodeAt(i)) % 97;
-  return {
-    sessionPct: isDefault ? 4 + (h % 28) : h % 12,
-    weekPct: isDefault ? 18 + (h % 45) : 2 + (h % 19),
-  };
-}
-
 export function Composer() {
   const t = useT();
   const [draft, setDraft] = useState("");
@@ -430,10 +418,6 @@ export function Composer() {
     providerAccounts.find((a) => a.id === thread.activeAccountId) ??
     providerAccounts.find((a) => a.isDefault) ??
     providerAccounts[0];
-  const accountUsage = activeAccount
-    ? estimateAccountUsage(activeAccount.id, activeAccount.isDefault)
-    : { sessionPct: 0, weekPct: 0 };
-  const usageDashOffset = ringCircumference * (1 - accountUsage.weekPct / 100);
 
   const handleSend = () => {
     if (!draft.trim() && attachments.length === 0 && composerSnippets.length === 0) return;
@@ -931,36 +915,9 @@ export function Composer() {
                   </span>
                 </div>
 
-                <div className="space-y-1.5">
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-muted">5h limit</span>
-                      <span className="font-mono tabular-nums text-ink">
-                        {accountUsage.sessionPct}%
-                      </span>
-                    </div>
-                    <div className="h-1.5 rounded-full bg-raised-hover overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-accent/90 transition-all"
-                        style={{ width: `${Math.max(4, accountUsage.sessionPct)}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-muted">Weekly usage</span>
-                      <span className="font-mono tabular-nums text-ink">
-                        {accountUsage.weekPct}%
-                      </span>
-                    </div>
-                    <div className="h-1.5 rounded-full bg-raised-hover overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-accent/65 transition-all"
-                        style={{ width: `${Math.max(4, accountUsage.weekPct)}%` }}
-                      />
-                    </div>
-                  </div>
+                {/* Plan limits are not exposed by provider CLIs; never show invented numbers */}
+                <div className="text-[11px] text-muted">
+                  {activeAccount ? activeAccount.email || activeAccount.label : "Default CLI login"}
                 </div>
 
                 <div className="pt-1 border-t border-edge/60 text-[10.5px] text-faint">
@@ -1031,29 +988,6 @@ export function Composer() {
               <span className="text-faint">
                 {LEVEL_SHORT[thread.reasoningLevel] ?? thread.reasoningLevel}
               </span>
-              <svg className="h-3.5 w-3.5 -rotate-90 shrink-0" viewBox="0 0 14 14">
-                <circle
-                  cx="7"
-                  cy="7"
-                  r="5.5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  className="text-edge-strong"
-                />
-                <circle
-                  cx="7"
-                  cy="7"
-                  r="5.5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeDasharray={ringCircumference}
-                  strokeDashoffset={usageDashOffset}
-                  strokeLinecap="round"
-                  className="text-accent"
-                />
-              </svg>
             </button>
 
             <button
