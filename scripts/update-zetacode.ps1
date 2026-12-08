@@ -16,7 +16,7 @@ Write-Host "`n[ZetaCode] Compiling standalone ZetaDaemon binary..." -ForegroundC
 New-Item -ItemType Directory -Force -Path "src-tauri\bin" | Out-Null
 bun run build:daemon
 
-Write-Host "`n[ZetaCode] Building native Tauri v2 desktop installer (.exe / .msi)..." -ForegroundColor Cyan
+Write-Host "`n[ZetaCode] Building native Tauri v2 desktop installer (NSIS -setup.exe)..." -ForegroundColor Cyan
 bun run tauri build
 
 Write-Host "`n[ZetaCode] Done! Installers are ready in src-tauri\target\release\bundle\" -ForegroundColor Green

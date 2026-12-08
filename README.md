@@ -142,7 +142,7 @@ bun run tauri build
 - [x] **Live backend**: detached `ZetaDaemon` with real CLI drivers, normalised `AgentEvent` stream and `seq` journal; native Rust Git, editor, terminal, search and GitHub commands.
 - [x] **Production onboarding**: full-window setup wizard, provider detection and install, official provider sign-in, GitHub import, Connections settings, EN/ES.
 - [x] **Agent transparency**: chronological activity rails, subagent cards and Running tray, attachments with clickable chips, persisted transcripts.
-- [x] **Installers**: Windows (`.exe`/`.msi`), macOS (`.dmg`) and Linux (`.deb`/`.rpm`/`.AppImage`) built by GitHub Actions on every tag.
+- [x] **Installers**: Windows (`-setup.exe`), macOS (`.dmg`) and Linux (`.deb`/`.AppImage`) built by GitHub Actions on every tag.
 - [ ] **Code signing & auto-updater**: signed installers and in-app updates.
 - [ ] **T3 iOS live pairing** over Tailscale through `T3ProtocolAdapter`.
 - [ ] **Shared ACP driver** for ACP-compatible agents.

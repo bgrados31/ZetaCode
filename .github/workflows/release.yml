@@ -14,6 +14,9 @@ on:
 permissions:
   contents: write
 
+env:
+  BUN_VERSION: "1.4.5"
+
 jobs:
   preflight:
     name: Pre-flight Tests
@@ -22,25 +25,30 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: ${{ env.BUN_VERSION }}
       - run: bun install --frozen-lockfile
       - run: bun test
       - run: bun run build
 
   publish-tauri:
-    name: Build & Publish (${{ matrix.platform }})
+    name: Build & Publish (${{ matrix.name }})
     needs: preflight
     strategy:
       fail-fast: false
       matrix:
         include:
-          - platform: windows-latest
+          # Installer formats come from bundle.targets in tauri.conf.json (no MSI/rpm).
+          - name: windows
+            platform: windows-latest
             args: ""
-          - platform: macos-latest
+          - name: macos-arm64
+            platform: macos-latest
             args: "--target aarch64-apple-darwin"
-          - platform: macos-latest
+          - name: macos-x64
+            platform: macos-latest
             args: "--target x86_64-apple-darwin"
-          - platform: ubuntu-22.04
+          - name: linux
+            platform: ubuntu-22.04
             args: ""
 
     runs-on: ${{ matrix.platform }}
@@ -51,7 +59,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: ${{ env.BUN_VERSION }}
 
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -64,10 +72,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
-      - name: Cache Cargo artifacts
+      # Tag runs cannot see each other's caches, only main's. warm-cache.yml fills the cache on
+      # main under the same shared key; release runs only restore it (saving here is wasted time).
+      - name: Restore Cargo cache (warmed on main)
         uses: swatinem/rust-cache@v2
         with:
           workspaces: "./src-tauri -> target"
+          shared-key: release-${{ matrix.name }}
+          save-if: false
 
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
@@ -96,7 +108,7 @@ jobs:
             See [CHANGELOG.md](https://github.com/bgrados31/ZetaCode/blob/main/CHANGELOG.md) for the full list of changes in this release.
 
             ### Downloads
-            - **Windows**: `.msi` or `-setup.exe`
+            - **Windows**: `-setup.exe`
             - **macOS**: `.dmg` (Apple Silicon `aarch64` or Intel `x64`)
             - **Linux**: `.AppImage` or `.deb`
           releaseDraft: false

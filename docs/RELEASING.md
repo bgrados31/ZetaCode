@@ -44,8 +44,14 @@ Supported bump arguments: `patch`, `minor`, `major`, or an explicit semver like 
 - **`.github/workflows/ci.yml`**: Runs on every push/PR to `main` (`bun test`, `tsc && vite build`, daemon bundle check, and `cargo check`).
 - **`.github/workflows/release.yml`**: Runs automatically when a `v*` tag is pushed (or manually via **Actions → Release → Run workflow**):
   1. Executes pre-flight tests and TypeScript build.
-  2. Builds native installers across **Windows (`.msi`, `.exe`)**, **macOS (`aarch64` & `x64` `.dmg`)**, and **Linux (`.AppImage`, `.deb`)**.
-  3. Creates a **draft GitHub Release** with all installers and updater artifacts attached. Review the notes and click **Publish release**.
+  2. Builds native installers across **Windows (NSIS `-setup.exe`)**, **macOS (`aarch64` & `x64` `.dmg`)**, and **Linux (`.AppImage`, `.deb`)**. Formats come from `bundle.targets` in `tauri.conf.json`; MSI and rpm are intentionally skipped.
+  3. Publishes the GitHub Release with all installers attached.
+- **`.github/workflows/warm-cache.yml`**: A tag run can only restore caches saved on its own tag or on `main`, so release builds used to recompile every Rust dependency from scratch. This workflow builds the release binary on `main` (Windows + Linux, whenever `src-tauri/**` changes) and saves the Cargo cache under the shared key `release-<platform>` that `release.yml` restores.
+
+### Why releases are fast now
+- Release profile uses thin LTO + 16 codegen units instead of fat LTO + 1 unit.
+- The crate builds only an `rlib` on desktop. The template's `staticlib`/`cdylib` are mobile-only and made every build link the crate three times.
+- Windows skips WiX/MSI, Linux skips rpm, and release jobs don't spend time saving caches nobody can reuse.
 
 ---
 
@@ -56,4 +62,4 @@ Supported bump arguments: `patch`, `minor`, `major`, or an explicit semver like 
   ```powershell
   .\scripts\update-zetacode.ps1
   ```
-  Produces native `.exe` / `.msi` installers in `src-tauri\target\release\bundle\`.
+  Produces the native NSIS `-setup.exe` installer in `src-tauri\target\release\bundle\`.

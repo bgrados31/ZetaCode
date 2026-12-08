@@ -1,0 +1,68 @@
+name: Warm release cache
+
+# GitHub only lets a tag run restore caches saved on its own tag or on main, so release builds
+# never reused each other's compiled Rust dependencies. This builds the release app on main
+# (no installers) and saves the cache under the shared key release.yml restores.
+# macOS is skipped: its jobs are already fast and its runner minutes cost 10x.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src-tauri/**"
+      - ".github/workflows/warm-cache.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: warm-cache
+  cancel-in-progress: true
+
+env:
+  BUN_VERSION: "1.4.5"
+
+jobs:
+  warm:
+    name: Warm (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows
+            platform: windows-latest
+          - name: linux
+            platform: ubuntu-22.04
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux Tauri system dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+          shared-key: release-${{ matrix.name }}
+
+      - run: bun install --frozen-lockfile
+
+      - name: Compile sidecar (needed by the Tauri build)
+        shell: bash
+        run: |
+          mkdir -p src-tauri/bin
+          if [[ "${{ matrix.platform }}" == "windows-latest" ]]; then
+            bun build --compile daemon/src/index.ts --outfile src-tauri/bin/zeta-daemon.exe
+          else
+            bun build --compile daemon/src/index.ts --outfile src-tauri/bin/zeta-daemon
+          fi
+
+      # Same command tauri-action runs, so the compiled dependencies match the release build.
+      - name: Build release binary (no installers)
+        run: bun tauri build --no-bundle
