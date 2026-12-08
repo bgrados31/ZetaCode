@@ -81,23 +81,6 @@ export const BUILTIN_HARNESSES: readonly HarnessCapabilities[] = [
     ],
   },
   {
-    id: "gemini",
-    displayName: "Gemini CLI",
-    shortName: "Gemini",
-    connected: true,
-    supportsSteering: true,
-    supportsPlan: true,
-    supportsWorktrees: true,
-    reasoningLevels: ["low", "medium", "high"],
-    accessModes: ["supervised", "auto-accept-edits", "full-access"],
-    defaultModel: "default",
-    models: [
-      cliDefault("Gemini CLI's configured model", 1_000_000),
-      { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", contextWindow: 1_000_000, tier: "flagship", note: "Large codebase analysis" },
-      { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash", contextWindow: 1_000_000, tier: "fast", note: "Quick terminal tasks" },
-    ],
-  },
-  {
     id: "devin",
     displayName: "Devin CLI",
     shortName: "Devin",

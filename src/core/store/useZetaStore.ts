@@ -1765,6 +1765,47 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
           };
         }
 
+        case "error": {
+          const errBlock = {
+            id: `err-${event.seq || Date.now()}`,
+            type: "error" as const,
+            message: event.message,
+            provider: thread.activeProvider,
+          };
+          const lastIdx = msgs.length - 1;
+          const nextMsgs =
+            lastIdx >= 0 && msgs[lastIdx].role === "assistant"
+              ? msgs.map((m, i) =>
+                  i === lastIdx ? { ...m, blocks: [...m.blocks, errBlock] } : m,
+                )
+              : [
+                  ...msgs,
+                  {
+                    id: `msg-err-${event.seq || Date.now()}`,
+                    threadId: event.threadId,
+                    role: "assistant" as const,
+                    provider: thread.activeProvider,
+                    model: thread.activeModel,
+                    createdAt: "Just now",
+                    blocks: [errBlock],
+                  },
+                ];
+          return {
+            messagesByThread: {
+              ...s.messagesByThread,
+              [event.threadId]: nextMsgs,
+            },
+            threads: {
+              ...s.threads,
+              [event.threadId]: {
+                ...thread,
+                status: "error",
+                updatedAt: "Just now",
+              },
+            },
+          };
+        }
+
         default:
           return s;
       }

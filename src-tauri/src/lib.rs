@@ -13,6 +13,7 @@ use tauri::{Emitter, Manager, WindowEvent};
 mod chat_attachments;
 mod provider_auth;
 mod provider_install;
+mod login_session;
 
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
@@ -3569,6 +3570,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             provider_install::install_provider_cli,
+            login_session::start_login_session,
+            login_session::login_session_input,
+            login_session::login_session_cancel,
             provider_install::detect_editors,
             inspect_local_folder,
             pick_local_folder,

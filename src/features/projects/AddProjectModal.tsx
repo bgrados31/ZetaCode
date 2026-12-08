@@ -13,11 +13,11 @@ import {
 } from "lucide-react";
 import { Button, GitHubIcon, Input, Modal } from "../../components/ui";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
+import { useLoginModalStore } from "../../core/store/useLoginModalStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
 import {
   getGitHubAuthStatusNative,
-  launchGitHubAuthNative,
   listGitHubReposNative,
   type GitHubAuthStatus,
   type GitHubRepoItem,
@@ -233,18 +233,11 @@ export function AddProjectModal() {
     }
   };
 
-  const handleConnectGitHub = async () => {
+  const handleConnectGitHub = () => {
     setError(null);
-    try {
-      const mode = await launchGitHubAuthNative();
-      if (mode === "install_gh") {
-        showToast(tx("Opened GitHub CLI download page — install `gh` and click Refresh"));
-      } else {
-        showToast(tx("Complete GitHub sign-in in the terminal/browser, then click Refresh"));
-      }
-    } catch (err) {
-      setError(String(err));
-    }
+    useLoginModalStore.getState().openGitHubLogin(() => {
+      void loadGitHubRepos();
+    });
   };
 
   return (

@@ -58,6 +58,7 @@ export interface ParsedStreamCallbacks {
   onFileChanged: (path: string, kind: "created" | "modified" | "deleted") => void;
   onContextUsage: (usedTokens: number, maxTokens: number, cachedTokens?: number) => void;
   onCommandsDiscovered?: (commands: string[], skills: string[]) => void;
+  onError?: (message: string) => void;
   onQuestionRequested: (req: {
     requestId: string;
     title: string;
@@ -117,6 +118,24 @@ export function parseStructuredCliLine(
     if (slashCommands.length > 0 || skills.length > 0) {
       cb.onCommandsDiscovered?.(slashCommands, skills);
     }
+    return true;
+  }
+
+  // Generic JSON error / turn failure events (Codex, Claude, OpenCode, etc.)
+  if (type === "error" || type === "turn.failed") {
+    const errObj = obj.error && typeof obj.error === "object"
+      ? (obj.error as Record<string, unknown>)
+      : null;
+    const rawMsg =
+      (typeof obj.message === "string" && obj.message) ||
+      (typeof errObj?.message === "string" && errObj.message) ||
+      (typeof obj.error === "string" && obj.error) ||
+      "Provider returned an error";
+    // Suppress noisy intermediate reconnect retries (1/5..4/5); keep the final error
+    if (/^Reconnecting\.\.\.\s*[1-4]\/5\b/i.test(rawMsg.trim())) {
+      return true;
+    }
+    cb.onError?.(rawMsg.trim());
     return true;
   }
 

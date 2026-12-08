@@ -317,3 +317,21 @@ mod tests {
         assert_eq!(str_field(&claims, "email").as_deref(), Some("a@b.co"));
     }
 }
+
+/// The official sign-in command for a provider, with its profile env var, for running it
+/// inside ZetaCode (see `login_session`) instead of a separate terminal window.
+pub(crate) fn login_command(
+    provider_id: &str,
+    profile_dir: Option<String>,
+) -> Result<(String, Vec<String>, Option<(&'static str, PathBuf)>), String> {
+    let profile = resolve_profile(profile_dir)?;
+    let spec = auth_spec(provider_id)
+        .ok_or_else(|| "This provider manages accounts in its own app".to_string())?;
+    if spec.login_args.is_empty() {
+        return Err("This provider signs in on its first run, not with a separate login command".to_string());
+    }
+    let exe = find_executable_in_path(spec.bins)
+        .ok_or_else(|| "Provider CLI not found on PATH — install it first".to_string())?;
+    let args = spec.login_args.iter().map(|s| s.to_string()).collect();
+    Ok((exe, args, profile.map(|p| (spec.env_var, p))))
+}

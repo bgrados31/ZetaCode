@@ -3,13 +3,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { Check, FolderOpen, Globe, Loader2, Lock, RefreshCw } from "lucide-react";
 import { Button, GitHubIcon } from "../../components/ui";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
+import { useLoginModalStore } from "../../core/store/useLoginModalStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
 import { tx, useT } from "../../lib/i18n";
 import {
   getGitHubAuthStatusNative,
   isTauriRuntime,
-  launchGitHubAuthNative,
   listGitHubReposNative,
   type GitHubAuthStatus,
   type GitHubRepoItem,
@@ -75,14 +75,11 @@ export function GitHubImportStep({ onImported }: { onImported: () => void }) {
     if (info?.path) setParentDir(info.path);
   };
 
-  const connect = async () => {
+  const connect = () => {
     setLinked(true);
-    const mode = await launchGitHubAuthNative().catch(() => null);
-    showToast(
-      mode === "install_gh"
-        ? "Install GitHub CLI (gh), then click Refresh"
-        : "Complete GitHub sign-in, then click Refresh",
-    );
+    useLoginModalStore.getState().openGitHubLogin(() => {
+      void load();
+    });
   };
 
   // Clone sequentially so `git` doesn't fight for credentials/disk and errors stay attributable

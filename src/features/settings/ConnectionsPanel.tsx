@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, LogOut, Plus, RefreshCw } from "lucide-react";
 import { Button, Card, GitHubIcon, Input } from "../../components/ui";
+import { useLoginModalStore } from "../../core/store/useLoginModalStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
 import { useT } from "../../lib/i18n";
 import {
   getGitIdentityNative,
   isTauriRuntime,
-  launchGitHubAuthNative,
   listGitHubAccountsNative,
   logoutGitHubAccountNative,
   setGitIdentityNative,
@@ -70,9 +70,10 @@ function GitHubAccountsCard() {
     }
   };
 
-  const addAccount = async () => {
-    const mode = await launchGitHubAuthNative().catch(() => null);
-    showToast(mode === "install_gh" ? t("connections.gh.installHint") : t("connections.gh.loginHint"));
+  const addAccount = () => {
+    useLoginModalStore.getState().openGitHubLogin(() => {
+      void load();
+    });
   };
 
   return (

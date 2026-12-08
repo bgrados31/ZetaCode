@@ -457,23 +457,25 @@ export function Titlebar() {
       <div className="flex items-center gap-1 shrink-0">
         {activeView === "chat" && (
           <>
-            <button
-              type="button"
-              onClick={toggleInspectorExpanded}
-              title={inspectorExpanded ? "Restore split view" : "Expand panel to full workspace"}
-              className={cn(
-                "hidden sm:flex items-center justify-center h-7 w-7 rounded-lg border transition-all duration-200 cursor-pointer active:scale-90",
-                inspectorExpanded
-                  ? "bg-accent/15 text-accent border-accent/35 shadow-[0_0_12px_-4px_var(--zc-accent)]"
-                  : "text-muted hover:text-ink hover:bg-raised border-transparent",
-              )}
-            >
-              {inspectorExpanded ? (
-                <Minimize2 className="h-3.5 w-3.5 transition-transform duration-200" />
-              ) : (
-                <Maximize2 className="h-3.5 w-3.5 transition-transform duration-200" />
-              )}
-            </button>
+            {inspectorOpen && (
+              <button
+                type="button"
+                onClick={toggleInspectorExpanded}
+                title={inspectorExpanded ? "Restore split view" : "Expand panel to full workspace"}
+                className={cn(
+                  "hidden sm:flex items-center justify-center h-7 w-7 rounded-lg border transition-all duration-200 cursor-pointer active:scale-90",
+                  inspectorExpanded
+                    ? "bg-accent/15 text-accent border-accent/35 shadow-[0_0_12px_-4px_var(--zc-accent)]"
+                    : "text-muted hover:text-ink hover:bg-raised border-transparent",
+                )}
+              >
+                {inspectorExpanded ? (
+                  <Minimize2 className="h-3.5 w-3.5 transition-transform duration-200" />
+                ) : (
+                  <Maximize2 className="h-3.5 w-3.5 transition-transform duration-200" />
+                )}
+              </button>
+            )}
 
             <button
               type="button"

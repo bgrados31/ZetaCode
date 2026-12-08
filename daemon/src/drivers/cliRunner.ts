@@ -178,6 +178,7 @@ export class CliRunnerManager {
 
     this.active.set(opts.threadId, proc);
 
+    let lastStructuredError = "";
     const streamStdout = async (stream: ReadableStream<Uint8Array> | number | undefined) => {
       if (!stream || typeof stream === "number") return;
       const reader = stream.getReader();
@@ -201,6 +202,9 @@ export class CliRunnerManager {
               onFileChanged: opts.onFileChanged,
               onContextUsage: opts.onContextUsage,
               onCommandsDiscovered: opts.onCommandsDiscovered,
+              onError: (msg) => {
+                lastStructuredError = msg;
+              },
               onQuestionRequested: opts.onQuestionRequested,
             });
             if (!handled) {
@@ -218,6 +222,9 @@ export class CliRunnerManager {
             onFileChanged: opts.onFileChanged,
             onContextUsage: opts.onContextUsage,
             onCommandsDiscovered: opts.onCommandsDiscovered,
+            onError: (msg) => {
+              lastStructuredError = msg;
+            },
             onQuestionRequested: opts.onQuestionRequested,
           });
           if (!handled) opts.onTextDelta(buf);
@@ -254,13 +261,13 @@ export class CliRunnerManager {
       const wasTracked = this.active.get(opts.threadId) === proc;
       if (wasTracked) {
         this.active.delete(opts.threadId);
-        if (exitCode === 0) {
+        if (exitCode === 0 && !lastStructuredError) {
           opts.onComplete("completed");
         } else {
-          const detail = stderrCollected.trim().slice(0, 240);
+          const detail = (lastStructuredError || stderrCollected.trim()).slice(0, 480);
           opts.onComplete(
             "error",
-            detail ? `${cmd[0]} (${exitCode}): ${detail}` : `${cmd[0]} exited with code ${exitCode}`,
+            detail || `${cmd[0]} exited with code ${exitCode}`,
           );
         }
       }

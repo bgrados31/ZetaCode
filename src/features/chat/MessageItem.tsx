@@ -1,12 +1,15 @@
 import { memo, useState, type ReactNode } from "react";
 import {
+  AlertCircle,
   Check,
   Copy,
   GitBranch,
   GitFork,
+  LogIn,
   PanelRightOpen,
   RefreshCw,
   RotateCcw,
+  Settings,
 } from "lucide-react";
 import {
   AsciiMatrixSurface,
@@ -14,7 +17,9 @@ import {
   DecodeText,
   ZetaLogo,
 } from "../../components/ui";
-import type { Message, MessageBlock } from "../../core/contracts/types";
+import type { Message, MessageBlock, ProviderId } from "../../core/contracts/types";
+import { useLoginModalStore } from "../../core/store/useLoginModalStore";
+import { CLI_LOGIN_PROVIDERS, useProvidersStore } from "../../core/store/useProvidersStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { cn } from "../../lib/cn";
 import { ApprovalCard } from "./ApprovalCard";
@@ -265,6 +270,78 @@ function EditorialProse({
   );
 }
 
+const AUTH_ERROR_RE =
+  /\b(401|unauthorized|missing bearer|not logged in|authentication|auth required|login required|invalid api key|sign in)\b/i;
+
+function ErrorResponseCard({
+  message,
+  provider,
+}: {
+  message: string;
+  provider?: ProviderId;
+}) {
+  const openSettings = useZetaStore((s) => s.openSettings);
+  const runtimes = useProvidersStore((s) => s.runtimes);
+  const refreshIdentities = useProvidersStore((s) => s.refreshIdentities);
+
+  const isAuthError = AUTH_ERROR_RE.test(message);
+  const providerName =
+    (provider && runtimes[provider]?.displayName) || provider || "Provider";
+  const canCliLogin = Boolean(provider && CLI_LOGIN_PROVIDERS.has(provider));
+
+  return (
+    <div className="rounded-xl border border-danger/40 bg-danger-soft/75 px-3.5 py-3 space-y-2.5">
+      <div className="flex items-start gap-2.5">
+        <AlertCircle className="h-4 w-4 text-danger shrink-0 mt-0.5" />
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="text-[13px] font-semibold text-danger">
+            {isAuthError
+              ? `${tx("Sign in required for")} ${providerName}`
+              : `${providerName} ${tx("returned an error")}`}
+          </div>
+          <p className="text-[12px] text-danger/90 font-mono whitespace-pre-wrap break-words leading-relaxed">
+            {message}
+          </p>
+        </div>
+      </div>
+
+      {isAuthError && (
+        <div className="flex flex-wrap items-center gap-2 pl-6">
+          {canCliLogin && provider && (
+            <button
+              type="button"
+              onClick={() => {
+                useLoginModalStore.getState().openProviderLogin(
+                  provider,
+                  providerName,
+                  undefined,
+                  () => {
+                    void refreshIdentities();
+                  },
+                );
+              }}
+              className="inline-flex items-center gap-1.5 h-7 px-3 rounded-lg bg-danger text-bg text-xs font-medium hover:opacity-90 transition-opacity cursor-pointer"
+            >
+              <LogIn className="h-3.5 w-3.5" />
+              <span>
+                {tx("Sign in to")} {providerName}
+              </span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => openSettings("providers")}
+            className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-danger/35 text-danger hover:bg-danger/15 text-xs font-medium transition-colors cursor-pointer"
+          >
+            <Settings className="h-3 w-3" />
+            <span>{tx("Configure providers")}</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export const MessageItem = memo(function MessageItem({
   message,
   isLatest = false,
@@ -462,6 +539,9 @@ export const MessageItem = memo(function MessageItem({
   const rateLimitBlocks = message.blocks.filter(
     (b): b is Extract<MessageBlock, { type: "rate_limit" }> => b.type === "rate_limit",
   );
+  const errorBlocks = message.blocks.filter(
+    (b): b is Extract<MessageBlock, { type: "error" }> => b.type === "error",
+  );
 
   // Working = streaming and the newest thing on screen is not prose (or nothing arrived yet)
   const isWorkingNow = isStreaming && (!lastSegment || lastSegment.kind !== "text");
@@ -560,6 +640,14 @@ export const MessageItem = memo(function MessageItem({
           resetLabel={b.resetLabel}
           resolved={b.resolved}
           resumedWith={b.resumedWith}
+        />
+      ))}
+
+      {errorBlocks.map((b) => (
+        <ErrorResponseCard
+          key={b.id}
+          message={b.message}
+          provider={b.provider ?? message.provider}
         />
       ))}
 

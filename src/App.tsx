@@ -35,6 +35,11 @@ const AddProjectModal = lazy(() =>
     default: m.AddProjectModal,
   })),
 );
+const LoginSessionModal = lazy(() =>
+  import("./features/auth/LoginSessionModal").then((m) => ({
+    default: m.LoginSessionModal,
+  })),
+);
 
 export function App() {
   const init = useZetaStore((s) => s.init);
@@ -91,6 +96,7 @@ export function App() {
         <ThemeSync />
         <Suspense fallback={<div className="h-full w-full bg-bg" />}>
           <FirstRunScreen />
+          <LoginSessionModal />
         </Suspense>
         {toastMessage && (
           <div
@@ -147,6 +153,7 @@ export function App() {
       <SelectionActionBar />
       <Suspense fallback={null}>
         <AddProjectModal />
+        <LoginSessionModal />
       </Suspense>
 
       {/* Lightweight Matrix Toast */}

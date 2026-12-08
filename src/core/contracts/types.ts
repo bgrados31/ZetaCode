@@ -199,6 +199,12 @@ export type MessageBlock =
       resetLabel: string;
       resolved?: boolean;
       resumedWith?: ProviderId;
+    }
+  | {
+      id: string;
+      type: "error";
+      message: string;
+      provider?: ProviderId;
     };
 
 export interface Message {
@@ -337,6 +343,12 @@ export type AgentEvent =
       threadId: string;
       status: "completed" | "interrupted" | "error";
       error?: string;
+      seq: number;
+    }
+  | {
+      type: "error";
+      threadId: string;
+      message: string;
       seq: number;
     };
 

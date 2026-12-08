@@ -660,3 +660,58 @@ export async function openPathDefaultNative(path: string): Promise<void> {
   if (!isTauriRuntime()) throw new Error("Opening files requires the ZetaCode desktop app");
   await invoke<void>("open_path_default", { path });
 }
+
+// ── In-app sign-in sessions (no external terminal windows) ──
+
+export interface LoginSessionOutputPayload {
+  id: string;
+  text: string;
+}
+
+export interface LoginSessionExitPayload {
+  id: string;
+  code: number | null;
+}
+
+export async function startLoginSessionNative(
+  kind: "github" | "provider",
+  providerId?: string,
+  profileDir?: string,
+): Promise<string> {
+  if (!isTauriRuntime()) {
+    throw new Error("In-app sign-in requires the ZetaCode desktop app");
+  }
+  return invoke<string>("start_login_session", {
+    kind,
+    providerId: providerId ?? null,
+    profileDir: profileDir ?? null,
+  });
+}
+
+export async function loginSessionInputNative(id: string, text: string): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke<void>("login_session_input", { id, text });
+}
+
+export async function loginSessionCancelNative(id: string): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke<void>("login_session_cancel", { id });
+}
+
+export async function onLoginSessionOutput(
+  handler: (payload: LoginSessionOutputPayload) => void,
+): Promise<UnlistenFn | null> {
+  if (!isTauriRuntime()) return null;
+  return listen<LoginSessionOutputPayload>("login-session-output", (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function onLoginSessionExit(
+  handler: (payload: LoginSessionExitPayload) => void,
+): Promise<UnlistenFn | null> {
+  if (!isTauriRuntime()) return null;
+  return listen<LoginSessionExitPayload>("login-session-exit", (event) => {
+    handler(event.payload);
+  });
+}

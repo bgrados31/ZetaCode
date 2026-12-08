@@ -669,6 +669,19 @@ const server = Bun.serve<{ afterSeq: number }>({
                 ? { ...b, status: status === "error" ? "error" : "success" }
                 : b,
             );
+            if (status === "error" && error) {
+              finalBlocks.push({
+                id: `err-${Date.now()}`,
+                type: "error",
+                message: error,
+                provider,
+              });
+              broadcastEvent(threadId, {
+                type: "error",
+                threadId,
+                message: error,
+              });
+            }
             if (finalBlocks.length > 0) {
               db.saveMessage({ ...assistantMessage, blocks: finalBlocks });
             }

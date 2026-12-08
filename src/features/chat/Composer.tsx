@@ -22,7 +22,8 @@ import {
 } from "lucide-react";
 import { AsciiMatrixSurface, HoverGlideList, ProviderBrandIcon } from "../../components/ui";
 import type { AccessMode, SlashCommandDef, SlashCommandSource } from "../../core/contracts/types";
-import { useProvidersStore } from "../../core/store/useProvidersStore";
+import { useLoginModalStore } from "../../core/store/useLoginModalStore";
+import { CLI_LOGIN_PROVIDERS, useProvidersStore } from "../../core/store/useProvidersStore";
 import { useDeviceStore } from "../../core/store/useDeviceStore";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
@@ -104,7 +105,9 @@ export function Composer() {
   const projects = useZetaStore((s) => s.projects);
   const harnesses = useZetaStore((s) => s.harnesses);
   const providerCommands = useZetaStore((s) => s.providerCommands);
+  const runtimes = useProvidersStore((s) => s.runtimes);
   const accountsByProvider = useProvidersStore((s) => s.accountsByProvider);
+  const refreshIdentities = useProvidersStore((s) => s.refreshIdentities);
   const subqAnalyzeEnabled = useSettingsStore((s) => s.subqAnalyzeEnabled);
 
   const sendMessage = useZetaStore((s) => s.sendMessage);
@@ -516,7 +519,7 @@ export function Composer() {
   };
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-3 sm:px-6 pt-6 pb-safe">
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-3 sm:px-6 pt-8 pb-safe bg-gradient-to-t from-bg from-65% via-bg/95 via-85% to-transparent">
       <div className="pointer-events-auto relative mx-auto w-full max-w-[660px]">
         {/* `/` Slash Command Autocomplete Popover */}
         {slashCommands.length > 0 && (
@@ -610,6 +613,40 @@ export function Composer() {
         {/* Subagents working in this chat right now */}
         <RunningSubagentsTray />
 
+        {/* Proactive 1-click Sign In banner when selected CLI provider has no signed-in account */}
+        {(() => {
+          if (!CLI_LOGIN_PROVIDERS.has(thread.activeProvider)) return null;
+          const rt = runtimes[thread.activeProvider];
+          if (!rt?.installed) return null;
+          const accs = accountsByProvider[thread.activeProvider] ?? [];
+          const hasConnected = accs.some((a) => a.status === "signed-in");
+          if (hasConnected) return null;
+          const providerLabel = rt.displayName || activeHarness?.shortName || thread.activeProvider;
+          return (
+            <div className="mb-2 flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-warning/35 bg-overlay text-xs shadow-sm">
+              <span className="text-muted truncate">
+                {tx("Sign in to")} <strong className="text-ink font-medium">{providerLabel}</strong> {tx("to send prompts")}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  useLoginModalStore.getState().openProviderLogin(
+                    thread.activeProvider,
+                    providerLabel,
+                    undefined,
+                    () => {
+                      void refreshIdentities();
+                    },
+                  );
+                }}
+                className="shrink-0 px-2.5 py-1 rounded-lg bg-accent text-accent-ink text-[11px] font-medium hover:opacity-90 transition-opacity cursor-pointer"
+              >
+                {tx("Sign in")}
+              </button>
+            </div>
+          );
+        })()}
+
         {/* Queued follow-up prompts waiting for the current turn to finish */}
         {queuedPrompts.length > 0 && (
           <div className="mb-2 space-y-1">
@@ -658,7 +695,7 @@ export function Composer() {
           onDragLeave={() => setIsDraggingFile(false)}
           onDrop={handleDrop}
           className={cn(
-            "relative overflow-hidden rounded-[26px] border bg-card/95 transition-colors focus-within:border-edge-strong",
+            "relative overflow-hidden rounded-[26px] border bg-card transition-colors focus-within:border-edge-strong",
             matrixEffects && "zc-composer-glow",
             matrixEffects && isWorking && "zc-composer-glow-active",
             isDraggingFile

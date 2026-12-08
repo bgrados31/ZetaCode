@@ -174,19 +174,20 @@ export function AmbientMatrixBackdrop({
     };
     let { ink, accent } = readThemeColors();
 
-    const ro = new ResizeObserver((entries) => {
-      if (isUiInteracting()) return;
-      const entry = entries[0];
-      if (!entry) return;
+    const syncCanvasSize = () => {
       dpr = Math.min(1.25, window.devicePixelRatio || 1);
-      const nextW = Math.max(1, Math.round(entry.contentRect.width * dpr));
-      const nextH = Math.max(1, Math.round(entry.contentRect.height * dpr));
+      const nextW = Math.max(1, Math.round(canvas.clientWidth * dpr));
+      const nextH = Math.max(1, Math.round(canvas.clientHeight * dpr));
       if (nextW !== bw || nextH !== bh) {
         bw = nextW;
         bh = nextH;
         canvas.width = bw;
         canvas.height = bh;
       }
+    };
+
+    const ro = new ResizeObserver(() => {
+      syncCanvasSize();
     });
     ro.observe(canvas);
 
@@ -207,6 +208,8 @@ export function AmbientMatrixBackdrop({
       if (document.hidden || isUiInteracting() || now - lastDraw < 42) return;
       lastDraw = now;
 
+      // Always keep backing store matched to CSS layout so the 3D globe never stretches
+      syncCanvasSize();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, bw, bh);
 

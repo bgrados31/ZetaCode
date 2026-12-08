@@ -6,12 +6,12 @@ import {
   installProviderCliNative,
   uninstallManagedProviderCli,
   getProviderIdentityNative,
-  launchProviderLoginNative,
   removeProviderProfileNative,
   updateProviderCliNative,
   type ProviderIdentity,
 } from "../../lib/tauri";
 import type { ProviderAccount, ProviderId } from "../contracts/types";
+import { useLoginModalStore } from "./useLoginModalStore";
 
 export type ProviderInstallSource = "system" | "managed" | "none";
 
@@ -73,7 +73,6 @@ const INITIAL_RUNTIMES: Record<ProviderId, ProviderRuntimeRecord> = {
   codex: runtime("codex", "Codex", "codex", "CODEX_HOME", false),
   antigravity: runtime("antigravity", "Antigravity", "agy", "ANTIGRAVITY_HOME", true),
   opencode: runtime("opencode", "OpenCode", "opencode", "OPENCODE_CONFIG_DIR", true),
-  gemini: runtime("gemini", "Gemini CLI", "gemini", "GEMINI_CLI_HOME", false),
 };
 
 /** Extra CLIs the native scanner recognises; added to the list automatically once found. */
@@ -91,7 +90,6 @@ const INITIAL_ACCOUNTS: Record<ProviderId, ProviderAccount[]> = {
   antigravity: [],
   codex: [],
   opencode: [],
-  gemini: [],
 };
 
 /** Ids of placeholder accounts shipped in ≤ v0.3.0; purged from persisted state on upgrade. */
@@ -109,7 +107,6 @@ export const NATIVE_INSTALLER_URLS: Partial<Record<ProviderId, string>> = {
   antigravity: "https://antigravity.google/download",
   "claude-code": "https://docs.anthropic.com/en/docs/claude-code/setup",
   codex: "https://github.com/openai/codex",
-  gemini: "https://github.com/google-gemini/gemini-cli",
   opencode: "https://opencode.ai/download",
 };
 
@@ -117,7 +114,6 @@ export const NATIVE_INSTALLER_URLS: Partial<Record<ProviderId, string>> = {
 export const CLI_LOGIN_PROVIDERS: ReadonlySet<ProviderId> = new Set([
   "claude-code",
   "codex",
-  "gemini",
   "opencode",
 ]);
 
@@ -343,14 +339,25 @@ export const useProvidersStore = create<ProvidersState>()(
           if (!ok) {
             throw new Error("Installing providers requires the ZetaCode desktop app.");
           }
+          // Keep busyAction active while scanning so the button never flickers back to "Install"
           set((s) => ({
             runtimes: {
               ...s.runtimes,
-              [providerId]: { ...s.runtimes[providerId], enabled: true, busyAction: null },
+              [providerId]: {
+                ...s.runtimes[providerId],
+                installed: true,
+                enabled: true,
+              },
             },
           }));
           // Re-scan so the card shows the real install path and `--version`
           await get().scanLocalProviders();
+          set((s) => ({
+            runtimes: {
+              ...s.runtimes,
+              [providerId]: { ...s.runtimes[providerId], busyAction: null },
+            },
+          }));
         } catch (err) {
           set((s) => ({
             runtimes: {
@@ -458,8 +465,16 @@ export const useProvidersStore = create<ProvidersState>()(
       signInAccount: async (providerId, accountId) => {
         const acc = (get().accountsByProvider[providerId] ?? []).find((a) => a.id === accountId);
         if (!acc) return;
+        const rt = get().runtimes[providerId];
         patchAccount(set, providerId, accountId, { status: "pending" });
-        await launchProviderLoginNative(providerId, acc.profileDir);
+        useLoginModalStore.getState().openProviderLogin(
+          providerId,
+          rt?.displayName ?? providerId,
+          acc.profileDir,
+          () => {
+            void get().refreshIdentities();
+          },
+        );
         pollIdentity(get, set, providerId, accountId);
       },
 
@@ -518,20 +533,30 @@ export const useProvidersStore = create<ProvidersState>()(
     }),
     {
       name: "zetacode-providers-v1",
-      version: 3,
+      version: 4,
       // v0 → v2: drop placeholder accounts and fake "installed" runtimes from earlier builds.
-      // Runtimes are reset to "not installed"; the startup scan repopulates the real ones.
       // v2 → v3: emails were typed by hand; clear them so identity is re-read from the CLIs.
+      // v3 → v4: drop Gemini CLI from default built-in providers.
       migrate: (persisted, version) => {
         const state = (persisted ?? {}) as Partial<ProvidersState>;
+        if (version === 3) {
+          const runtimes = { ...(state.runtimes ?? {}) };
+          delete runtimes.gemini;
+          const accounts = { ...(state.accountsByProvider ?? {}) };
+          delete accounts.gemini;
+          return { ...state, runtimes, accountsByProvider: accounts } as ProvidersState;
+        }
         if (version === 2) {
           const accounts: Record<ProviderId, ProviderAccount[]> = {};
           for (const [pid, list] of Object.entries(state.accountsByProvider ?? {})) {
+            if (pid === "gemini") continue;
             accounts[pid] = list.map((a) => ({ ...a, email: "", status: undefined }));
           }
-          return { ...state, accountsByProvider: accounts } as ProvidersState;
+          const runtimes = { ...(state.runtimes ?? {}) };
+          delete runtimes.gemini;
+          return { ...state, runtimes, accountsByProvider: accounts } as ProvidersState;
         }
-        if (version >= 3) return state as ProvidersState;
+        if (version >= 4) return state as ProvidersState;
         const accounts: Record<ProviderId, ProviderAccount[]> = { ...INITIAL_ACCOUNTS };
         for (const [pid, list] of Object.entries(state.accountsByProvider ?? {})) {
           accounts[pid] = list
