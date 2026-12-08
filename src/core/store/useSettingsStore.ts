@@ -41,13 +41,34 @@ export interface McpServerConfig {
   guideNote?: string;
 }
 
+/** MCP servers that early builds enabled by default without the user asking. */
+const PREVIOUSLY_AUTO_ENABLED_MCP = new Set(["mcp-filesystem", "mcp-github"]);
+
+/**
+ * v0 → v1: third-party MCP servers and the SubQ /analyze tip become opt-in. Early builds turned
+ * them on for everyone, so agents spawned MCP processes the user never configured.
+ */
+export function migrateSettings(persisted: unknown, version: number): unknown {
+  if (!persisted || typeof persisted !== "object") return persisted;
+  const state = { ...(persisted as Record<string, unknown>) };
+  if (version < 1) {
+    if (Array.isArray(state.mcpServers)) {
+      state.mcpServers = (state.mcpServers as McpServerConfig[]).map((m) =>
+        PREVIOUSLY_AUTO_ENABLED_MCP.has(m.id) ? { ...m, enabled: false } : m,
+      );
+    }
+    state.subqAnalyzeEnabled = false;
+  }
+  return state;
+}
+
 const DEFAULT_MCP_SERVERS: McpServerConfig[] = [
   {
     id: "mcp-filesystem",
     name: "Filesystem",
     transport: "stdio",
     target: "npx -y @modelcontextprotocol/server-filesystem",
-    enabled: true,
+    enabled: false,
     sharedAcrossProviders: true,
   },
   {
@@ -55,7 +76,7 @@ const DEFAULT_MCP_SERVERS: McpServerConfig[] = [
     name: "GitHub",
     transport: "http",
     target: "https://api.githubcopilot.com/mcp/",
-    enabled: true,
+    enabled: false,
     sharedAcrossProviders: true,
   },
   {
@@ -161,7 +182,7 @@ const DEFAULTS = {
   backdropPreference: "globe" as BackdropPreference,
   soundEffects: true,
   osNotifications: true,
-  subqAnalyzeEnabled: true,
+  subqAnalyzeEnabled: false,
   subqTipDismissed: false,
   setupCompleted: false,
   closeToTray: true,
@@ -250,6 +271,8 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: "zetacode-settings-v1",
+      version: 1,
+      migrate: migrateSettings,
     },
   ),
 );

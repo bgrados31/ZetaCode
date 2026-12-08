@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowRight,
-  FileCode2,
+  Bug,
   FolderOpen,
   History,
   Minimize2,
-  ShieldAlert,
+  ListChecks,
+  ScanSearch,
   Sparkles,
   X,
 } from "lucide-react";
@@ -24,7 +25,7 @@ import { cn } from "../../lib/cn";
 import { isUiInteracting } from "../../lib/perfMode";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { useZetaStore } from "../../core/store/useZetaStore";
-import { useT } from "../../lib/i18n";
+import { tx, useT } from "../../lib/i18n";
 import { Composer } from "./Composer";
 import { MessageItem } from "./MessageItem";
 import { QuickGitHubReposCard } from "./QuickGitHubReposCard";
@@ -219,40 +220,46 @@ export function ChatWorkspace() {
     setShowJumpPill(!pinnedToBottomRef.current && distanceFromBottom > 160);
   };
 
+  // Every starter is read-only or asks before changing code, so a first click is always safe.
   const quickActions = [
     {
       num: "01",
-      title: "Open local or GitHub project",
-      subtitle: "Browse a folder on this PC or clone any repository",
+      title: tx("Open local or GitHub project"),
+      subtitle: tx("Browse a folder on this PC or clone any repository"),
       icon: FolderOpen,
       run: () => setAddProjectModalOpen(true),
     },
     {
       num: "02",
-      title: "Interactive AI Decision Card",
-      subtitle: "Ask for 3 architectural ideas and pick your favorite inline",
-      icon: Sparkles,
+      title: tx("Explain this project"),
+      subtitle: tx("Purpose, structure, entry points and how to run it"),
+      icon: ScanSearch,
       run: () =>
-        void sendMessage("Give me 3 architecture ideas and let me choose the best option"),
+        void sendMessage(
+          tx("Give me a concise overview of this project: its purpose, folder structure, key entry points, and how to build and run it. Read only — don't modify any files."),
+        ),
     },
     {
       num: "03",
-      title: "Simulate file edit & diff",
-      subtitle: "Stream edits into the timeline rail and inspect in side panel",
-      icon: FileCode2,
+      title: tx("Find bugs & risks"),
+      subtitle: tx("A read-only review ranked by severity"),
+      icon: Bug,
       run: () =>
-        void sendMessage("Refactor the sidebar layout and check mobile overflow"),
+        void sendMessage(
+          tx("Review this project for likely bugs, security risks and missing tests. Read only — don't modify files. List findings ranked by severity with file references."),
+        ),
     },
     {
       num: "04",
-      title: "Test Execution Approval Gate",
-      subtitle: "Preview supervised command confirmation in the chat",
-      icon: ShieldAlert,
+      title: tx("Plan a feature"),
+      subtitle: tx("Agree on a step-by-step plan before any code changes"),
+      icon: ListChecks,
       run: () =>
-        void sendMessage("Run database migrate script on local SQLite"),
+        void sendMessage(
+          tx("Help me plan a new feature. First ask me what I want to build, then propose a step-by-step implementation plan. Don't change any code until I approve the plan."),
+        ),
     },
   ];
-
   return (
     <section
       onPointerMove={(e) => {

@@ -14,7 +14,7 @@ import type {
 } from "../contracts/types";
 import { useProvidersStore } from "../store/useProvidersStore";
 import { useSettingsStore } from "../store/useSettingsStore";
-import { defaultAdapter } from "./mock";
+import { BUILTIN_HARNESSES } from "../harnesses";
 
 function normalizeBase(raw: string): string {
   const trimmed = raw.trim().replace(/\/+$/, "");
@@ -78,10 +78,10 @@ export class ZetaDaemonAdapter implements AgentBackendAdapter {
   }
 
   async listHarnesses(): Promise<HarnessCapabilities[]> {
-    // Verify daemon health first, then reuse our ranked harness capability definitions
+    // Verify daemon health first, then serve the built-in harness catalogue
     await this.http("/api/zeta/health");
     this.ensureSocket();
-    return defaultAdapter.listHarnesses();
+    return structuredClone([...BUILTIN_HARNESSES]);
   }
 
   async listCommands(

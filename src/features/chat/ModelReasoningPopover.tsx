@@ -38,7 +38,7 @@ const TIER_RANK: Record<ModelTier, number> = {
 function loadFavorites(): string[] {
   try {
     const raw = window.localStorage.getItem(FAVORITES_KEY);
-    if (!raw) return ["claude-code:claude-opus-4.6", "codex:gpt-5.3-codex"];
+    if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
   } catch {

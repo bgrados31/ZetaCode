@@ -26,6 +26,14 @@ import type {
   SlashCommandDef,
   Thread,
 } from "../contracts/types";
+import { resolveHarnessModel } from "../harnesses";
+
+/** Older builds stored invented model ids; map them to one the harness really offers. */
+function withValidModel(thread: Thread, harnesses: HarnessCapabilities[]): Thread {
+  const harness = harnesses.find((h) => h.id === thread.activeProvider);
+  const model = resolveHarnessModel(harness, thread.activeModel);
+  return model === thread.activeModel ? thread : { ...thread, activeModel: model };
+}
 
 export type AppView = "chat" | "settings" | "gallery";
 export type ToolInspectorTab =
@@ -337,7 +345,7 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
     const threads: Record<string, Thread> = {};
     const threadOrder: string[] = [];
     for (const t of threadList) {
-      threads[t.id] = t;
+      threads[t.id] = withValidModel(t, harnesses);
       threadOrder.push(t.id);
     }
 
@@ -388,7 +396,7 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
       const threads: Record<string, Thread> = {};
       const threadOrder: string[] = [];
       for (const t of threadList) {
-        threads[t.id] = t;
+        threads[t.id] = withValidModel(t, harnesses);
         threadOrder.push(t.id);
       }
       const firstId = threadOrder[0] ?? null;
@@ -555,7 +563,7 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
     const created = await state.adapter.createThread({
       projectId: targetProject,
       provider: defaultHarness?.id ?? "claude-code",
-      model: defaultHarness?.defaultModel ?? "claude-sonnet-4.6",
+      model: defaultHarness?.defaultModel ?? "default",
       useWorktree: useWorktrees,
     });
 

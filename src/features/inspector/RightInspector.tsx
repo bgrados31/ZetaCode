@@ -800,7 +800,7 @@ function InspectorBody() {
     const now = new Date().toISOString();
     const targetSession = sideChats.find((c) => c.id === sideChatId);
     const provider = thread?.activeProvider ?? "claude";
-    const model = thread?.activeModel ?? "claude-sonnet-4-6";
+    const model = thread?.activeModel ?? "default";
     const reasoningLevel = thread?.reasoningLevel ?? "medium";
 
     let backendThreadId = targetSession?.backendThreadId;

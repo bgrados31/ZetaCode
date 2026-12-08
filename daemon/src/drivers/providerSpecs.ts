@@ -45,6 +45,12 @@ export interface ProviderSpec {
   getUserSkillDirs: (home: string) => string[];
 }
 
+/** The model to pass explicitly, or null when the CLI should use its own default. */
+export function explicitModel(model: string | null | undefined): string | null {
+  const m = model?.trim();
+  return !m || m === "default" || m === "auto" ? null : m;
+}
+
 function getAppDataDir(home: string): string {
   return process.env.APPDATA || join(home, ".config");
 }
@@ -61,13 +67,13 @@ export const PROVIDER_SPECS: Record<string, ProviderSpec> = {
         o.bin,
         "-p",
         o.userPrompt,
-        "--model",
-        o.model,
         "--output-format",
         "stream-json",
         "--verbose",
         "--include-partial-messages",
       ];
+      const model = explicitModel(o.model);
+      if (model) args.push("--model", model);
       if (o.resumeSessionId) args.push("--resume", o.resumeSessionId);
       if (o.stableSystemAppend) args.push("--append-system-prompt", o.stableSystemAppend);
       if (o.mcpConfigPath) {
@@ -103,10 +109,12 @@ export const PROVIDER_SPECS: Record<string, ProviderSpec> = {
     envVar: "CODEX_HOME",
     parser: "codex",
     headless: (o) => {
+      const model = explicitModel(o.model);
+      const modelArgs = model ? ["-m", model] : [];
       if (o.resumeSessionId) {
-        return [o.bin, "exec", "resume", o.resumeSessionId, "--json", o.userPrompt];
+        return [o.bin, "exec", "resume", o.resumeSessionId, "--json", ...modelArgs, o.userPrompt];
       }
-      return [o.bin, "exec", "--json", o.userPrompt];
+      return [o.bin, "exec", "--json", ...modelArgs, o.userPrompt];
     },
     getProjectCommandDirs: () => [],
     getUserCommandDirs: (home) => [
@@ -128,7 +136,9 @@ export const PROVIDER_SPECS: Record<string, ProviderSpec> = {
     envVar: "OPENCODE_CONFIG_DIR",
     parser: "opencode",
     headless: (o) => {
-      const args = [o.bin, "run", "--format", "json", "-m", o.model];
+      const args = [o.bin, "run", "--format", "json"];
+      const model = explicitModel(o.model);
+      if (model) args.push("-m", model);
       if (o.resumeSessionId) args.push("-s", o.resumeSessionId);
       if (o.commandFlag) args.push("--command", o.commandFlag);
       if (o.userPrompt.trim()) args.push(o.userPrompt);
@@ -168,7 +178,7 @@ export const PROVIDER_SPECS: Record<string, ProviderSpec> = {
     parser: "plain",
     headless: (o) => {
       const args = [o.bin, "-p", o.userPrompt];
-      if (o.model && o.model !== "auto") args.push("-m", o.model);
+      if (explicitModel(o.model)) args.push("-m", o.model);
       return args;
     },
     getProjectCommandDirs: (cwd) => [
@@ -218,7 +228,7 @@ export const PROVIDER_SPECS: Record<string, ProviderSpec> = {
     parser: "plain",
     headless: (o) => {
       const args = [o.bin, "-p", o.userPrompt, "--permission-mode", "accept-edits"];
-      if (o.model && o.model !== "auto") args.push("--model", o.model);
+      if (explicitModel(o.model)) args.push("--model", o.model);
       if (o.resumeSessionId) args.push("-r", o.resumeSessionId);
       return args;
     },
@@ -273,7 +283,7 @@ export const PROVIDER_SPECS: Record<string, ProviderSpec> = {
         "--force",
         "--trust",
       ];
-      if (o.model && o.model !== "auto") args.push("--model", o.model);
+      if (explicitModel(o.model)) args.push("--model", o.model);
       if (o.resumeSessionId) args.push("--resume", o.resumeSessionId);
       if (o.planMode) args.push("--mode", "plan");
       return args;
@@ -314,7 +324,7 @@ export const PROVIDER_SPECS: Record<string, ProviderSpec> = {
         "--always-approve",
         "--no-auto-update",
       ];
-      if (o.model && o.model !== "auto") args.push("-m", o.model);
+      if (explicitModel(o.model)) args.push("-m", o.model);
       if (o.resumeSessionId) args.push("-r", o.resumeSessionId);
       return args;
     },
@@ -352,7 +362,7 @@ export const PROVIDER_SPECS: Record<string, ProviderSpec> = {
         "--no-pretty",
         "--no-stream",
       ];
-      if (o.model && o.model !== "auto") args.push("--model", o.model);
+      if (explicitModel(o.model)) args.push("--model", o.model);
       return args;
     },
     getProjectCommandDirs: () => [],
@@ -366,7 +376,7 @@ export const PROVIDER_SPECS: Record<string, ProviderSpec> = {
     aliases: ["ollama"],
     bins: ["ollama"],
     parser: "plain",
-    headless: (o) => [o.bin, "run", o.model || "qwen2.5-coder:7b", o.userPrompt],
+    headless: (o) => [o.bin, "run", explicitModel(o.model) ?? "qwen2.5-coder:7b", o.userPrompt],
     getProjectCommandDirs: () => [],
     getUserCommandDirs: () => [],
     getProjectSkillDirs: () => [],

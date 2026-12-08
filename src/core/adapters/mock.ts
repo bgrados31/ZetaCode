@@ -13,152 +13,9 @@ import type {
   Thread,
 } from "../contracts/types";
 
-const MOCK_HARNESSES: HarnessCapabilities[] = [
-  {
-    id: "claude-code",
-    displayName: "Claude Code",
-    shortName: "Claude",
-    connected: true,
-    supportsSteering: true,
-    supportsPlan: true,
-    supportsWorktrees: true,
-    reasoningLevels: ["low", "medium", "high", "max"],
-    accessModes: ["supervised", "auto-accept-edits", "auto", "full-access"],
-    defaultModel: "claude-opus-4.6",
-    models: [
-      { id: "claude-opus-4.6", label: "Opus 4.6", contextWindow: 200_000, tier: "flagship", note: "Deepest architecture & multi-file" },
-      { id: "claude-sonnet-4.6", label: "Sonnet 4.6", contextWindow: 200_000, tier: "balanced", note: "Daily driver for coding" },
-      { id: "claude-haiku-4.5", label: "Haiku 4.5", contextWindow: 200_000, tier: "fast", note: "Instant edits & triage" },
-    ],
-  },
-  {
-    id: "codex",
-    displayName: "Codex CLI",
-    shortName: "Codex",
-    connected: true,
-    supportsSteering: true,
-    supportsPlan: true,
-    supportsWorktrees: true,
-    reasoningLevels: ["low", "medium", "high", "xhigh"],
-    accessModes: ["supervised", "auto", "full-access"],
-    defaultModel: "gpt-5.3-codex",
-    models: [
-      { id: "gpt-5.3-codex", label: "GPT-5.3 Codex", contextWindow: 256_000, tier: "flagship", note: "Top autonomous coding" },
-      { id: "o4-pro", label: "o4 Pro", contextWindow: 200_000, tier: "reasoning", note: "Hard debugging & proofs" },
-      { id: "gpt-5.2-mini", label: "GPT-5.2 Mini", contextWindow: 128_000, tier: "fast", note: "Low-latency tasks" },
-    ],
-  },
-  {
-    id: "antigravity",
-    displayName: "Antigravity (agy)",
-    shortName: "Antigravity",
-    connected: true,
-    supportsSteering: true,
-    supportsPlan: true,
-    supportsWorktrees: true,
-    reasoningLevels: ["low", "medium", "high", "max"],
-    accessModes: ["supervised", "auto-accept-edits", "auto", "full-access"],
-    defaultModel: "gemini-2.5-pro",
-    models: [
-      { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", contextWindow: 1_000_000, tier: "flagship", note: "1M context + multimodal" },
-      { id: "claude-sonnet-4.6-agy", label: "Sonnet 4.6 (AGY)", contextWindow: 200_000, tier: "balanced", note: "Balanced agentic flow" },
-      { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash", contextWindow: 1_000_000, tier: "fast", note: "Ultra-fast 1M context" },
-    ],
-  },
-  {
-    id: "opencode",
-    displayName: "OpenCode + SubQ",
-    shortName: "OpenCode",
-    connected: true,
-    supportsSteering: false,
-    supportsPlan: true,
-    supportsWorktrees: true,
-    reasoningLevels: ["low", "medium", "high", "max"],
-    accessModes: ["supervised", "auto-accept-edits", "full-access"],
-    defaultModel: "opencode/subq-savant-1.4-free",
-    models: [
-      { id: "opencode/subq-savant-1.4-free", label: "SubQ Savant 1.4", contextWindow: 512_000, tier: "reasoning", note: "Repo audits & deep research" },
-      { id: "opencode/deepseek-v4.1-flash-free", label: "DeepSeek V4.1 Flash", contextWindow: 256_000, tier: "free", note: "Fast free reasoning" },
-      { id: "opencode/subq-snap", label: "SubQ Snap", contextWindow: 128_000, tier: "fast", note: "Cheap summaries & checks" },
-    ],
-  },
-  {
-    id: "gemini",
-    displayName: "Gemini CLI",
-    shortName: "Gemini",
-    connected: true,
-    supportsSteering: true,
-    supportsPlan: true,
-    supportsWorktrees: true,
-    reasoningLevels: ["low", "medium", "high"],
-    accessModes: ["supervised", "auto-accept-edits", "full-access"],
-    defaultModel: "gemini-2.5-pro-cli",
-    models: [
-      { id: "gemini-2.5-pro-cli", label: "Gemini 2.5 Pro", contextWindow: 1_000_000, tier: "flagship", note: "Huge codebase analysis" },
-      { id: "gemini-2.5-flash-cli", label: "Gemini 2.5 Flash", contextWindow: 1_000_000, tier: "fast", note: "Quick terminal commands" },
-    ],
-  },
-  {
-    id: "devin",
-    displayName: "Devin CLI",
-    shortName: "Devin",
-    connected: true,
-    supportsSteering: true,
-    supportsPlan: true,
-    supportsWorktrees: true,
-    reasoningLevels: ["low", "medium", "high"],
-    accessModes: ["supervised", "auto-accept-edits", "auto", "full-access"],
-    defaultModel: "auto",
-    models: [
-      { id: "auto", label: "Devin Default", contextWindow: 200_000, tier: "flagship", note: "Uses Devin CLI active model & skills" },
-    ],
-  },
-  {
-    id: "cursor",
-    displayName: "Cursor Agent",
-    shortName: "Cursor",
-    connected: false,
-    supportsSteering: true,
-    supportsPlan: true,
-    supportsWorktrees: true,
-    reasoningLevels: ["low", "medium", "high"],
-    accessModes: ["supervised", "auto-accept-edits", "full-access"],
-    defaultModel: "auto",
-    models: [
-      { id: "auto", label: "Cursor Auto", contextWindow: 200_000, tier: "flagship", note: "Uses Cursor Agent CLI model" },
-    ],
-  },
-  {
-    id: "grok",
-    displayName: "Grok CLI",
-    shortName: "Grok",
-    connected: false,
-    supportsSteering: true,
-    supportsPlan: false,
-    supportsWorktrees: true,
-    reasoningLevels: ["low", "medium", "high"],
-    accessModes: ["auto", "full-access"],
-    defaultModel: "auto",
-    models: [
-      { id: "auto", label: "Grok Default", contextWindow: 256_000, tier: "flagship", note: "xAI Grok Build CLI" },
-    ],
-  },
-  {
-    id: "aider",
-    displayName: "Aider",
-    shortName: "Aider",
-    connected: false,
-    supportsSteering: false,
-    supportsPlan: true,
-    supportsWorktrees: true,
-    reasoningLevels: ["medium"],
-    accessModes: ["auto-accept-edits", "full-access"],
-    defaultModel: "auto",
-    models: [
-      { id: "auto", label: "Aider Configured", contextWindow: 200_000, tier: "balanced", note: "Uses ~/.aider.conf.yml model" },
-    ],
-  },
-];
+import { BUILTIN_HARNESSES } from "../harnesses";
+
+const MOCK_HARNESSES: readonly HarnessCapabilities[] = BUILTIN_HARNESSES;
 
 const MOCK_PROJECTS: Project[] = [
   {
@@ -254,7 +111,7 @@ const INITIAL_THREADS: Thread[] = [
     branch: "feat/phase-1-ui",
     worktreePath: ".worktrees/phase-1-ui",
     activeProvider: "claude-code",
-    activeModel: "claude-sonnet-4.6",
+    activeModel: "sonnet",
     reasoningLevel: "high",
     accessMode: "auto-accept-edits",
     planMode: false,
@@ -300,7 +157,7 @@ const INITIAL_THREADS: Thread[] = [
     branch: "feat/ws-journal",
     worktreePath: ".worktrees/ws-journal",
     activeProvider: "codex",
-    activeModel: "gpt-5.3-codex",
+    activeModel: "default",
     reasoningLevel: "high",
     accessMode: "supervised",
     planMode: false,
@@ -338,7 +195,7 @@ const INITIAL_THREADS: Thread[] = [
     status: "awaiting_input",
     branch: "main",
     activeProvider: "opencode",
-    activeModel: "opencode/subq-savant-1.4",
+    activeModel: "opencode/subq-savant-1.4-free",
     reasoningLevel: "high",
     accessMode: "auto",
     planMode: true,
@@ -391,7 +248,7 @@ const INITIAL_MESSAGES: Record<string, Message[]> = {
       threadId: "thread-1",
       role: "assistant",
       provider: "codex",
-      model: "gpt-5.3-codex",
+      model: "default",
       createdAt: "11:33 AM",
       blocks: [
         {
@@ -466,7 +323,7 @@ const INITIAL_MESSAGES: Record<string, Message[]> = {
       threadId: "thread-2",
       role: "assistant",
       provider: "codex",
-      model: "gpt-5.3-codex",
+      model: "default",
       createdAt: "11:21 AM",
       blocks: [
         {
@@ -618,7 +475,7 @@ export class MockAdapter implements AgentBackendAdapter {
   }
 
   async listHarnesses(): Promise<HarnessCapabilities[]> {
-    return structuredClone(MOCK_HARNESSES);
+    return structuredClone([...MOCK_HARNESSES]);
   }
 
   async listCommands(providerId: ProviderId): Promise<SlashCommandDef[]> {
