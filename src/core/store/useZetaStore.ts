@@ -727,7 +727,10 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
       openInspectorFiles: s.openInspectorFiles.includes(filePath)
         ? s.openInspectorFiles
         : [...s.openInspectorFiles, filePath],
-      inspectorTab: "diff",
+      openInspectorTabs: s.openInspectorTabs.includes("files")
+        ? s.openInspectorTabs
+        : [...s.openInspectorTabs, "files"],
+      inspectorTab: "files",
       inspectorOpen: true,
       inspectorPulseSeq: s.inspectorPulseSeq + 1,
     })),
@@ -1306,8 +1309,11 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
             [threadId]: { ...cur, changedFiles: diffs },
           },
           openInspectorFiles: diffs.slice(0, 4).map((d) => d.path),
+          openInspectorTabs: s.openInspectorTabs.includes("files")
+            ? s.openInspectorTabs
+            : [...s.openInspectorTabs, "files"],
           selectedFilePath: diffs[0]?.path ?? s.selectedFilePath,
-          inspectorTab: "diff",
+          inspectorTab: "files",
           inspectorOpen: true,
         };
       });

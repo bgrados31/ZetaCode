@@ -14,15 +14,18 @@ import {
   Copy,
   ExternalLink,
   Eye,
+  FileDiff,
   FoldVertical,
   Pencil,
   RotateCcw,
   Save,
   Search,
   WrapText,
+  X,
 } from "lucide-react";
 import { AsciiMatrixSurface } from "../../components/ui/AsciiSignal";
 import { Badge } from "../../components/ui/Badge";
+import type { FileChange } from "../../core/contracts/types";
 import { useSettingsStore } from "../../core/store/useSettingsStore";
 import { cn } from "../../lib/cn";
 import { detectLanguageLabel, highlightCodeLine } from "../../lib/syntaxHighlight";
@@ -39,6 +42,10 @@ import {
 interface ProjectFilesPanelProps {
   projectPath: string;
   initialFilePath?: string | null;
+  changedFiles?: FileChange[];
+  openFilePaths?: string[];
+  onSelectOpenFile?: (path: string) => void;
+  onCloseOpenFile?: (path: string) => void;
   onReferenceInChat?: (relativePath: string) => void;
   onActiveFileChange?: (file: { relativePath: string; content: string } | null) => void;
 }
@@ -52,6 +59,10 @@ function formatBytes(bytes: number): string {
 export function ProjectFilesPanel({
   projectPath,
   initialFilePath,
+  changedFiles = [],
+  openFilePaths = [],
+  onSelectOpenFile,
+  onCloseOpenFile,
   onReferenceInChat,
   onActiveFileChange,
 }: ProjectFilesPanelProps) {
@@ -66,6 +77,7 @@ export function ProjectFilesPanel({
 
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [openFile, setOpenFile] = useState<ProjectFileContent | null>(null);
+  const [viewMode, setViewMode] = useState<"file" | "diff">("file");
   const [loadingFile, setLoadingFile] = useState(false);
   const [wrapLines, setWrapLines] = useState(false);
   const [copiedFile, setCopiedFile] = useState(false);
@@ -74,6 +86,18 @@ export function ProjectFilesPanel({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedFlash, setSavedFlash] = useState(false);
+
+  const activeDiff = useMemo(
+    () =>
+      selectedPath
+        ? changedFiles.find(
+            (f) =>
+              f.path === selectedPath ||
+              f.path.replace(/\\/g, "/") === selectedPath.replace(/\\/g, "/"),
+          ) ?? null
+        : null,
+    [changedFiles, selectedPath],
+  );
 
   const isDirty = isEditing && openFile !== null && draft !== openFile.content;
 
@@ -110,13 +134,32 @@ export function ProjectFilesPanel({
   }, [projectPath, loadFolder, onActiveFileChange]);
 
   const openFileByRelativePath = useCallback(
-    async (relativePath: string) => {
-      if (!projectPath || !isTauriRuntime()) return;
+    async (relativePath: string, preferDiff = false) => {
       setSelectedPath(relativePath);
-      setLoadingFile(true);
       setError(null);
       setSaveError(null);
       setIsEditing(false);
+
+      const matchingDiff = changedFiles.find(
+        (f) =>
+          f.path === relativePath ||
+          f.path.replace(/\\/g, "/") === relativePath.replace(/\\/g, "/"),
+      );
+      setViewMode(
+        matchingDiff && (preferDiff || !isTauriRuntime()) ? "diff" : "file",
+      );
+
+      if (!projectPath || !isTauriRuntime()) {
+        setOpenFile(null);
+        onActiveFileChange?.(
+          matchingDiff
+            ? { relativePath: matchingDiff.path, content: matchingDiff.diff }
+            : null,
+        );
+        return;
+      }
+
+      setLoadingFile(true);
       try {
         const content = await readProjectFileNative(projectPath, relativePath);
         setOpenFile(content);
@@ -124,20 +167,27 @@ export function ProjectFilesPanel({
         onActiveFileChange?.(
           content && !content.isBinary
             ? { relativePath: content.relativePath, content: content.content }
-            : null,
+            : matchingDiff
+              ? { relativePath: matchingDiff.path, content: matchingDiff.diff }
+              : null,
         );
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        setOpenFile(null);
+        if (!matchingDiff) {
+          setError(err instanceof Error ? err.message : String(err));
+        } else {
+          setViewMode("diff");
+        }
       } finally {
         setLoadingFile(false);
       }
     },
-    [projectPath, onActiveFileChange],
+    [changedFiles, projectPath, onActiveFileChange],
   );
 
   useEffect(() => {
     if (initialFilePath && initialFilePath !== selectedPath) {
-      void openFileByRelativePath(initialFilePath);
+      void openFileByRelativePath(initialFilePath, true);
     }
   }, [initialFilePath, selectedPath, openFileByRelativePath]);
 
@@ -277,7 +327,26 @@ export function ProjectFilesPanel({
     [openFile],
   );
 
-  if (!isTauriRuntime()) {
+  const parsedDiffLines = useMemo(() => {
+    if (!activeDiff) return [];
+    let lineNo = 1;
+    return activeDiff.diff.split("\n").map((line) => {
+      const isAdd = line.startsWith("+") && !line.startsWith("+++");
+      const isDel = line.startsWith("-") && !line.startsWith("---");
+      const isHunk = line.startsWith("@@");
+      if (isHunk) {
+        const m = line.match(/\+(\d+)/);
+        if (m) lineNo = Number(m[1]);
+      }
+      const displayNo = isHunk ? "···" : isDel ? "−" : String(lineNo++);
+      const prefix = isAdd ? "+" : isDel ? "-" : "";
+      const codeBody = isAdd || isDel ? line.slice(1) : line;
+      const spans = isHunk ? null : highlightCodeLine(codeBody, activeDiff.path);
+      return { line, isAdd, isDel, isHunk, displayNo, prefix, spans };
+    });
+  }, [activeDiff]);
+
+  if (!isTauriRuntime() && changedFiles.length === 0 && openFilePaths.length === 0) {
     return (
       <div className="flex items-center justify-center h-full rounded-xl border border-edge bg-card/50 p-6 text-xs text-muted text-center">
         Project File Explorer reads your local workspace inside the ZetaCode
@@ -286,10 +355,12 @@ export function ProjectFilesPanel({
     );
   }
 
-  const fullAbsolutePath = openFile
-    ? `${projectPath.replace(/[\\/]$/, "")}/${openFile.relativePath}`
+  const activeRelativePath = openFile?.relativePath ?? activeDiff?.path ?? selectedPath ?? "";
+  const fullAbsolutePath = activeRelativePath
+    ? `${projectPath.replace(/[\\/]$/, "")}/${activeRelativePath}`
     : "";
-  const langLabel = openFile ? detectLanguageLabel(openFile.relativePath) : "";
+  const langLabel = activeRelativePath ? detectLanguageLabel(activeRelativePath) : "";
+  const showingDiff = Boolean(activeDiff) && (viewMode === "diff" || !openFile);
 
   return (
     <div className="flex flex-col h-full min-h-0 rounded-xl border border-edge bg-terminal/60 overflow-hidden">
@@ -493,16 +564,100 @@ export function ProjectFilesPanel({
               {error}
             </div>
           )}
-          <div className="space-y-0.5">{renderTreeNodes("", 0)}</div>
+          {isTauriRuntime() ? (
+            <div className="space-y-0.5">{renderTreeNodes("", 0)}</div>
+          ) : (
+            <div className="space-y-0.5">
+              {changedFiles
+                .filter((f) => !query || f.path.toLowerCase().includes(query))
+                .map((f) => {
+                  const name = f.path.split("/").pop() ?? f.path;
+                  const isSel = selectedPath === f.path;
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => void openFileByRelativePath(f.path, true)}
+                      className={cn(
+                        "w-full flex items-center justify-between gap-1.5 px-2 py-1 rounded-md text-left text-[12px] transition-colors cursor-pointer",
+                        isSel
+                          ? "bg-accent/14 text-ink font-medium"
+                          : "text-muted hover:text-ink hover:bg-raised/60",
+                      )}
+                    >
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        <FileIcon fileName={name} autoAssign className="w-4 h-4 shrink-0" />
+                        <span className="truncate font-mono text-[11.5px]">{name}</span>
+                      </span>
+                      <span className="font-mono text-[10px] shrink-0 flex items-center gap-1">
+                        {f.additions > 0 && <span className="text-success">+{f.additions}</span>}
+                        {f.deletions > 0 && <span className="text-danger">-{f.deletions}</span>}
+                      </span>
+                    </button>
+                  );
+                })}
+            </div>
+          )}
         </div>
 
-        {/* Right Code Viewer */}
+        {/* Right Code / Diff Viewer */}
         <div className="flex-1 min-w-0 flex flex-col bg-terminal overflow-hidden">
-          {loadingFile ? (
+          {/* Integrated Open File Tabs inside Files */}
+          {openFilePaths.length > 0 && (
+            <div className="flex items-center gap-1 px-2 py-1 border-b border-edge/60 bg-shell/70 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden shrink-0">
+              {openFilePaths.map((fp) => {
+                const name = fp.split("/").pop() ?? fp;
+                const isTabActive = activeRelativePath === fp;
+                const diffMeta = changedFiles.find((c) => c.path === fp);
+                return (
+                  <div
+                    key={fp}
+                    role="tab"
+                    aria-selected={isTabActive}
+                    onClick={() => {
+                      onSelectOpenFile?.(fp);
+                      void openFileByRelativePath(fp, Boolean(diffMeta));
+                    }}
+                    onMouseDown={(e) => {
+                      if (e.button === 1) {
+                        e.preventDefault();
+                        onCloseOpenFile?.(fp);
+                      }
+                    }}
+                    title={fp}
+                    className={cn(
+                      "group inline-flex items-center gap-1.5 pl-2 pr-1 h-6 rounded-md text-[11px] font-mono whitespace-nowrap transition-colors cursor-pointer shrink-0 border",
+                      isTabActive
+                        ? "bg-accent/14 text-accent border-accent/35"
+                        : "bg-raised/40 text-muted hover:text-ink border-edge/50",
+                    )}
+                  >
+                    <FileIcon fileName={name} autoAssign className="h-3 w-3 shrink-0" />
+                    <span className="max-w-[140px] truncate">{name}</span>
+                    {onCloseOpenFile && (
+                      <button
+                        type="button"
+                        aria-label={`Close ${name}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onCloseOpenFile(fp);
+                        }}
+                        className="flex items-center justify-center h-4 w-4 rounded hover:bg-raised-hover text-faint hover:text-ink transition-opacity shrink-0 cursor-pointer"
+                      >
+                        <X className="h-2.5 w-2.5" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {loadingFile && !activeDiff ? (
             <div className="flex-1 flex items-center justify-center text-xs font-mono text-faint">
               Loading file…
             </div>
-          ) : !openFile ? (
+          ) : !openFile && !activeDiff ? (
             <div className="flex-1 flex items-center justify-center text-xs text-faint select-none">
               Choose a file to see it here
             </div>
@@ -516,12 +671,12 @@ export function ProjectFilesPanel({
                 />
                 <div className="relative z-10 flex items-center gap-1.5 min-w-0">
                   <FileIcon
-                    fileName={openFile.relativePath.split("/").pop() ?? ""}
+                    fileName={activeRelativePath.split("/").pop() ?? ""}
                     autoAssign
                     className="w-3.5 h-3.5 shrink-0"
                   />
                   <span className="font-mono text-[11px] text-ink/90 truncate">
-                    {openFile.relativePath}
+                    {activeRelativePath}
                   </span>
                   {isDirty && (
                     <span
@@ -535,9 +690,53 @@ export function ProjectFilesPanel({
                     </span>
                   )}
                 </div>
-                <span className="relative z-10 font-mono text-[10px] text-faint shrink-0">
-                  {openFile.lineCount} lines · {formatBytes(openFile.size)}
-                </span>
+
+                <div className="relative z-10 flex items-center gap-2 shrink-0">
+                  {activeDiff && (
+                    <div className="inline-flex items-center p-0.5 rounded-md border border-edge bg-raised/70 text-[10.5px]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsEditing(false);
+                          setViewMode("diff");
+                        }}
+                        className={cn(
+                          "inline-flex items-center gap-1 px-1.5 py-0.5 rounded transition-colors cursor-pointer",
+                          showingDiff
+                            ? "bg-card text-accent font-medium"
+                            : "text-muted hover:text-ink",
+                        )}
+                      >
+                        <FileDiff className="w-3 h-3" />
+                        <span>Diff</span>
+                      </button>
+                      {openFile && (
+                        <button
+                          type="button"
+                          onClick={() => setViewMode("file")}
+                          className={cn(
+                            "px-1.5 py-0.5 rounded transition-colors cursor-pointer",
+                            !showingDiff
+                              ? "bg-card text-ink font-medium"
+                              : "text-muted hover:text-ink",
+                          )}
+                        >
+                          File
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  <span className="font-mono text-[10px] text-faint shrink-0">
+                    {showingDiff && activeDiff ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="text-success">+{activeDiff.additions}</span>
+                        <span className="text-danger">-{activeDiff.deletions}</span>
+                      </span>
+                    ) : openFile ? (
+                      `${openFile.lineCount} lines · ${formatBytes(openFile.size)}`
+                    ) : null}
+                  </span>
+                </div>
               </div>
 
               {saveError && (
@@ -547,11 +746,65 @@ export function ProjectFilesPanel({
               )}
 
               <div className="flex-1 min-h-0 overflow-auto font-mono text-[12px] leading-[22px] py-1.5 flex flex-col">
-                {openFile.isBinary ? (
+                {showingDiff && activeDiff ? (
+                  <div
+                    data-selection-source={`diff:${activeDiff.path}`}
+                    className={cn(!wrapLines && "min-w-max")}
+                  >
+                    {parsedDiffLines.map((row, idx) => (
+                      <div
+                        key={idx}
+                        data-line-number={/^\d+$/.test(row.displayNo) ? row.displayNo : undefined}
+                        className={cn(
+                          "flex items-stretch",
+                          row.isAdd && "bg-success-soft/55 border-l-2 border-success/70",
+                          row.isDel && "bg-danger-soft/55 border-l-2 border-danger/70",
+                          row.isHunk && "bg-accent/8 text-accent/85 my-1 border-y border-edge/50",
+                          !row.isAdd &&
+                            !row.isDel &&
+                            !row.isHunk &&
+                            "hover:bg-raised/30 border-l-2 border-transparent",
+                        )}
+                      >
+                        <span className="w-11 px-2 text-right text-[10.5px] text-faint/60 select-none shrink-0 border-r border-edge/40">
+                          {row.displayNo}
+                        </span>
+                        {row.isHunk ? (
+                          <span className="px-3 whitespace-pre flex-1 text-[11px]">
+                            {row.line}
+                          </span>
+                        ) : (
+                          <span
+                            className={cn(
+                              "px-3 flex-1 text-ink/95",
+                              wrapLines ? "whitespace-pre-wrap break-all" : "whitespace-pre",
+                            )}
+                          >
+                            {row.prefix && (
+                              <span
+                                className={cn(
+                                  "inline-block w-3.5 select-none font-bold",
+                                  row.isAdd ? "text-success" : "text-danger",
+                                )}
+                              >
+                                {row.prefix}
+                              </span>
+                            )}
+                            {row.spans?.map((sp, sIdx) => (
+                              <span key={sIdx} className={sp.className}>
+                                {sp.text}
+                              </span>
+                            ))}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : openFile?.isBinary ? (
                   <div className="py-12 text-center text-xs text-faint">
                     Binary file ({formatBytes(openFile.size)}) — cannot preview inline.
                   </div>
-                ) : isEditing ? (
+                ) : isEditing && openFile ? (
                   <textarea
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
@@ -578,7 +831,7 @@ export function ProjectFilesPanel({
                       wrapLines ? "whitespace-pre-wrap" : "whitespace-pre overflow-x-auto",
                     )}
                   />
-                ) : (
+                ) : openFile ? (
                   <div
                     data-selection-source={`file:${openFile.relativePath}`}
                     className={cn(!wrapLines && "min-w-max")}
@@ -617,7 +870,7 @@ export function ProjectFilesPanel({
                       </div>
                     )}
                   </div>
-                )}
+                ) : null}
               </div>
             </>
           )}

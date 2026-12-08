@@ -984,54 +984,6 @@ function InspectorBody() {
         </Button>
       </div>
 
-      {/* Row 2: Dedicated Open Code / Diff File Tabs Strip (only shown when files are open) */}
-      {openInspectorFiles.length > 0 && (
-        <div className="relative z-10 flex items-center gap-1 px-2 py-1 border-b border-edge/50 bg-bg/35 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden shrink-0">
-          <span className="text-[10px] font-mono uppercase tracking-wider text-faint px-1 shrink-0">
-            Open
-          </span>
-          {openInspectorFiles.map((filePath) => {
-            const name = filePath.split("/").pop() ?? filePath;
-            const isActive = inspectorTab === "diff" && activeFile?.path === filePath;
-            return (
-              <div
-                key={filePath}
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => openFileInInspector(filePath)}
-                onMouseDown={(e) => {
-                  if (e.button === 1) {
-                    e.preventDefault();
-                    closeInspectorFile(filePath);
-                  }
-                }}
-                title={filePath}
-                className={cn(
-                  "group relative overflow-hidden inline-flex items-center gap-1.5 pl-2 pr-1 h-6 rounded-md text-[11px] font-mono whitespace-nowrap transition-colors duration-150 cursor-pointer shrink-0 border",
-                  isActive
-                    ? "bg-accent/14 text-accent border-accent/35"
-                    : "bg-raised/40 text-muted hover:text-ink border-edge/50",
-                )}
-              >
-                <FileCode2 className="h-3 w-3 shrink-0 opacity-85" />
-                <span className="max-w-[140px] truncate">{name}</span>
-                <button
-                  type="button"
-                  aria-label={`Close ${name}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    closeInspectorFile(filePath);
-                  }}
-                  className="flex items-center justify-center h-4 w-4 rounded hover:bg-raised-hover text-faint hover:text-ink transition-opacity shrink-0 cursor-pointer"
-                >
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
       {/* Tab Content (lazy-loaded panels, kept mounted without key-remounting) */}
       <div
         className={cn(
@@ -1121,7 +1073,11 @@ function InspectorBody() {
         {inspectorTab === "files" && (
           <ProjectFilesPanel
             projectPath={projectPath}
-            initialFilePath={filesInitialPath}
+            initialFilePath={filesInitialPath ?? selectedFilePath}
+            changedFiles={files}
+            openFilePaths={openInspectorFiles}
+            onSelectOpenFile={openFileInInspector}
+            onCloseOpenFile={closeInspectorFile}
             onReferenceInChat={handleReferenceFileInChat}
             onActiveFileChange={setActiveViewedFile}
           />
