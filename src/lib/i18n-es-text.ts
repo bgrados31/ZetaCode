@@ -393,4 +393,12 @@ export const ES_TEXT: Readonly<Record<string, string>> = {
   "Working tree clean.": "Árbol de trabajo limpio.",
   "ZetaCode Internal Browser": "Navegador interno de ZetaCode",
   "ZetaCode Search": "Búsqueda de ZetaCode",
+
+  // ── About / diagnostics ──
+  Diagnostics: "Diagnóstico",
+  "Copy diagnostics": "Copiar diagnóstico",
+  "Diagnostics copied to clipboard": "Diagnóstico copiado al portapapeles",
+  "Could not copy diagnostics": "No se pudo copiar el diagnóstico",
+  "Versions, platform and detected providers for bug reports. No emails or file paths.":
+    "Versiones, plataforma y proveedores detectados para reportar errores. Sin emails ni rutas.",
 };

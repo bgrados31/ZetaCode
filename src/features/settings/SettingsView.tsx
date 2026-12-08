@@ -64,6 +64,7 @@ import {
   type AppUpdateInfo,
 } from "../../lib/tauri";
 import { ConnectionsPanel } from "./ConnectionsPanel";
+import { CopyDiagnosticsRow } from "./CopyDiagnosticsRow";
 import { McpServersPanel } from "./McpServersPanel";
 import { ProjectsSettingsPanel } from "./ProjectsSettingsPanel";
 import { ProvidersPanel } from "./ProvidersPanel";
@@ -1341,7 +1342,7 @@ export function SettingsView() {
                             <DecodeText text="ZetaCode" durationMs={320} />
                           </span>
                           <Badge variant="accent">
-                            v{updateInfo?.currentVersion ?? "0.1.0"}
+                            v{updateInfo?.currentVersion ?? __APP_VERSION__}
                           </Badge>
                         </div>
                         <div className="font-mono text-[11px] text-faint mt-0.5">
@@ -1415,6 +1416,8 @@ export function SettingsView() {
                       <span>{tx("Open Data Folder")}</span>
                     </Button>
                   </div>
+
+                  <CopyDiagnosticsRow />
 
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-edge">
                     <div>

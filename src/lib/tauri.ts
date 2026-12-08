@@ -495,8 +495,8 @@ export async function checkAppUpdateNative(): Promise<AppUpdateInfo> {
     return invoke<AppUpdateInfo>("check_app_update");
   }
   return {
-    currentVersion: "0.1.0",
-    latestVersion: "0.1.0",
+    currentVersion: __APP_VERSION__,
+    latestVersion: __APP_VERSION__,
     updateAvailable: false,
     releaseUrl: "https://github.com/bgrados31/ZetaCode/releases",
     releaseNotes: null,

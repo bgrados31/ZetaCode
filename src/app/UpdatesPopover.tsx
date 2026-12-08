@@ -152,7 +152,7 @@ export function UpdatesPopover() {
                   <div className="text-[11px] text-faint truncate">
                     {appUpdate?.updateAvailable
                       ? `v${appUpdate.latestVersion} ${t("updates.isReady")}`
-                      : `v${appUpdate?.currentVersion ?? "0.1.0"} · ${t("updates.upToDate")}`}
+                      : `v${appUpdate?.currentVersion ?? __APP_VERSION__} · ${t("updates.upToDate")}`}
                   </div>
                 </div>
               </div>
