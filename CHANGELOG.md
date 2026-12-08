@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.8.6] - 2026-12-08
+
+### Added
+- curved tree connectors for project threads, roomier rows, corner-hugging resize highlight (62817ed)
+- update ZetaCode in place instead of opening GitHub (8c2b6b5)
+
+### Fixed
+- smooth expand/restore — animate width, hide chat reflow, drop matrix burst (138e1ad)
+- use the real accent-fg token (accent-ink was undefined, hiding text on accent fills) (29e445a)
+- list only items that actually have an update (40b0dbd)
+
 ## [0.8.5] - 2026-12-08
 
 ### Added
