@@ -56,6 +56,13 @@ export interface QueuedPrompt {
   createdAt: string;
 }
 
+export interface ComposerSnippet {
+  id: string;
+  label: string;
+  sourceKind: "file" | "diff" | "terminal" | "chat";
+  content: string;
+}
+
 interface ZetaState {
   adapter: AgentBackendAdapter;
   initialized: boolean;
@@ -89,6 +96,8 @@ interface ZetaState {
   addProjectModalOpen: boolean;
   toastMessage: string | null;
   queuedPromptsByThread: Record<string, QueuedPrompt[]>;
+  composerSnippets: ComposerSnippet[];
+  pendingDraftAppend: { seq: number; text: string } | null;
 
   // Actions
   init: () => Promise<void>;
@@ -129,6 +138,11 @@ interface ZetaState {
   setCommandPaletteOpen: (open: boolean) => void;
   setAddProjectModalOpen: (open: boolean) => void;
   showToast: (msg: string) => void;
+  appendToComposerDraft: (text: string) => void;
+  clearPendingDraftAppend: () => void;
+  addComposerSnippet: (snippet: Omit<ComposerSnippet, "id">) => void;
+  removeComposerSnippet: (id: string) => void;
+  clearComposerSnippets: () => void;
 
   // Thread composer actions
   sendMessage: (content: string) => Promise<void>;
@@ -256,6 +270,8 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
   addProjectModalOpen: false,
   toastMessage: null,
   queuedPromptsByThread: {},
+  composerSnippets: [],
+  pendingDraftAppend: null,
 
   init: async () => {
     if (get().initialized) return;
@@ -777,6 +793,33 @@ export const useZetaStore = create<ZetaState>((set, get) => ({
       set({ toastMessage: null });
     }, 2800);
   },
+
+  appendToComposerDraft: (text) =>
+    set((s) => ({
+      activeView: "chat",
+      pendingDraftAppend: {
+        seq: (s.pendingDraftAppend?.seq ?? 0) + 1,
+        text,
+      },
+    })),
+
+  clearPendingDraftAppend: () => set({ pendingDraftAppend: null }),
+
+  addComposerSnippet: (snippet) =>
+    set((s) => ({
+      activeView: "chat",
+      composerSnippets: [
+        ...s.composerSnippets,
+        { ...snippet, id: `snip-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` },
+      ],
+    })),
+
+  removeComposerSnippet: (id) =>
+    set((s) => ({
+      composerSnippets: s.composerSnippets.filter((sn) => sn.id !== id),
+    })),
+
+  clearComposerSnippets: () => set({ composerSnippets: [] }),
 
   sendMessage: async (content) => {
     const state = get();

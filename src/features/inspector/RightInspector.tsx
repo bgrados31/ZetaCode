@@ -198,10 +198,14 @@ function DiffViewer({
       </div>
 
       {/* Full-height syntax-highlighted diff lines */}
-      <div className="flex-1 min-h-0 overflow-auto font-mono text-[12px] leading-[22px] py-1.5">
+      <div
+        data-selection-source={`diff:${file.path}`}
+        className="flex-1 min-h-0 overflow-auto font-mono text-[12px] leading-[22px] py-1.5"
+      >
         {parsedLines.map((row, idx) => (
             <div
               key={idx}
+              data-line-number={/^\d+$/.test(row.displayNo) ? row.displayNo : undefined}
               className={cn(
                 "flex items-stretch",
                 !wrapLines && "min-w-max",

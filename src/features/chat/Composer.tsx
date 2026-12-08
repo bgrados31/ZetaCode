@@ -105,6 +105,11 @@ export function Composer() {
   const sendMessage = useZetaStore((s) => s.sendMessage);
   const compactThreadContext = useZetaStore((s) => s.compactThreadContext);
   const fetchProviderCommands = useZetaStore((s) => s.fetchProviderCommands);
+  const composerSnippets = useZetaStore((s) => s.composerSnippets);
+  const removeComposerSnippet = useZetaStore((s) => s.removeComposerSnippet);
+  const clearComposerSnippets = useZetaStore((s) => s.clearComposerSnippets);
+  const pendingDraftAppend = useZetaStore((s) => s.pendingDraftAppend);
+  const clearPendingDraftAppend = useZetaStore((s) => s.clearPendingDraftAppend);
   const enqueuePrompt = useZetaStore((s) => s.enqueuePrompt);
   const removeQueuedPrompt = useZetaStore((s) => s.removeQueuedPrompt);
   const sendQueuedPromptNow = useZetaStore((s) => s.sendQueuedPromptNow);
@@ -180,6 +185,18 @@ export function Composer() {
     setMenuDismissed(false);
   }, [draft]);
 
+  // Apply text mentions / quotes pushed from global SelectionActionBar
+  useEffect(() => {
+    if (!pendingDraftAppend) return;
+    setDraft((prev) =>
+      prev && !prev.endsWith(" ") && !prev.endsWith("\n")
+        ? `${prev} ${pendingDraftAppend.text}`
+        : `${prev}${pendingDraftAppend.text}`,
+    );
+    clearPendingDraftAppend();
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  }, [pendingDraftAppend, clearPendingDraftAppend]);
+
   if (!thread || !activeThreadId) return null;
 
   const activeHarness =
@@ -188,7 +205,10 @@ export function Composer() {
   const activeProject = projects.find((p) => p.id === thread.projectId);
   const isWorking = thread.status === "working";
   const isMultiline =
-    draft.includes("\n") || draft.length > 72 || attachments.length > 0;
+    draft.includes("\n") ||
+    draft.length > 72 ||
+    attachments.length > 0 ||
+    composerSnippets.length > 0;
 
   // Detect `@query` at the end of the draft for instant file autocomplete
   const mentionPool =
@@ -395,12 +415,22 @@ export function Composer() {
   const usageDashOffset = ringCircumference * (1 - accountUsage.weekPct / 100);
 
   const handleSend = () => {
-    if (!draft.trim() && attachments.length === 0) return;
-    const prefix =
+    if (!draft.trim() && attachments.length === 0 && composerSnippets.length === 0) return;
+    const filePrefix =
       attachments.length > 0 ? `${attachments.join(" ")}\n` : "";
-    const text = `${prefix}${draft.trim()}`.trim();
+    const snippetPrefix =
+      composerSnippets.length > 0
+        ? `${composerSnippets
+            .map(
+              (sn) =>
+                `[Attached ${sn.label}]\n\`\`\`\n${sn.content}\n\`\`\``,
+            )
+            .join("\n\n")}\n\n`
+        : "";
+    const text = `${filePrefix}${snippetPrefix}${draft.trim()}`.trim();
     setDraft("");
     setAttachments([]);
+    if (composerSnippets.length > 0) clearComposerSnippets();
     if (textareaRef.current) textareaRef.current.style.height = "auto";
     if (isWorking) {
       enqueuePrompt(activeThreadId, text);
@@ -628,9 +658,33 @@ export function Composer() {
               <AsciiMatrixSurface mode="continuous" opacity={0.42} />
             </div>
           )}
-          {/* Dropped / attached file chips */}
-          {attachments.length > 0 && (
+          {/* Dropped files & selection-attached context snippet chips */}
+          {(attachments.length > 0 || composerSnippets.length > 0) && (
             <div className="flex flex-wrap items-center gap-1.5 px-1">
+              {composerSnippets.map((sn) => (
+                <span
+                  key={sn.id}
+                  title={sn.content.slice(0, 240)}
+                  className="inline-flex items-center gap-1.5 h-6 pl-2 pr-1 rounded-md border border-accent/35 bg-accent/12 text-[11.5px] font-mono text-ink"
+                >
+                  {sn.sourceKind === "terminal" ? (
+                    <Terminal className="h-3 w-3 text-accent shrink-0" />
+                  ) : sn.sourceKind === "file" || sn.sourceKind === "diff" ? (
+                    <FileCode2 className="h-3 w-3 text-accent shrink-0" />
+                  ) : (
+                    <Paperclip className="h-3 w-3 text-accent shrink-0" />
+                  )}
+                  <span className="truncate max-w-[200px]">{sn.label}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeComposerSnippet(sn.id)}
+                    aria-label={`Remove ${sn.label}`}
+                    className="flex items-center justify-center h-4 w-4 rounded hover:bg-raised text-faint hover:text-ink cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
               {attachments.map((name) => (
                 <span
                   key={name}

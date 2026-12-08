@@ -579,11 +579,18 @@ export function ProjectFilesPanel({
                     )}
                   />
                 ) : (
-                  <div className={cn(!wrapLines && "min-w-max")}>
+                  <div
+                    data-selection-source={`file:${openFile.relativePath}`}
+                    className={cn(!wrapLines && "min-w-max")}
+                  >
                     {fileLines.map((line, i) => {
                       const spans = highlightCodeLine(line, openFile.relativePath);
                       return (
-                        <div key={i} className="flex gap-3 hover:bg-raised/30 px-2">
+                        <div
+                          key={i}
+                          data-line-number={i + 1}
+                          className="flex gap-3 hover:bg-raised/30 px-2"
+                        >
                           <span className="w-9 text-right text-[10.5px] text-faint/55 select-none shrink-0 border-r border-edge/40 pr-2">
                             {i + 1}
                           </span>

@@ -325,7 +325,11 @@ export function ChatWorkspace() {
         }}
         className="relative z-10 flex-1 overflow-y-auto px-4 sm:px-8 pt-6 pb-40 scroll-smooth"
       >
-        <div ref={contentRef} className="mx-auto w-full max-w-[680px] space-y-8">
+        <div
+          ref={contentRef}
+          data-selection-source="chat"
+          className="mx-auto w-full max-w-[680px] space-y-8"
+        >
           {messages.length === 0 ? (
             <div
               key={activeThreadId ?? "deck"}

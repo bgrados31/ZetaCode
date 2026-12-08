@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect } from "react";
 import { AsciiMatrixSurface } from "./components/ui";
+import { SelectionActionBar } from "./components/ui/SelectionActionBar";
 import { ThemeSync } from "./app/ThemeSync";
 import { Titlebar } from "./app/Titlebar";
 import { useGlobalShortcuts } from "./app/useGlobalShortcuts";
@@ -100,6 +101,7 @@ export function App() {
       </div>
 
       <CommandPalette />
+      <SelectionActionBar />
       <Suspense fallback={null}>
         <AddProjectModal />
       </Suspense>

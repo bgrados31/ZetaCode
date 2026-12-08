@@ -681,7 +681,12 @@ export function IntegratedTerminal({
 
       {/* Crisp Monochrome Terminal Output Stream */}
       <div
-        onClick={() => inputRef.current?.focus()}
+        data-selection-source="terminal"
+        onClick={() => {
+          if (!window.getSelection()?.toString()) {
+            inputRef.current?.focus();
+          }
+        }}
         style={{ fontSize: `${terminalFontSize}px` }}
         className="relative z-10 flex-1 min-h-0 overflow-y-auto px-3.5 py-3 font-mono leading-[1.6] select-text"
       >
