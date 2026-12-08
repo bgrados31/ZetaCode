@@ -134,13 +134,60 @@ export function ChatWorkspace() {
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const activeTurnRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const pinnedToBottomRef = useRef(true);
   const lastScrollTopRef = useRef(0);
   const rafScrollRef = useRef<number | null>(null);
+  const prevThreadForScrollRef = useRef<string | null>(activeThreadId);
+  const prevLastUserIdRef = useRef<string | null>(null);
+
+  const isThreadWorking = useZetaStore((s) =>
+    s.activeThreadId ? s.threads[s.activeThreadId]?.status === "working" : false,
+  );
+
+  // Split transcript into earlier history + the active latest turn (starting at the last user prompt
+  // and any provider-handoff badge directly above it), so sending a new prompt pins it cleanly at the top.
+  const { earlierItems, activeTurnItems, lastUserMessageId } = useMemo(() => {
+    const items = windowedTranscript.items;
+    let splitIdx = -1;
+    let lastUserId: string | null = null;
+    for (let i = items.length - 1; i >= 0; i--) {
+      if (items[i].msg.role === "user") {
+        splitIdx = i;
+        lastUserId = items[i].msg.id;
+        // Include an immediately preceding system handoff pill inside the pinned turn
+        if (i > 0 && items[i - 1].msg.role === "system") {
+          splitIdx = i - 1;
+        }
+        break;
+      }
+    }
+    if (splitIdx < 0) {
+      return { earlierItems: items, activeTurnItems: [], lastUserMessageId: null };
+    }
+    return {
+      earlierItems: items.slice(0, splitIdx),
+      activeTurnItems: items.slice(splitIdx),
+      lastUserMessageId: lastUserId,
+    };
+  }, [windowedTranscript.items]);
 
   const lastMessageBlockCount =
     messages.length > 0 ? messages[messages.length - 1].blocks.length : 0;
+
+  const scrollToActiveTurnTop = (smooth = true) => {
+    const scroller = scrollRef.current;
+    const turnEl = activeTurnRef.current;
+    if (!scroller || !turnEl) return;
+    pinnedToBottomRef.current = true;
+    setShowJumpPill(false);
+    const targetTop = Math.max(0, turnEl.offsetTop - 20);
+    scroller.scrollTo({
+      top: targetTop,
+      behavior: smooth ? "smooth" : "auto",
+    });
+  };
 
   const scrollToLatest = (smooth = true) => {
     const el = scrollRef.current;
@@ -153,24 +200,53 @@ export function ChatWorkspace() {
     });
   };
 
-  // Re-pin & scroll smoothly on thread switch or new message arrival
+  // Pin new user prompts cleanly at the top of the viewport (preserving history above);
+  // on thread switches, snap to the latest turn/bottom immediately.
   useEffect(() => {
-    pinnedToBottomRef.current = true;
-    scrollToLatest(messages.length > 0);
-  }, [activeThreadId, messages.length]);
+    const switchedThread = prevThreadForScrollRef.current !== activeThreadId;
+    prevThreadForScrollRef.current = activeThreadId;
 
-  // Also follow whenever a new block (RateLimitCard, ApprovalCard, Tool, Text) mounts inside the latest message
+    if (switchedThread) {
+      prevLastUserIdRef.current = lastUserMessageId;
+      pinnedToBottomRef.current = true;
+      requestAnimationFrame(() => {
+        if (activeTurnRef.current) {
+          scrollToActiveTurnTop(false);
+        } else {
+          scrollToLatest(false);
+        }
+      });
+      return;
+    }
+
+    if (lastUserMessageId && lastUserMessageId !== prevLastUserIdRef.current) {
+      prevLastUserIdRef.current = lastUserMessageId;
+      requestAnimationFrame(() => {
+        scrollToActiveTurnTop(true);
+      });
+    }
+  }, [activeThreadId, lastUserMessageId]);
+
+  // Follow growing assistant replies ONLY once the active turn actually overflows the viewport
   useEffect(() => {
     if (!pinnedToBottomRef.current) return;
     const id = window.requestAnimationFrame(() => {
       const el = scrollRef.current;
+      const turnEl = activeTurnRef.current;
       if (!el || !pinnedToBottomRef.current) return;
-      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      if (turnEl) {
+        const turnOverflow = turnEl.offsetTop + turnEl.scrollHeight - (el.scrollTop + el.clientHeight);
+        if (turnOverflow > 40) {
+          el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+        }
+      } else {
+        el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      }
     });
     return () => window.cancelAnimationFrame(id);
   }, [lastMessageBlockCount]);
 
-  // Smoothly follow growing transcript height while streaming tokens or expanding tall cards
+  // Smoothly follow growing transcript height while streaming tokens (without pulling a short turn's prompt off-screen)
   useEffect(() => {
     const contentEl = contentRef.current;
     if (!contentEl) return;
@@ -181,7 +257,16 @@ export function ChatWorkspace() {
       rafScrollRef.current = window.requestAnimationFrame(() => {
         rafScrollRef.current = null;
         const scroller = scrollRef.current;
+        const turnEl = activeTurnRef.current;
         if (!scroller || isUiInteracting() || !pinnedToBottomRef.current) return;
+        if (turnEl) {
+          const turnBottom = turnEl.offsetTop + turnEl.scrollHeight;
+          const viewBottom = scroller.scrollTop + scroller.clientHeight;
+          if (turnBottom > viewBottom + 16) {
+            scroller.scrollTo({ top: scroller.scrollHeight, behavior: "auto" });
+          }
+          return;
+        }
         scroller.scrollTo({
           top: scroller.scrollHeight,
           behavior: "auto",
@@ -439,17 +524,13 @@ export function ChatWorkspace() {
                 </div>
               )}
 
-              {windowedTranscript.items.map(({ msg, isLatest, checkpointNumber }) => (
+              {earlierItems.map(({ msg, isLatest, checkpointNumber }) => (
                 <div
                   key={msg.id}
-                  style={
-                    isLatest
-                      ? undefined
-                      : {
-                          contentVisibility: "auto",
-                          containIntrinsicSize: "auto 160px",
-                        }
-                  }
+                  style={{
+                    contentVisibility: "auto",
+                    containIntrinsicSize: "auto 160px",
+                  }}
                 >
                   <MessageItem
                     message={msg}
@@ -458,6 +539,24 @@ export function ChatWorkspace() {
                   />
                 </div>
               ))}
+
+              {/* Active latest turn anchored at top of viewport with breathing room below */}
+              {activeTurnItems.length > 0 && (
+                <div
+                  ref={activeTurnRef}
+                  className="space-y-8 min-h-[calc(100dvh-230px)]"
+                >
+                  {activeTurnItems.map(({ msg, isLatest, checkpointNumber }) => (
+                    <div key={msg.id}>
+                      <MessageItem
+                        message={msg}
+                        isLatest={isLatest}
+                        checkpointNumber={checkpointNumber}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
             </>
           )}
           <div ref={bottomRef} />
@@ -507,7 +606,7 @@ export function ChatWorkspace() {
         </div>
       )}
 
-      {/* Floating "Jump to latest" pill when scrolled up */}
+      {/* Floating "New reply" / "Jump to latest" pill when scrolled up */}
       {showJumpPill && (
         <div className="pointer-events-none absolute inset-x-0 bottom-[104px] z-30 flex justify-center">
           <button
@@ -515,7 +614,10 @@ export function ChatWorkspace() {
             onClick={() => scrollToLatest(true)}
             className="pointer-events-auto inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-edge-strong bg-overlay text-xs font-medium text-ink shadow-lg hover:bg-raised-hover transition-colors cursor-pointer"
           >
-            <span>{t("chat.jumpLatest")}</span>
+            {isThreadWorking && (
+              <span className="h-1.5 w-1.5 rounded-full bg-accent animate-pulse" />
+            )}
+            <span>{isThreadWorking ? tx("New reply") : t("chat.jumpLatest")}</span>
             <ArrowDown className="h-3.5 w-3.5 text-muted" />
           </button>
         </div>

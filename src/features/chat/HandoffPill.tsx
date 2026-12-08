@@ -1,5 +1,6 @@
-import { ArrowRight, ArrowRightLeft, Layers } from "lucide-react";
-import { AsciiMatrixSurface, DecodeText } from "../../components/ui";
+import { ArrowRight } from "lucide-react";
+import { ProviderBrandIcon } from "../../components/ui";
+import type { ProviderId } from "../../core/contracts/types";
 import { useZetaStore } from "../../core/store/useZetaStore";
 import { tx } from "../../lib/i18n";
 
@@ -11,9 +12,8 @@ interface HandoffPillProps {
 }
 
 /**
- * Calm 60fps Matrix Context Bridge rendered whenever a thread switches providers.
- * Uses a continuous subtle Matrix background texture inside the capsule so the
- * provider transition reads cleanly with zero inline clutter.
+ * Clean right-aligned provider transition indicator (e.g. `Claude Code → Antigravity`)
+ * placed directly above the user prompt that triggered the handoff.
  */
 export function HandoffPill({
   fromProvider,
@@ -26,48 +26,31 @@ export function HandoffPill({
   const setInspectorTab = useZetaStore((s) => s.setInspectorTab);
 
   const fromName =
-    harnesses.find((h) => h.id === fromProvider)?.shortName ?? fromProvider;
+    harnesses.find((h) => h.id === fromProvider)?.displayName ?? fromProvider;
   const toName =
-    harnesses.find((h) => h.id === toProvider)?.shortName ?? toProvider;
+    harnesses.find((h) => h.id === toProvider)?.displayName ?? toProvider;
 
   const formattedTokens =
     tokensSent >= 1000 ? `${(tokensSent / 1000).toFixed(1)}k` : `${tokensSent}`;
-  const modeLabel = mode === "delta" ? "DELTA RESUME" : "COMPACT STATE";
+  const modeLabel = mode === "delta" ? "Delta resume" : "Compact state";
 
   return (
-    <div className="flex items-center gap-3 my-3 animate-[deckReveal_360ms_cubic-bezier(0.22,1,0.36,1)_both]">
-      <span className="flex-1 h-px bg-gradient-to-r from-transparent via-edge to-edge-strong/80" />
-
+    <div className="flex justify-end -mb-4 animate-[deckReveal_220ms_cubic-bezier(0.22,1,0.36,1)_both]">
       <button
         type="button"
         onClick={() => {
           setInspectorOpen(true);
           setInspectorTab("context");
         }}
-        title={tx("Click to inspect Compact Context State in side panel")}
-        className="group relative overflow-hidden inline-flex flex-wrap items-center justify-center gap-2.5 px-4 py-1.5 rounded-full border border-edge-strong hover:border-accent/45 bg-terminal transition-colors duration-200 text-xs text-muted cursor-pointer shadow-sm"
+        title={`${modeLabel} (${formattedTokens} tok) — ${tx("Click to inspect Compact Context State in side panel")}`}
+        className="group inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[12px] text-muted hover:text-ink hover:bg-raised/70 transition-colors cursor-pointer"
       >
-        {/* Crisp 60fps continuous Matrix background matching ApprovalCard's header strip */}
-        <AsciiMatrixSurface mode="continuous" opacity={0.24} />
-
-        <span className="relative z-10 inline-flex items-center gap-1.5">
-          <ArrowRightLeft className="h-3 w-3 text-accent shrink-0" />
-          <span className="font-medium text-ink/90">{fromName}</span>
-          <ArrowRight className="h-3 w-3 text-faint group-hover:text-accent group-hover:translate-x-0.5 transition-all shrink-0" />
-          <span className="font-semibold text-ink">{toName}</span>
-        </span>
-
-        <span className="relative z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-edge bg-card/85 font-mono text-[10px] tracking-[0.08em] text-ink/90">
-          <Layers className="h-2.5 w-2.5 text-accent" />
-          <DecodeText text={modeLabel} durationMs={460} />
-        </span>
-
-        <span className="relative z-10 font-mono text-[11px] text-muted group-hover:text-ink transition-colors tabular-nums">
-          <DecodeText text={`${formattedTokens} tok`} durationMs={520} />
-        </span>
+        <ProviderBrandIcon providerId={fromProvider as ProviderId} bare size={14} active />
+        <span className="font-medium text-ink/85">{fromName}</span>
+        <ArrowRight className="h-3 w-3 text-faint group-hover:text-accent transition-colors shrink-0" />
+        <ProviderBrandIcon providerId={toProvider as ProviderId} bare size={14} active />
+        <span className="font-medium text-ink">{toName}</span>
       </button>
-
-      <span className="flex-1 h-px bg-gradient-to-l from-transparent via-edge to-edge-strong/80" />
     </div>
   );
 }
