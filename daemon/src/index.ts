@@ -22,7 +22,7 @@ const pendingApprovals = new Map<
 >();
 
 const TRUSTED_ORIGIN_RE =
-  /^(https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?|tauri:\/\/localhost|https:\/\/tauri\.localhost)$/i;
+  /^(https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?|tauri:\/\/localhost|https?:\/\/tauri\.localhost(:\d+)?)$/i;
 
 function isAllowedOrigin(origin: string | null): boolean {
   if (!origin) return true; // Local CLI / non-browser clients (no Origin header)
