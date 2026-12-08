@@ -6,6 +6,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-08
+
+### Added
+- run any Agent Client Protocol agent, from the official registry or a local command (668d94b)
+- one-click provider installs, calmer new chat, GitHub opt-in, image thumbnails (01f90dc)
+
+### Fixed
+- show the update button only when something can update (e097eaf)
+
+### Changed
+- create the GitHub release from the release script (0c5a61c)
+- make release builds much faster (2f96468)
+
 ## [0.8.1] - 2026-12-08
 
 ### Added
